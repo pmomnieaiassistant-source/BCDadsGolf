@@ -86,7 +86,7 @@ export function checkTransition(from: string, to: string): string | null {
 
 export type IdeaRow = {
   id: string; title: string; body: string; status: string; summary: string | null; open_questions: unknown; answered_qa?: unknown; spec: string | null;
-  built_version: string | null; created_at: string; last_activity_at: string | null; author_name: string;
+  built_version: string | null; created_at: string; last_activity_at: string | null; author_name: string; archived_at?: string | null;
 };
 // The questions the group has settled, as the assistant recorded them (short question and answer pairs).
 export function shapeAnswered(v: unknown): { question: string; answer: string }[] {
@@ -104,7 +104,7 @@ export type Stats = { comments: number; people: number; likes: number };
 
 export function shapeListItem(i: IdeaRow, s: Stats) {
   return {
-    id: i.id, status: i.status, title: clip(i.title, 140), author: clip(i.author_name, 60),
+    id: i.id, status: i.status, archived: !!i.archived_at, title: clip(i.title, 140), author: clip(i.author_name, 60),
     created_at: i.created_at, last_activity_at: i.last_activity_at,
     comments: s.comments, people_in_discussion: s.people, likes: s.likes,
     summary: i.summary ? clip(i.summary, 1200) : null,
@@ -125,7 +125,7 @@ export type ThreadIn = {
 export function shapeThread(t: ThreadIn) {
   const i = t.idea;
   return {
-    id: i.id, status: i.status, built_version: i.built_version, title: clip(i.title, 140), author: clip(i.author_name, 60),
+    id: i.id, status: i.status, archived: !!i.archived_at, built_version: i.built_version, title: clip(i.title, 140), author: clip(i.author_name, 60),
     created_at: i.created_at, likes: t.likes,
     body: clip(i.body, CAPS.body),
     summary: i.summary ? clip(i.summary, 1800) : null,

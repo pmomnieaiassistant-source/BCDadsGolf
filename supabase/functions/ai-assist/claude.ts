@@ -88,7 +88,7 @@ export function makeClaude(cfg: ClaudeConfig) {
 
   const answerOf = (out: Json, toolName: string): Json => (out?.content || []).find((b: Json) => b?.type === 'tool_use' && b.name === toolName);
 
-  async function plain(model: string, system: string, user: string, tool: Json, opts: CallOpts): Promise<Core> {
+  async function plain(model: string, system: string, user: string | Json[], tool: Json, opts: CallOpts): Promise<Core> {
     const forced = FORCED_TOOL_OK.has(model);
     const out = await post({
       model, max_tokens: opts.maxTokens ?? defaultMax, system,
@@ -102,7 +102,7 @@ export function makeClaude(cfg: ClaudeConfig) {
   }
 
   // A request with server tools (advisor and/or web search). The server may pause a long turn: carry on until the answer tool is called.
-  async function withServerTools(model: string, rung: Rung, system: string, user: string, tool: Json, opts: CallOpts): Promise<Core> {
+  async function withServerTools(model: string, rung: Rung, system: string, user: string | Json[], tool: Json, opts: CallOpts): Promise<Core> {
     const serverTools: Json[] = [];
     if (rung.web) serverTools.push({ type: WEB_SEARCH_TYPE, name: 'web_search', max_uses: opts.maxSearches ?? LIMITS_CLAUDE.maxSearches });
     if (rung.advisor) serverTools.push({ type: ADVISOR_TOOL_TYPE, name: 'advisor', model: rung.advisor, max_uses: 1 });
@@ -145,7 +145,7 @@ export function makeClaude(cfg: ClaudeConfig) {
   }
 
   // modelOverride / advisorOverride are for the self-test only. advisorOverride: undefined = the live setting, null = no advisor.
-  return async function callClaude(system: string, user: string, tool: unknown, modelOverride?: string, advisorOverride?: string | null, opts: CallOpts = {}): Promise<ClaudeResult> {
+  return async function callClaude(system: string, user: string | unknown[], tool: unknown, modelOverride?: string, advisorOverride?: string | null, opts: CallOpts = {}): Promise<ClaudeResult> {
     const model = modelOverride || cfg.model;
     const advisor = advisorOverride === undefined ? cfg.advisor : advisorOverride;
     const web = !!opts.webSearch;

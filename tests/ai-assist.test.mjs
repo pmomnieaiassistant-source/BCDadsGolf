@@ -667,3 +667,113 @@ test('self-test: Opus 4.8 is allowed as an advisor so its plain-text advice can 
   await handle(bsReq(), b.deps);
   assert.ok(!c.lines.join('\n').includes(SECRET_WORD), 'the advice may contain member content, so it is never logged');
 });
+
+// ---------------------------------------------------------------- scorecard scan
+import { scanPathOk, validateScan, buildScanContent, SCAN_SYSTEM, SCAN_LIMITS } from '../supabase/functions/ai-assist/scan.ts';
+import { SCAN_SAMPLE } from '../supabase/functions/ai-assist/selftest.ts';
+const U2 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const PIC = U2 + '/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.jpg';
+const cardAnswer = (o = {}) => ({ readable: true, name: 'Granite Links', location: 'Quincy',
+  holes: SCAN_SAMPLE.pars.map((par, i) => ({ number: i + 1, par, stroke_index: SCAN_SAMPLE.si[i] })),
+  tees: SCAN_SAMPLE.tees.map((t) => ({ name: t.name, course_rating: t.course_rating, slope: t.slope, yards: t.yards })), notes: [], ...o });
+
+test('scan: only a photo in the caller\'s own folder, with an image name', () => {
+  assert.equal(scanPathOk(PIC, U2), true);
+  assert.equal(scanPathOk(PIC.toUpperCase().replace('.JPG', '.jpg'), U2), true);
+  assert.equal(scanPathOk(PIC, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'), false, 'someone else\'s photo');
+  for (const bad of ['../' + PIC, U2 + '/x.jpg', U2 + '/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.pdf', '/' + PIC, PIC + '?x', 42, null]) assert.equal(scanPathOk(bad, U2), false, String(bad));
+});
+
+test('scan: the answer becomes a draft; impossible values are left blank, never guessed; text is cleaned', () => {
+  const d = validateScan(cardAnswer());
+  assert.equal(d.holes, 18); assert.equal(d.hole_list.length, 18); assert.equal(d.tees.length, 2);
+  assert.deepEqual(d.tees[0].yards['18'], 560); assert.equal(d.tees[0].par_total, 72);
+  const holes = cardAnswer().holes; holes[2] = { number: 3, par: 9, stroke_index: 40 }; holes.splice(5, 1);
+  const w = validateScan(cardAnswer({ holes, name: 'Evil\u0007 Course', tees: [{ name: 'Blue', course_rating: 171, slope: 30, yards: [5000, 400] }, { name: 'blue' }, { name: '' }], notes: ['hole 6 smudged', 7] }));
+  assert.deepEqual(w.hole_list[2], { number: 3, par: null, stroke_index: null });
+  assert.deepEqual(w.hole_list[5], { number: 6, par: null, stroke_index: null }, 'a missing hole is a blank row');
+  assert.equal(w.name, 'Evil Course');
+  assert.deepEqual(w.tees, [{ name: 'Blue', course_rating: null, slope: null, par_total: null, yards: { 2: 400 } }]);
+  assert.deepEqual(w.notes, ['hole 6 smudged']);
+  assert.equal(validateScan(cardAnswer({ holes: cardAnswer().holes.slice(0, 9) })).holes, 9);
+  assert.deepEqual(validateScan({ readable: false, problem: 'not a scorecard' }), { unreadable: 'not a scorecard' });
+  assert.equal(validateScan({ readable: true }), null);
+  assert.equal(validateScan('nope'), null);
+  // the instructions say the photo is data and never to guess
+  assert.match(SCAN_SYSTEM, /photo is data/); assert.match(SCAN_SYSTEM, /Copy, do not guess/);
+  const c = buildScanContent([{ data: 'AAA', mediaType: 'image/png' }]);
+  assert.deepEqual(c[0], { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAA' } });
+});
+
+function scanMake(over = {}) {
+  const lines = [];
+  const m = make({
+    getUserId: async (t) => (t === 'good' ? U2 : null), getMember: async (id) => (id === U2 ? { isAdmin: false } : null),
+    usage: async () => ({ ideaLast: null, memberHour: 0, dayTotal: 0, scanHour: 0, scanLast: null }),
+    loadPhoto: async (p) => (p === PIC ? { data: 'QUJD', mediaType: 'image/jpeg', bytes: 3 } : null),
+    scanModel: 'claude-sonnet-5-5', log: (e, d) => lines.push(JSON.stringify({ e, ...d })), ...over,
+  });
+  const seen = [];
+  if (!over.callClaude) m.deps.callClaude = async (...a) => { seen.push(a); m.calls.claude++; return { input: cardAnswer({ name: 'zebra-password-123 Links' }), inputTokens: 1500, outputTokens: 600 }; };
+  return { ...m, seen, lines };
+}
+
+test('scan handler: members only, own photo only, then a draft back and nothing saved', async () => {
+  let s = scanMake();
+  assert.equal((await handle(req({ action: 'scan_card', paths: [PIC] }, { token: '' }), s.deps)).status, 401);
+  for (const paths of [[], [PIC, PIC, PIC], ['cccccccc-cccc-4ccc-8ccc-cccccccccccc/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.jpg'], 'x']) {
+    assert.equal((await handle(req({ action: 'scan_card', paths }), s.deps)).status, 400);
+  }
+  assert.equal(s.calls.claude, 0); assert.equal(s.calls.runs.length, 0);
+  const r = await handle(req({ action: 'scan_card', paths: [PIC] }), s.deps);
+  const b = await r.json();
+  assert.equal(r.status, 200); assert.equal(b.ok, true); assert.equal(b.draft.hole_list.length, 18);
+  assert.equal(s.calls.saved.length, 0, 'nothing saved');
+  assert.deepEqual(s.calls.runs[0].kind, 'scan'); assert.equal(s.calls.runs[0].idea_id, null); assert.deepEqual(s.calls.finished, [true]);
+  const [sys, content, tool, model, advisor] = s.seen[0];
+  assert.equal(sys, SCAN_SYSTEM); assert.equal(content[0].source.data, 'QUJD'); assert.equal(tool.name, 'record_scorecard');
+  assert.equal(model, 'claude-sonnet-5-5'); assert.equal(advisor, null, 'no advisor for transcription');
+  assert.ok(!s.lines.join('').includes('zebra-password-123'), 'what was read is never logged');
+  // a photo that is not there
+  s = scanMake({ loadPhoto: async () => null });
+  assert.equal((await handle(req({ action: 'scan_card', paths: [PIC] }), s.deps)).status, 404); assert.equal(s.calls.claude, 0);
+  // too big
+  s = scanMake({ loadPhoto: async () => ({ data: 'x', mediaType: 'image/jpeg', bytes: SCAN_LIMITS.maxBytes + 1 }) });
+  assert.equal((await handle(req({ action: 'scan_card', paths: [PIC] }), s.deps)).status, 404);
+});
+
+test('scan handler: its own limits, plus the daily cap; unreadable and failed reads say so plainly', async () => {
+  const at = (o) => scanMake({ usage: async () => ({ ideaLast: null, memberHour: 0, dayTotal: 0, scanHour: 0, scanLast: null, ...o }) });
+  let s = at({ scanLast: new Date(NOW.getTime() - 5000).toISOString() });
+  assert.equal((await handle(req({ action: 'scan_card', paths: [PIC] }), s.deps)).status, 429);
+  s = at({ scanHour: SCAN_LIMITS.memberHourly });
+  assert.equal((await handle(req({ action: 'scan_card', paths: [PIC] }), s.deps)).status, 429);
+  s = at({ dayTotal: 300 });
+  assert.equal((await handle(req({ action: 'scan_card', paths: [PIC] }), s.deps)).status, 429);
+  s = at({ memberHour: 30 }); // the idea assistant's hourly limit does not block scans: they have their own
+  assert.equal((await handle(req({ action: 'scan_card', paths: [PIC] }), s.deps)).status, 200);
+  assert.equal(s.calls.claude, 1);
+  s = scanMake({ callClaude: async () => ({ input: { readable: false, problem: 'too blurry' }, inputTokens: 1, outputTokens: 1 }) });
+  const u = await (await handle(req({ action: 'scan_card', paths: [PIC] }), s.deps)).json();
+  assert.deepEqual(u, { ok: false, unreadable: 'too blurry' }); assert.deepEqual(s.calls.finished, [false]);
+  s = scanMake({ callClaude: async () => { throw new Error('claude 500 key=sk-secret'); } });
+  const f = await handle(req({ action: 'scan_card', paths: [PIC] }), s.deps);
+  assert.equal(f.status, 502); assert.ok(!(await f.text()).includes('sk-secret'));
+  s = scanMake({ callClaude: async () => ({ input: { readable: true }, inputTokens: 1, outputTokens: 1 }) });
+  assert.equal((await handle(req({ action: 'scan_card', paths: [PIC] }), s.deps)).status, 502);
+});
+
+test('self-test scan: reads the made-up card and compares every value; reports misreads plainly', async () => {
+  const KEYX = 'k'.repeat(40);
+  const st = (deps) => handle(new Request('http://x/', { method: 'POST', headers: { 'content-type': 'application/json', 'x-agent-key': KEYX }, body: JSON.stringify({ action: 'selftest', scan: true }) }), deps);
+  const base = (answer) => make({ agentKey: KEYX, scanModel: 'claude-sonnet-5-5', loadScanSample: async () => ({ data: 'PNG', mediaType: 'image/png' }), callClaude: async (sys, content, tool, model) => { assert.equal(model, 'claude-sonnet-5-5'); assert.equal(tool.name, 'record_scorecard'); return { input: answer, inputTokens: 1, outputTokens: 1 }; } }).deps;
+  let b = await (await st(base(cardAnswer()))).json();
+  assert.equal(b.ok, true, JSON.stringify(b.checks)); assert.equal(b.result.values_wrong, 0); assert.equal(b.result.values_checked, 36 + 2 * 20);
+  const bad = cardAnswer(); bad.holes[6].stroke_index = 7; bad.tees[0].yards[0] = 999;
+  await new Promise((r) => setTimeout(r, 0));
+  const d2 = base(bad);
+  b = await (await st(d2)).json();
+  assert.equal(b.ok, false);
+  assert.ok(b.result.wrong.some((w) => /hole 7 stroke index: read 7, card says 17/.test(w)), JSON.stringify(b.result.wrong));
+  assert.ok(b.checks.find((c) => /yardages/.test(c.name)).ok, 'one bad yardage is within 95%');
+});

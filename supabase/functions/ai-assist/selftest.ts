@@ -5,6 +5,7 @@
 // is read or written, nothing is saved, and the answer never contains a key. Three tiny Claude calls, at most one test per 20 seconds.
 import { BRAINSTORM_ADVISOR_GUIDE, BRAINSTORM_WEB_GUIDE, buildBrainstormPrompt, buildPrompt, validateAnalysis, validateBrainstorm } from './logic.ts';
 import type { Bundle } from './logic.ts';
+import { SCAN_SYSTEM, SCAN_TOOL, buildScanContent, validateScan } from './scan.ts';
 
 export type SelfTestDeps = {
   agentKey?: string;
@@ -13,7 +14,9 @@ export type SelfTestDeps = {
   loadBlueprint?: () => Promise<string | null>;
   advisor?: string | null;
   webSearch?: boolean;
-  callClaude: (system: string, user: string, tool: unknown, model?: string, advisor?: string | null, opts?: { advisorGuide?: string; maxTokens?: number; webSearch?: boolean; webGuide?: string }) => Promise<{ input: unknown; inputTokens: number | null; outputTokens: number | null; advisorCalls?: number; advisorErrors?: string[]; advisorModelSeen?: string | null; advisorText?: string | null; advisorInputTokens?: number; advisorOutputTokens?: number; webSearches?: number; webErrors?: string[]; degraded?: string[]; fellBack?: boolean; fallbackReason?: string | null }>;
+  scanModel?: string;
+  loadScanSample?: () => Promise<{ data: string; mediaType: string } | null>; // the made-up scorecard (docs/selftest-scorecard.png) from GitHub
+  callClaude: (system: string, user: string | unknown[], tool: unknown, model?: string, advisor?: string | null, opts?: { advisorGuide?: string; maxTokens?: number; webSearch?: boolean; webGuide?: string }) => Promise<{ input: unknown; inputTokens: number | null; outputTokens: number | null; advisorCalls?: number; advisorErrors?: string[]; advisorModelSeen?: string | null; advisorText?: string | null; advisorInputTokens?: number; advisorOutputTokens?: number; webSearches?: number; webErrors?: string[]; degraded?: string[]; fellBack?: boolean; fallbackReason?: string | null }>;
 };
 
 export const SELFTEST_GAP_MS = 20_000;
@@ -82,7 +85,7 @@ const reasonOf = (e: unknown): string => {
   return (e instanceof Error ? e.message : String(e)).replace(/[^\x20-\x7E]/g, '').slice(0, 240);
 };
 
-export async function handleSelfTest(req: Request, deps: SelfTestDeps, body: { model?: unknown; advisor?: unknown; consult?: unknown; strategic?: unknown; brainstorm?: unknown } = {}): Promise<Response> {
+export async function handleSelfTest(req: Request, deps: SelfTestDeps, body: { model?: unknown; advisor?: unknown; consult?: unknown; strategic?: unknown; brainstorm?: unknown; scan?: unknown } = {}): Promise<Response> {
   // The door stays shut unless a long enough key is set on the server and the caller has it.
   if (!deps.agentKey || deps.agentKey.length < 32) return out(503, { error: 'Self-test is not set up.' });
   const given = req.headers.get('x-agent-key') || '';
@@ -109,6 +112,7 @@ export async function handleSelfTest(req: Request, deps: SelfTestDeps, body: { m
   lastRun.set(deps, now);
 
   const blueprint = deps.loadBlueprint ? await deps.loadBlueprint().catch(() => null) : null;
+  if (body.scan === true) return scanTest(deps, model);
   if (body.brainstorm === true) return brainstormTest(deps, blueprint, model, advisorOverride, advisorUsed);
   const consult = body.consult === true; // test only: tell the model to consult its advisor, to prove the advisor really answers
   const list = body.strategic === true ? [...SCENARIOS, { name: 'strategic idea: overlaps the board and looks ready', expectsExisting: false, bundle: strategicBundle() }] : SCENARIOS;
@@ -180,5 +184,54 @@ async function brainstormTest(deps: SelfTestDeps, blueprint: string | null, mode
     blueprint: { loaded: !!blueprint, chars: blueprint ? blueprint.length : 0, first_line: blueprint ? blueprint.split('\n')[0].slice(0, 80) : null },
     checks,
     result: { ms: Date.now() - t0, input_tokens: r?.inputTokens ?? null, output_tokens: r?.outputTokens ?? null, advisor_calls: r?.advisorCalls ?? 0, advisor_errors: r?.advisorErrors ?? [], advisor_model_seen: r?.advisorModelSeen ?? null, advisor_text: r?.advisorText ?? null, advisor_tokens: [r?.advisorInputTokens ?? 0, r?.advisorOutputTokens ?? 0], web_searches: r?.webSearches ?? 0, web_errors: r?.webErrors ?? [], degraded: r?.degraded ?? [], fell_back: r?.fellBack ?? false, fallback_reason: r?.fallbackReason ?? null, error, ideas },
+  });
+}
+
+// The scorecard scan, end to end on a made-up card (docs/selftest-scorecard.png, drawn from these exact values): the real prompt,
+// the real model, the real checks, and a comparison of every value read with what is printed.
+export const SCAN_SAMPLE = {
+  name: 'Selftest Pines',
+  pars: [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 3, 4, 5, 4, 4, 3, 4, 5],
+  si: [7, 3, 15, 11, 1, 9, 17, 5, 13, 8, 18, 2, 12, 6, 4, 16, 10, 14],
+  tees: [
+    { name: 'Blue', course_rating: 71.2, slope: 130, yards: [412, 388, 165, 520, 430, 365, 178, 401, 545, 395, 152, 440, 510, 372, 418, 188, 405, 560] },
+    { name: 'White', course_rating: 69.5, slope: 124, yards: [390, 362, 148, 498, 405, 344, 160, 380, 521, 371, 139, 415, 488, 350, 396, 170, 382, 535] },
+  ],
+};
+
+async function scanTest(deps: SelfTestDeps, model: string | undefined): Promise<Response> {
+  const t0 = Date.now();
+  const img = deps.loadScanSample ? await deps.loadScanSample().catch(() => null) : null;
+  let draft: ReturnType<typeof validateScan> = null, error: string | null = null, r: Awaited<ReturnType<SelfTestDeps['callClaude']>> | null = null;
+  const useModel = model ?? deps.scanModel;
+  if (img) {
+    try {
+      r = await deps.callClaude(SCAN_SYSTEM, buildScanContent([img]), SCAN_TOOL, useModel, null, { maxTokens: 2500 });
+      draft = validateScan(r.input);
+    } catch (e) { error = reasonOf(e); }
+  }
+  const d = draft && !('unreadable' in draft) ? draft : null;
+  const S = SCAN_SAMPLE;
+  let wrong = 0, total = 0;
+  const miss: string[] = [];
+  const cmp = (label: string, got: unknown, want: unknown) => { total++; if (got !== want) { wrong++; if (miss.length < 12) miss.push(`${label}: read ${got ?? 'nothing'}, card says ${want}`); } };
+  if (d) {
+    S.pars.forEach((p, i) => { cmp(`hole ${i + 1} par`, d.hole_list[i]?.par, p); cmp(`hole ${i + 1} stroke index`, d.hole_list[i]?.stroke_index, S.si[i]); });
+    for (const t of S.tees) {
+      const got = d.tees.find((x) => x.name.toLowerCase() === t.name.toLowerCase());
+      cmp(`${t.name} rating`, got?.course_rating, t.course_rating); cmp(`${t.name} slope`, got?.slope, t.slope);
+      t.yards.forEach((y, i) => cmp(`${t.name} hole ${i + 1} yards`, got?.yards[String(i + 1)], y));
+    }
+  }
+  const checks = [
+    { name: 'the made-up scorecard loads from GitHub', ok: !!img },
+    { name: 'Claude answers (key, model and network are fine)', ok: !!img && !error },
+    { name: 'the answer is a usable draft (18 holes and the tees)', ok: !!d && d.holes === 18 && d.tees.length >= 2 },
+    { name: 'every par, stroke index, rating and slope is read right', ok: !!d && !miss.some((m) => !/yards/.test(m)) },
+    { name: 'yardages are at least 95% right', ok: !!d && total > 0 && miss.filter((m) => /yards/.test(m)).length <= Math.floor(S.tees.length * 18 * 0.05) },
+  ];
+  return out(200, {
+    ok: checks.every((c) => c.ok), mode: 'scan', model: useModel ?? deps.model ?? null, tried_override: !!model, checks,
+    result: { ms: Date.now() - t0, input_tokens: r?.inputTokens ?? null, output_tokens: r?.outputTokens ?? null, fell_back: r?.fellBack ?? false, error, values_checked: total, values_wrong: wrong, wrong: miss, name_read: d?.name ?? null, notes: d?.notes ?? [], unreadable: draft && 'unreadable' in draft ? draft.unreadable : null },
   });
 }

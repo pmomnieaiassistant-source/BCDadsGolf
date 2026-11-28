@@ -1,34 +1,67 @@
 # BC Dads Golf: blueprint
 
-Last updated for version 0.5.5.
+Last updated for version 0.6.0.
 
 This describes what the golf scoring app does today, in plain words. It is read by the idea assistant so it can tell when an idea asks for something that already exists, or clashes with how the app works. It is updated every time an idea is built. It does not describe the Build board where members discuss ideas.
 
 ## What the app is
 
-A phone-first web app for one small group of friends (the BC dads). Members open it in their phone browser. It opens instantly and updates itself the next time it is opened. It needs an internet connection to load and save anything.
+A phone-first web app for one small group of friends (the BC dads, 3 to 10 people). Members open it in their phone browser. It opens instantly and updates itself the next time it is opened. Scores can be entered with no signal (see below); everything else needs a connection.
 
 Everyone joins with the group's code (or an invite link from the admin) and picks a display name. There are no emails or passwords. There is one group and one admin (Paul).
 
-The app has two sides, shown as a toggle at the top: Use and Build.
+The app has two sides, shown as a toggle at the top: Use and Build. Use is the golf app, with four tabs at the bottom: Play, Courses, Tab and Me. Build is where the group discusses ideas; it is not described here.
 
-- **Use** is the golf scoring app itself.
-- **Build** is where the group posts and discusses ideas for what Use should become. It is not described here. Ideas about the Build board itself are not golf features.
+## Me: handicap index and stats
 
-## The Use side today
+- Each member types their own handicap index (from GHIN or their club), for example 14.2, or +1.5 for a plus handicap (stored as -1.5). Allowed range: +10 to 54. It can be left empty: that player plays off scratch. Nobody can change someone else's index. There is no GHIN connection; the index is typed by hand.
+- Me also shows the member's finished rounds (gross and to par) and simple stats: rounds played, average and best 18-hole gross, fairways hit %, greens in regulation %, and putts per 18. Fairways, greens and putts count only holes where they were recorded.
 
-Nothing has been built on the Use side yet. It shows a short message and a button to the Build side. This means there are currently no courses, no rounds, no scorecards, no scores, no handicaps, no scoring formats (stableford, stroke play or any other), no teams or pairings, no leaderboards, no statistics and no history.
+## Courses
 
-Any idea for one of those is new. If an idea asks for one of them, it is not already there.
+- A shared course library: search by name or town, open a course to see its tees (name, course rating, slope, par), each hole's par and stroke index, yardages if entered, and a history of who added, edited, verified or corrected it.
+- **Adding a course:** scan the scorecard or type it in. Before a new course is created, look-alike names are checked ("Is this Granite Links?") so the same course is not added twice.
+- **Scorecard scan:** the member photographs a blank card (front and back, up to 2 photos). The assistant reads it into a draft (name, each hole's par and stroke index, each tee's rating, slope and yardages). The draft always opens on a check-and-edit screen; values it could not read are blank with a note. Nothing is saved until the member taps Save. The photo is deleted after reading. A member can scan up to 10 cards an hour.
+- **Checks (shown as you type, and enforced again when saving):** 9 or 18 holes; every hole has a par of 3 to 6; stroke indexes are all different, 1 to 18 on 18 holes, or on 9 holes 1 to 9, all odd or all even; pars add up to 60 to 74 (27 to 37 for 9 holes); slope 55 to 155; course rating 55 to 80 (27 to 40 for 9 holes); each tee's par equals the sum of the hole pars; yardages 30 to 800; tee names differ. Problems are highlighted on the field.
+- A scanned course counts as verified; a typed one shows "Not verified yet" until any member checks it against the real card and taps "mark it verified".
+- **Corrections:** a course can be edited freely until a round is played on it. After that, a change needs a reason and is logged as a flagged correction. A set of tees that has been played cannot be removed, and the number of holes cannot change. Finished rounds keep their own handicap snapshots.
+
+## Play: rounds
+
+- **Start a round:** pick the course, the tees, 18 holes, front 9 or back 9 (a 9-hole course is 9), the date (today or earlier), and 1 to 8 players from the group in tee order (reorderable). Each player can be set to track stats. Each player's course handicap is shown before starting.
+- **Course handicap** = index x slope / 113 + (course rating - par), rounded to the nearest whole number (.5 rounds up). On 9 holes of an 18-hole course it is half the 18-hole figure (before rounding). On a 9-hole course the index is halved. No index means no handicap.
+- **Snapshots:** when a round starts, each player's index and course handicap are saved with the round, so later index or course changes never change an old round.
+- **Handicap strokes** go to holes by stroke index, hardest (1) first; more strokes than holes wraps round, so some holes get two. Dots by a player's name on the hole screen show their strokes on that hole.
+- **Hole-by-hole scoring:** one hole at a time (par, stroke index, yardage for the tees played), with a strip of hole numbers to jump around. For each player: a big number showing par to start; tap it to give that score, or use minus and plus. Scores are coloured (under par green, over par orange/red). Anyone in the round can enter or fix anyone's score; a score can be cleared. Every change is kept in a history.
+- **Optional stats** for players who track them: putts, tee shot (left, fairway, right; not on par 3s), penalties, and green in regulation. GIR is worked out automatically (on the green in par minus 2 or fewer: strokes minus putts); a player can override it to yes or no, or back to automatic.
+- **No signal:** scores entered offline are saved on the phone, shown as entered (with a "waiting for signal" note), and sent automatically when the phone is back online.
+- **Live:** scores entered on other phones appear on everyone's screen within seconds.
+- **Card:** the full scorecard, every player and hole with out, in and total, par and stroke index rows, course handicaps, and net total.
+- **Finish:** a round can be finished (warning if holes are missing) and reopened to fix a score. The summary lists each player's gross, to par, course handicap, net (gross minus course handicap) and stats, best net first. An unscored round can be deleted.
+- **Play home:** rounds being played now (yours first) and recent finished rounds.
+
+## Games (side games inside a round)
+
+Games are added to a round at any time, even after it is finished, because they all read the same hole scores. Up to 6 games per round. Each game has its own players (from the round), a handicap allowance (0 to 100%: each player's course handicap times the percentage, then the lowest player plays off zero and gives the difference to the others on the hardest holes first) and an optional money value. A hole counts in a game once every player in that game has a score on it.
+
+- **Skins** (2 to 8 players): lowest net score on a hole wins a skin. A tie carries the skin to the next hole (carry-over can be turned off). Skins are counted in hole order and stop at the first unfinished hole. Each skin is paid by every other player (value per skin).
+- **Match play** (2 players): lower net wins the hole; ends when one player is more holes up than holes left ("3 and 2"), or after the last hole ("1 up", or "Halved"). Value goes to the winner.
+- **Nassau** (2 players, 18-hole rounds only): three match-play bets, front nine, back nine and overall, each worth the value; strokes come from the whole round; a tied bet is a push. No presses.
+- **Wolf** (3 or 4 players): the Wolf rotates through the tee order (hole 1 the first player, and so on). On each hole the Wolf picks a partner, goes Lone Wolf, or calls Blind Wolf; the calls are tapped on the hole screen by any player. The side with the lowest best net ball wins the hole. Points (all adjustable): partners win, each winner 1; Lone Wolf wins, the Wolf 2; Lone Wolf loses, each other player 1; Blind Wolf wins 4, loses 2 to each other player; tied hole 0. Money: each pair settles the difference in points times the value.
+- Each game shows live standings: points, strokes received, and money.
+- **Settling a game:** once the round is finished, a player taps Settle up; the app shows who pays whom (the fewest payments) and, when confirmed, adds them to the tab. A settled game is locked.
+
+## The tab (who owes whom)
+
+- A running tab for the group, settled outside the app: no payments go through it.
+- Entries come from settled games or are added by hand ("I owe" or "owes me", amount, optional note). You can only add entries you are part of.
+- Shows your balance, what each person and you owe each other (with Settle up to mark it all paid), the simplest set of payments to square the whole group, unpaid entries, and paid or voided ones.
+- Either person on an entry (or the admin) can mark it paid or not paid. Mistakes are voided, never deleted.
 
 ## App-wide features that exist
 
 - **How-it-works guide.** When someone opens the app, a short swipeable guide can appear, with a close button and a "Don't show this again" box. Each person's choice is remembered for them.
 
-## Scoring rules
-
-No scoring rules or formats have been decided or built. Golf scoring rules (stableford points, handicap strokes, net and gross scores) have exact right and wrong answers, so a scoring idea has to state its rules precisely before it is ready to build.
-
 ## Not built yet
 
-Everything on the Use side.
+GHIN or any outside handicap service; handicap index calculated from rounds; stableford and other scoring formats beyond the games above; Nassau presses; teams other than Wolf partners; tee times; season leaderboards; challenges between members; hole-by-hole notes; payments inside the app.

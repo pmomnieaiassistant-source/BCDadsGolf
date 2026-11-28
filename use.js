@@ -1,0 +1,872 @@
+// BC Dads Golf: the Use side (play a round, courses, the tab, me). Loaded by index.html, which hands over its helpers (UseApp.init).
+// The golf rules live in golf.js (window.Golf); the database checks everything again, so nothing here is trusted on its own.
+// Everything a member typed is escaped (esc) before it goes into the page.
+(function () {
+  'use strict';
+  let B, sb, esc, icon, toast, toastFail, go, $, G;
+  const U = { members: null, courses: null, cur: null, hole: {}, draft: null, live: null, liveId: null, poll: 0, flushing: false, scanning: false, missing: false };
+  const QKEY = 'bdg.scoreq';
+
+  // ---------------------------------------------------------------- small helpers
+  const fmtIndex = (x) => (x === null || x === undefined || x === '' ? '–' : Number(x) < 0 ? '+' + Math.abs(Number(x)).toFixed(1) : Number(x).toFixed(1));
+  const fmtCH = (n) => (n === null || n === undefined ? '–' : n < 0 ? '+' + Math.abs(n) : String(n));
+  const money = (x) => { const v = Math.abs(Number(x) || 0); return '$' + (Number.isInteger(v) ? String(v) : v.toFixed(2)); };
+  const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+  const dateText = (s) => { try { return new Date(s + 'T12:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }); } catch (_) { return s; } };
+  const nameOf = (id) => (U.members || []).find((m) => m.id === id)?.name || 'Someone';
+  const first = (id) => nameOf(id).split(/\s+/)[0];
+  const me = () => B.uid();
+  const isMissing = (e) => !!e && (/42P01|PGRST20[05]/.test(e.code || '') || /does not exist|Could not find the (table|function)/i.test(e.message || ''));
+  const ok = (r) => { if (r.error) throw r.error; return r.data; };
+  const rpc = async (fn, args) => ok(await sb.rpc(fn, args));
+  const holesOf = (course, round) => G.holesInPlay(course.holes || [], round ? round.holes_played : course.holes.length, round ? round.start_hole : 1);
+  // Read every row of a query, 1000 at a time (the server sends at most 1000 per request).
+  async function all(make) {
+    const out = [];
+    for (let i = 0; i < 20; i++) { const rows = ok(await make().range(i * 1000, i * 1000 + 999)); out.push(...rows); if (rows.length < 1000) break; }
+    return out;
+  }
+
+  async function loadMembers(force) {
+    if (U.members && !force) return U.members;
+    U.members = ok(await sb.from('members').select('id,name,handicap_index,is_admin').order('name'));
+    return U.members;
+  }
+  async function loadCourses(force) {
+    if (U.courses && !force) return U.courses;
+    U.courses = ok(await sb.from('courses').select('*, tees(*), holes(*)').order('name'));
+    U.courses.forEach((c) => { c.holes.sort((a, b) => a.number - b.number); c.tees.sort((a, b) => b.slope - a.slope); });
+    return U.courses;
+  }
+
+  // ---------------------------------------------------------------- layout
+  const TABS = [['play', 'Play', 'flag'], ['courses', 'Courses', 'pin'], ['tab', 'Tab', 'cash'], ['me', 'Me', 'user']];
+  function nav(tab) {
+    return `<nav class="tabs">${TABS.map(([k, label, ic]) => `<button data-go="#/use${k === 'play' ? '' : '/' + k}" class="${tab === k ? 'on' : ''}">${icon(ic, 22)}${label}</button>`).join('')}</nav>`;
+  }
+  function page(r, tab, inner, back) {
+    B.shell(r, `<div id="uv">${inner}</div>`, back ? { back } : {});
+    document.body.className = 'tabs';
+    document.querySelector('nav.tabs')?.remove();
+    document.getElementById('app').insertAdjacentHTML('beforeend', nav(tab));
+  }
+  const loading = () => `<div class="card"><div class="sk" style="height:18px;width:50%;margin-bottom:10px"></div><div class="sk" style="height:14px;width:80%"></div></div>`.repeat(3);
+  function failHTML(e) {
+    if (isMissing(e)) return `<div class="use"><div class="flag">${icon('flag', 34)}</div><h2>Scoring is almost ready</h2><p class="muted">Paul is switching it on. Check back soon.</p></div>`;
+    return `<div class="card"><p class="err">${esc(e?.message || 'Something went wrong.')}</p><button class="btn ghost" data-u="reload">Try again</button></div>`;
+  }
+
+  // ---------------------------------------------------------------- the router for the Use side
+  async function render(r) {
+    const p = r.u || [];
+    if (!(p[0] === 'round' && p[1] === U.liveId)) stopLive();
+    try {
+      if (p[0] === 'start') return await startView(r);
+      if (p[0] === 'round' && p[1]) return await roundView(r, p[1], p[2] || '');
+      if (p[0] === 'courses' && p[1] === 'new') return await courseEditView(r, null);
+      if (p[0] === 'courses' && p[1] && p[2] === 'edit') return await courseEditView(r, p[1]);
+      if (p[0] === 'courses' && p[1]) return await courseView(r, p[1]);
+      if (p[0] === 'courses') return await coursesView(r);
+      if (p[0] === 'tab') return await tabView(r);
+      if (p[0] === 'me') return await meView(r);
+      return await playView(r);
+    } catch (e) {
+      console.error(e);
+      const tab = { courses: 'courses', tab: 'tab', me: 'me' }[p[0]] || 'play';
+      page(r, tab, failHTML(e));
+    }
+  }
+
+  // ---------------------------------------------------------------- Play: rounds in progress and recent rounds
+  async function playView(r) {
+    page(r, 'play', loading());
+    const [rounds] = await Promise.all([
+      sb.from('rounds').select('*, course:courses(name), tee:tees(name), round_players(member_id,position)').order('played_on', { ascending: false }).order('created_at', { ascending: false }).limit(40).then(ok),
+      loadMembers(true),
+    ]);
+    if (B.route().mode !== 'use' || (B.route().u || []).length) return;
+    const live = rounds.filter((x) => x.status === 'in_progress'), done = rounds.filter((x) => x.status === 'complete');
+    const mineFirst = (a, b) => (b.round_players.some((p) => p.member_id === me()) ? 1 : 0) - (a.round_players.some((p) => p.member_id === me()) ? 1 : 0);
+    live.sort(mineFirst);
+    const card = (x) => {
+      const ps = [...x.round_players].sort((a, b) => a.position - b.position).map((p) => first(p.member_id));
+      return `<button class="rcard" data-go="#/use/round/${x.id}"><div class="rc-main"><b>${esc(x.course?.name || 'Course')}</b>
+        <span class="muted sm">${esc(dateText(x.played_on))} · ${x.holes_played === 9 ? (x.start_hole === 10 ? 'Back 9' : 'Front 9') : '18 holes'} · ${esc(x.tee?.name || '')} tees</span>
+        <span class="sm">${esc(ps.join(', '))}</span></div>${icon('right', 20)}</button>`;
+    };
+    $('#uv').innerHTML = `<button class="btn big" data-go="#/use/start">${icon('plus', 20)}Start a round</button>
+      ${live.length ? `<h3 class="sec">Playing now</h3>${live.map(card).join('')}` : ''}
+      <h3 class="sec">Recent rounds</h3>${done.length ? done.map(card).join('') : `<p class="muted empty-s">No finished rounds yet.</p>`}`;
+  }
+
+  // ---------------------------------------------------------------- Start a round
+  const ST = { course: null, tee: null, holes: 18, start: 1, date: null, players: [], stats: {} };
+  async function startView(r) {
+    page(r, 'play', loading(), { hash: '#/use', label: 'Play' });
+    await Promise.all([loadCourses(), loadMembers(true)]);
+    if (!ST.date) ST.date = today();
+    if (!ST.players.length) ST.players = [me()];
+    drawStart();
+  }
+  function drawStart() {
+    const c = U.courses.find((x) => x.id === ST.course);
+    if (c && !c.tees.some((t) => t.id === ST.tee)) ST.tee = c.tees[0]?.id || null;
+    if (c && c.holes.length === 9) { ST.holes = 9; ST.start = 1; }
+    const tee = c?.tees.find((t) => t.id === ST.tee);
+    const opts = U.courses.map((x) => `<option value="${x.id}" ${x.id === ST.course ? 'selected' : ''}>${esc(x.name)}${x.location ? ' (' + esc(x.location) + ')' : ''}</option>`).join('');
+    const holesChoice = !c || c.holes.length === 18 ? [['18-1', '18 holes'], ['9-1', 'Front 9'], ['9-10', 'Back 9']] : [['9-1', '9 holes']];
+    const ch = (m) => (tee ? G.courseHandicap(m.handicap_index, tee, { holesPlayed: ST.holes, courseHoles: c.holes.length }) : null);
+    const order = ST.players.map((id) => U.members.find((m) => m.id === id)).filter(Boolean);
+    const rest = U.members.filter((m) => !ST.players.includes(m.id));
+    $('#uv').innerHTML = `<h2 class="ttl">Start a round</h2>
+      <div class="card form">
+        <label>Course</label>
+        ${U.courses.length ? `<select data-st="course"><option value="">Choose a course</option>${opts}</select>` : `<p class="muted">No courses yet.</p>`}
+        <button class="lk" data-go="#/use/courses/new">${icon('plus', 16)} Add a course</button>
+        ${c ? `<label>Tees</label><div class="pills">${c.tees.map((t) => `<button class="pill ${t.id === ST.tee ? 'on' : ''}" data-st="tee:${t.id}">${esc(t.name)} <small>${t.course_rating}/${t.slope}</small></button>`).join('')}</div>
+        <label>Holes</label><div class="pills">${holesChoice.map(([v, l]) => `<button class="pill ${v === ST.holes + '-' + ST.start ? 'on' : ''}" data-st="holes:${v}">${l}</button>`).join('')}</div>` : ''}
+        <label>Date</label><input type="date" data-st="date" value="${esc(ST.date)}" max="${today()}">
+      </div>
+      <h3 class="sec">Players <span class="muted sm">in tee order</span></h3>
+      <div class="card">${order.map((m, i) => `<div class="prow"><span class="pos">${i + 1}</span>${B.avatar(m.name, 34)}<div class="grow"><b>${esc(m.name)}</b>
+          <span class="muted sm">Index ${fmtIndex(m.handicap_index)}${tee ? ' · Course handicap ' + fmtCH(ch(m)) : ''}</span>
+          <label class="tiny"><input type="checkbox" data-st="stats:${m.id}" ${ST.stats[m.id] ? 'checked' : ''}> Track stats (putts, fairways, greens)</label></div>
+          ${i > 0 ? `<button class="icb" data-st="up:${m.id}" aria-label="Move up">${icon('up', 18)}</button>` : ''}
+          <button class="icb" data-st="rm:${m.id}" aria-label="Remove">${icon('x', 18)}</button></div>`).join('') || '<p class="muted">Add at least one player.</p>'}
+        ${rest.length && order.length < 8 ? `<div class="addp">${rest.map((m) => `<button class="pill" data-st="add:${m.id}">${icon('plus', 14)} ${esc(m.name)}</button>`).join('')}</div>` : ''}
+      </div>
+      <p class="muted sm">Players with no handicap index play off scratch until they add one under Me.</p>
+      <p class="err" id="sterr"></p>
+      <button class="btn big" data-u="start-go" ${c && tee && order.length ? '' : 'disabled'}>Tee off</button>`;
+  }
+  async function startAct(v, el) {
+    const [k, id] = v.split(':');
+    if (k === 'course') { ST.course = el.value || null; ST.tee = null; }
+    else if (k === 'tee') ST.tee = id;
+    else if (k === 'holes') { const [h, s] = id.split('-'); ST.holes = +h; ST.start = +s; }
+    else if (k === 'date') { ST.date = el.value || today(); return; }
+    else if (k === 'stats') { ST.stats[id] = el.checked; return; }
+    else if (k === 'add') { if (ST.players.length < 8) ST.players.push(id); }
+    else if (k === 'rm') ST.players = ST.players.filter((x) => x !== id);
+    else if (k === 'up') { const i = ST.players.indexOf(id); if (i > 0) [ST.players[i - 1], ST.players[i]] = [ST.players[i], ST.players[i - 1]]; }
+    drawStart();
+  }
+  async function startGo(btn) {
+    btn.disabled = true; btn.dataset.busy = '1';
+    try {
+      const id = await rpc('start_round', { p_course: ST.course, p_tee: ST.tee, p_holes: ST.holes, p_start_hole: ST.start, p_played_on: ST.date,
+        p_players: ST.players.map((m) => ({ member_id: m, tracks_stats: !!ST.stats[m] })) });
+      Object.assign(ST, { course: null, tee: null, holes: 18, start: 1, date: null, players: [], stats: {} });
+      go('#/use/round/' + id);
+    } catch (e) { $('#sterr').textContent = e.message; btn.disabled = false; delete btn.dataset.busy; }
+  }
+
+  // ---------------------------------------------------------------- a round: loading, the offline queue, live updates
+  async function loadRound(id) {
+    const round = ok(await sb.from('rounds').select('*, round_players(*)').eq('id', id).maybeSingle());
+    if (!round) throw new Error('That round was not found.');
+    const [course, yards, scores, games] = await Promise.all([
+      sb.from('courses').select('*, tees(*), holes(*)').eq('id', round.course_id).single().then(ok),
+      sb.from('hole_yards').select('number,yards').eq('tee_id', round.tee_id).then(ok),
+      all(() => sb.from('hole_scores').select('*').eq('round_id', id)),
+      sb.from('round_games').select('*').eq('round_id', id).order('created_at').then(ok),
+      loadMembers(),
+    ]);
+    const wolf = games.some((g) => g.kind === 'wolf') ? ok(await sb.from('wolf_holes').select('*').in('game_id', games.filter((g) => g.kind === 'wolf').map((g) => g.id))) : [];
+    course.holes.sort((a, b) => a.number - b.number);
+    const players = [...round.round_players].sort((a, b) => a.position - b.position);
+    const S = {}; players.forEach((p) => { S[p.member_id] = {}; });
+    scores.forEach((s) => { (S[s.member_id] = S[s.member_id] || {})[s.hole_number] = s; });
+    U.cur = { round, course, tee: course.tees.find((t) => t.id === round.tee_id), holes: holesOf(course, round), yards: Object.fromEntries(yards.map((y) => [y.number, y.yards])), players, scores: S, games, wolf };
+    overlayQueue();
+    return U.cur;
+  }
+  const qLoad = () => { try { return JSON.parse(localStorage.getItem(QKEY) || '[]'); } catch (_) { return []; } };
+  const qSave = (q) => { try { localStorage.setItem(QKEY, JSON.stringify(q)); } catch (_) {} };
+  const qKey = (row) => `${row.round_id}|${row.member_id}|${row.hole_number}`;
+  // Scores not yet sent (no signal on the course) are shown as entered and sent when the phone is back online.
+  function overlayQueue() {
+    const c = U.cur; if (!c) return;
+    for (const op of qLoad()) {
+      if (op.row.round_id !== c.round.id) continue;
+      const m = (c.scores[op.row.member_id] = c.scores[op.row.member_id] || {});
+      if (op.del) delete m[op.row.hole_number]; else m[op.row.hole_number] = op.row;
+    }
+  }
+  function enqueue(op) { const q = qLoad().filter((x) => qKey(x.row) !== qKey(op.row)); q.push(op); qSave(q); flush(); }
+  const offlineErr = (e) => !navigator.onLine || /fetch|network|load failed|timed? ?out/i.test(e?.message || '') || e?.name === 'TypeError';
+  async function flush() {
+    if (U.flushing) return; U.flushing = true;
+    try {
+      let q = qLoad();
+      while (q.length) {
+        const op = q[0]; let res;
+        try {
+          res = op.del
+            ? await sb.from('hole_scores').delete().eq('round_id', op.row.round_id).eq('member_id', op.row.member_id).eq('hole_number', op.row.hole_number)
+            : await sb.from('hole_scores').upsert(op.row, { onConflict: 'round_id,member_id,hole_number' });
+        } catch (e) { res = { error: e }; }
+        if (res.error && offlineErr(res.error)) break; // try again later
+        if (res.error) toast(`A score could not be saved: ${res.error.message}`);
+        q = qLoad().filter((x) => !(qKey(x.row) === qKey(op.row) && JSON.stringify(x) === JSON.stringify(op)));
+        qSave(q);
+      }
+    } finally { U.flushing = false; syncNote(); }
+  }
+  function syncNote() {
+    const el = $('#qnote'); if (!el) return;
+    const n = U.cur ? qLoad().filter((x) => x.row.round_id === U.cur.round.id).length : 0;
+    el.textContent = n ? `${n} score${n > 1 ? 's' : ''} waiting for signal. They are saved on this phone.` : '';
+    el.classList.toggle('hidden', !n);
+  }
+  window.addEventListener('online', flush);
+  setInterval(() => { if (qLoad().length && navigator.onLine) flush(); }, 20000);
+
+  // Live: other phones' scores appear as they are entered (realtime, with a slow poll as a fallback).
+  function startLive(id) {
+    if (U.liveId === id) return;
+    stopLive(); U.liveId = id;
+    let t = 0;
+    const refresh = () => { clearTimeout(t); t = setTimeout(async () => {
+      if (U.liveId !== id || document.hidden) return;
+      try { await loadRound(id); redraw(); } catch (_) { /* keep what is on screen */ }
+    }, 400); };
+    try {
+      U.live = sb.channel('round-' + id)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'hole_scores', filter: 'round_id=eq.' + id }, refresh)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'wolf_holes' }, refresh)
+        .subscribe();
+    } catch (_) { U.live = null; }
+    U.poll = setInterval(refresh, 15000);
+  }
+  function stopLive() {
+    if (U.live) { try { sb.removeChannel(U.live); } catch (_) {} }
+    U.live = null; U.liveId = null; clearInterval(U.poll);
+  }
+
+  // ---------------------------------------------------------------- a round: the screens
+  async function roundView(r, id, sub) {
+    const view = ['card', 'games', 'summary'].includes(sub) ? sub : 'hole';
+    page(r, 'play', loading(), { hash: '#/use', label: 'Play' });
+    await loadRound(id);
+    if (B.route().u?.[1] !== id) return;
+    startLive(id);
+    U.view = view;
+    if (view === 'hole' && U.hole[id] === undefined) {
+      // open on the first hole someone still has to score
+      const c = U.cur, open = c.holes.findIndex((h) => c.players.some((p) => !c.scores[p.member_id]?.[h.number]));
+      U.hole[id] = c.round.status === 'complete' ? 0 : Math.max(0, open);
+    }
+    if (view === 'hole' && U.cur.round.status === 'complete' && !sub) { history.replaceState(null, '', '#/use/round/' + id + '/summary'); U.view = 'summary'; }
+    redraw();
+  }
+  function redraw() {
+    const c = U.cur, el = $('#uv'); if (!c || !el) return;
+    const sub = (v, label) => `<button class="${U.view === v ? 'on' : ''}" data-go="#/use/round/${c.round.id}${v === 'hole' ? '' : '/' + v}">${label}</button>`;
+    const head = `<div class="rhead"><b>${esc(c.course.name)}</b><span class="muted sm">${esc(dateText(c.round.played_on))} · ${esc(c.tee?.name || '')} tees${c.round.status === 'complete' ? ' · Finished' : ''}</span></div>
+      <div class="subtabs">${sub('hole', 'Holes')}${sub('card', 'Card')}${sub('games', 'Games')}${sub('summary', c.round.status === 'complete' ? 'Summary' : 'Finish')}</div>
+      <p class="qnote hidden" id="qnote"></p>`;
+    const body = U.view === 'card' ? cardHTML(c) : U.view === 'games' ? gamesHTML(c) : U.view === 'summary' ? summaryHTML(c) : holeHTML(c);
+    el.innerHTML = head + body;
+    syncNote();
+  }
+
+  // One player's score so far: to par and through how many holes.
+  function soFar(c, mid) {
+    let gross = 0, par = 0, n = 0;
+    for (const h of c.holes) { const s = c.scores[mid]?.[h.number]; if (s?.strokes) { gross += s.strokes; par += h.par; n++; } }
+    return { gross, toPar: gross - par, n };
+  }
+  const strokesOn = (c, p, n) => (p.course_handicap_at_round > 0 ? G.allocateStrokes(p.course_handicap_at_round, c.holes)[n] || 0 : 0);
+
+  function holeHTML(c) {
+    const i = Math.min(U.hole[c.round.id] || 0, c.holes.length - 1), h = c.holes[i];
+    const strip = c.holes.map((x, k) => {
+      const done = c.players.every((p) => c.scores[p.member_id]?.[x.number]?.strokes);
+      return `<button class="hp ${k === i ? 'on' : ''} ${done ? 'done' : ''}" data-u="hole:${k}">${x.number}</button>`;
+    }).join('');
+    const rows = c.players.map((p) => {
+      const mid = p.member_id, s = c.scores[mid]?.[h.number], so = soFar(c, mid), dots = strokesOn(c, p, h.number);
+      const stats = p.tracks_stats ? statsHTML(c, mid, h, s) : '';
+      return `<div class="pl"><div class="pl-top">${B.avatar(nameOf(mid), 30)}<b class="grow">${esc(nameOf(mid))}${dots ? ` <span class="dots" title="Handicap strokes on this hole">${'•'.repeat(dots)}</span>` : ''}</b>
+          <span class="muted sm">${so.n ? `${G.toParText(so.toPar)} thru ${so.n}` : ''}</span></div>
+        <div class="stepper"><button data-u="dec:${mid}" aria-label="One less">${icon('minus', 22)}</button>
+          <button class="num ${s?.strokes ? scoreClass(s.strokes, h.par) : 'unset'}" data-u="par:${mid}" aria-label="Score">${s?.strokes || h.par}</button>
+          <button data-u="inc:${mid}" aria-label="One more">${icon('plus', 22)}</button>
+          ${s ? `<button class="clr" data-u="clr:${mid}" aria-label="Clear score">${icon('x', 16)}</button>` : ''}</div>${stats}</div>`;
+    }).join('');
+    const yds = c.yards[h.number];
+    return `<div class="hole-strip">${strip}</div>
+      <div class="hole-head"><button class="icb" data-u="hole:${i - 1}" ${i === 0 ? 'disabled' : ''} aria-label="Previous hole">${icon('back', 24)}</button>
+        <div class="hh"><b>Hole ${h.number}</b><span>Par ${h.par} · Stroke index ${h.stroke_index}${yds ? ` · ${yds} yds` : ''}</span></div>
+        <button class="icb" data-u="hole:${i + 1}" ${i === c.holes.length - 1 ? 'disabled' : ''} aria-label="Next hole">${icon('right', 24)}</button></div>
+      ${wolfRowHTML(c, h, i)}
+      ${rows}
+      <p class="hint">Tap the number to give the score shown (par to start), then use − and + to change it. Anyone in the round can fix anyone's score.</p>
+      ${i === c.holes.length - 1 && c.round.status !== 'complete' ? `<button class="btn big" data-go="#/use/round/${c.round.id}/summary">Finish the round</button>` : `<button class="btn big ghost" data-u="hole:${i + 1}" ${i === c.holes.length - 1 ? 'disabled' : ''}>Next hole</button>`}`;
+  }
+  const scoreClass = (s, par) => (s <= par - 2 ? 'eagle' : s === par - 1 ? 'birdie' : s === par ? 'par' : s === par + 1 ? 'bogey' : 'double');
+
+  function statsHTML(c, mid, h, s) {
+    const step = (f, v, lo, hi, label) => `<div class="mini"><span>${label}</span><button data-u="st:${mid}:${f}:-1" ${v === null || v === undefined || v <= lo ? 'disabled' : ''}>−</button><b>${v ?? '–'}</b><button data-u="st:${mid}:${f}:1" ${v >= hi ? 'disabled' : ''}>+</button></div>`;
+    const tr = s?.tee_result;
+    const gir = s ? G.gir(s, h.par) : null, auto = s && (s.gir_override === null || s.gir_override === undefined);
+    return `<div class="stats">${step('putts', s?.putts, 0, 10, 'Putts')}
+      ${h.par > 3 ? `<div class="mini fw"><span>Tee shot</span>${[['left', 'Left'], ['fairway', 'Fairway'], ['right', 'Right']].map(([k, l]) => `<button class="${tr === k ? 'on' : ''}" data-u="fw:${mid}:${k}">${l}</button>`).join('')}</div>` : ''}
+      <div class="mini"><span>Green in regulation</span><button class="gir ${gir === true ? 'on' : ''}" data-u="gir:${mid}">${gir === null ? '–' : gir ? 'Yes' : 'No'}${s && !auto ? ' (set)' : ''}</button></div>
+      ${step('penalties', s?.penalties ?? 0, 0, 10, 'Penalties')}</div>`;
+  }
+
+  function wolfRowHTML(c, h, i) {
+    const g = c.games.find((x) => x.kind === 'wolf'); if (!g) return '';
+    const ctx = gameCtx(c, g), pick = wolfPicks(c, g)[h.number] || {}, wolf = pick.wolf || G.wolfFor(ctx, i);
+    const others = g.players.filter((x) => x !== wolf);
+    const btn = (v, label, on) => `<button class="pill ${on ? 'on' : ''}" data-u="wolf:${g.id}:${h.number}:${wolf}:${v}">${label}</button>`;
+    return `<div class="card wolf"><div class="sm"><b>Wolf: ${esc(nameOf(wolf))}</b> <span class="muted">${g.settled_at ? '(settled)' : 'picks before or after the tee shots'}</span></div>
+      ${g.settled_at ? '' : `<div class="pills">${others.map((o) => btn('partner-' + o, 'With ' + esc(first(o)), pick.choice === 'partner' && pick.partner === o)).join('')}
+      ${btn('lone', 'Lone Wolf', pick.choice === 'lone')}${btn('blind', 'Blind Wolf', pick.choice === 'blind')}${pick.choice ? btn('clear', 'Clear', false) : ''}</div>`}</div>`;
+  }
+
+  function setScore(mid, n, patch) {
+    const c = U.cur, h = c.holes.find((x) => x.number === n), cur = c.scores[mid]?.[n];
+    const row = { round_id: c.round.id, member_id: mid, hole_number: n, strokes: cur?.strokes ?? h.par, putts: cur?.putts ?? null, tee_result: cur?.tee_result ?? null,
+      strokes_to_green: cur?.strokes_to_green ?? null, penalties: cur?.penalties ?? null, gir_override: cur?.gir_override ?? null, ...patch };
+    row.strokes = Math.max(1, Math.min(20, row.strokes));
+    (c.scores[mid] = c.scores[mid] || {})[n] = row;
+    B.haptic(); enqueue({ row }); redraw();
+  }
+  function clearScore(mid, n) {
+    const c = U.cur; delete c.scores[mid]?.[n];
+    enqueue({ del: true, row: { round_id: c.round.id, member_id: mid, hole_number: n } }); redraw();
+  }
+  function holeAct(v) {
+    const c = U.cur, [k, mid, f, d] = v.split(':');
+    if (k === 'hole') { const i = +mid; if (i >= 0 && i < c.holes.length) { U.hole[c.round.id] = i; redraw(); window.scrollTo({ top: 0 }); } return; }
+    const h = c.holes[U.hole[c.round.id] || 0], s = c.scores[mid]?.[h.number];
+    if (k === 'par') return setScore(mid, h.number, { strokes: s?.strokes || h.par });
+    if (k === 'inc') return setScore(mid, h.number, { strokes: (s?.strokes || h.par) + (s ? 1 : 1) });
+    if (k === 'dec') return setScore(mid, h.number, { strokes: (s?.strokes || h.par) - 1 });
+    if (k === 'clr') return clearScore(mid, h.number);
+    if (k === 'st') { const now = s?.[f] ?? (f === 'penalties' ? 0 : f === 'putts' ? 2 - (+d > 0 ? 1 : 0) : 0); return setScore(mid, h.number, { [f]: Math.max(0, now + +d) }); }
+    if (k === 'fw') return setScore(mid, h.number, { tee_result: s?.tee_result === f ? null : f });
+    if (k === 'gir') { // automatic, then Yes, then No, then back to automatic
+      const o = s?.gir_override; return setScore(mid, h.number, { gir_override: o === null || o === undefined ? true : o === true ? false : null });
+    }
+  }
+
+  // The whole card: every player, every hole, out, in and total.
+  function cardHTML(c) {
+    const H = c.holes, nine = H.length === 18;
+    const groups = nine ? [H.slice(0, 9), H.slice(9)] : [H];
+    const cell = (s, h) => (s?.strokes ? `<td><span class="sc ${scoreClass(s.strokes, h.par)}">${s.strokes}</span></td>` : '<td class="muted">·</td>');
+    const sum = (mid, hs) => hs.reduce((a, h) => a + (c.scores[mid]?.[h.number]?.strokes || 0), 0);
+    const head = `<tr><th>Hole</th>${groups.map((g, gi) => g.map((h) => `<th>${h.number}</th>`).join('') + `<th class="t">${nine ? (gi ? 'In' : 'Out') : 'Tot'}</th>`).join('')}${nine ? '<th class="t">Tot</th>' : ''}<th class="t">Net</th></tr>
+      <tr class="par"><th>Par</th>${groups.map((g) => g.map((h) => `<td>${h.par}</td>`).join('') + `<td class="t">${g.reduce((a, h) => a + h.par, 0)}</td>`).join('')}${nine ? `<td class="t">${H.reduce((a, h) => a + h.par, 0)}</td>` : ''}<td class="t"></td></tr>
+      <tr class="si"><th>SI</th>${groups.map((g) => g.map((h) => `<td>${h.stroke_index}</td>`).join('') + '<td class="t"></td>').join('')}${nine ? '<td class="t"></td>' : ''}<td class="t"></td></tr>`;
+    const rows = c.players.map((p) => {
+      const mid = p.member_id, tot = sum(mid, H), ch = p.course_handicap_at_round;
+      return `<tr><th>${esc(first(mid))}${ch !== null ? ` <small>${fmtCH(ch)}</small>` : ''}</th>${groups.map((g) => g.map((h) => cell(c.scores[mid]?.[h.number], h)).join('') + `<td class="t">${sum(mid, g) || ''}</td>`).join('')}${nine ? `<td class="t">${tot || ''}</td>` : ''}<td class="t">${tot && soFar(c, mid).n === H.length ? tot - (ch || 0) : ''}</td></tr>`;
+    }).join('');
+    return `<div class="scroll-x"><table class="sctab">${head}${rows}</table></div>
+      <p class="hint"><span class="sc birdie">3</span> under par · <span class="sc bogey">5</span> over par. Small number by a name: course handicap.</p>`;
+  }
+
+  // ---------------------------------------------------------------- finishing and the summary
+  function summaryHTML(c) {
+    const H = c.holes, complete = c.round.status === 'complete';
+    const missing = c.players.map((p) => ({ p, left: H.filter((h) => !c.scores[p.member_id]?.[h.number]?.strokes).length })).filter((x) => x.left);
+    const anyScores = c.players.some((p) => Object.keys(c.scores[p.member_id] || {}).length);
+    const rows = c.players.map((p) => {
+      const mid = p.member_id, sm = G.playerSummary(c.scores[mid] || {}, H), ch = p.course_handicap_at_round;
+      const net = sm.complete && ch !== null ? sm.gross - ch : null;
+      const stats = p.tracks_stats ? [sm.puttHoles ? `${sm.putts} putts` : '', sm.fairwayHoles ? `fairways ${sm.fairways}/${sm.fairwayHoles}` : '', sm.girHoles ? `greens ${sm.gir}/${sm.girHoles}` : '', sm.penalties ? `${sm.penalties} penalt${sm.penalties > 1 ? 'ies' : 'y'}` : ''].filter(Boolean).join(' · ') : '';
+      return { mid, sm, ch, net, stats };
+    }).sort((a, b) => (a.net ?? a.sm.gross + 999) - (b.net ?? b.sm.gross + 999));
+    return `${complete ? '' : missing.length ? `<div class="card warn">${missing.map((x) => `${esc(first(x.p.member_id))} has ${x.left} hole${x.left > 1 ? 's' : ''} without a score`).join('<br>')}</div>` : ''}
+      <div class="card">${rows.map((x) => `<div class="srow">${B.avatar(nameOf(x.mid), 34)}<div class="grow"><b>${esc(nameOf(x.mid))}</b>
+        <span class="muted sm">Gross ${x.sm.gross || '–'}${x.sm.holes ? ` (${G.toParText(x.sm.toPar)})` : ''} · Course handicap ${fmtCH(x.ch)}${x.stats ? '<br>' + esc(x.stats) : ''}</span></div>
+        <div class="big-n">${x.net ?? '–'}<small>net</small></div></div>`).join('')}</div>
+      ${complete ? `<button class="btn big ghost" data-u="status:in_progress">Reopen to fix a score</button>`
+        : `<button class="btn big" data-u="status:complete">Finish the round</button>`}
+      ${!anyScores ? `<button class="lk danger" data-u="delete-round">Delete this round</button>` : ''}
+      <p class="hint">Net is the gross score less the course handicap on the day. Games and who owes what are under Games.</p>`;
+  }
+  async function roundStatus(st, btn) {
+    const c = U.cur;
+    if (st === 'complete') {
+      const left = c.players.some((p) => c.holes.some((h) => !c.scores[p.member_id]?.[h.number]?.strokes));
+      if (left && !confirm('Some holes have no score. Finish anyway?')) return;
+      if (qLoad().some((x) => x.row.round_id === c.round.id)) return toast('Some scores are still waiting for signal. Finish once they are sent.');
+    }
+    btn.disabled = true;
+    try { await rpc('set_round_status', { p_round: c.round.id, p_status: st }); await loadRound(c.round.id); redraw(); toast(st === 'complete' ? 'Round finished' : 'Round reopened'); }
+    catch (e) { toastFail(e); btn.disabled = false; }
+  }
+
+  // ---------------------------------------------------------------- games
+  const KIND_HELP = {
+    skins: 'Lowest net score on a hole wins a skin; ties carry over. Each skin is paid by every other player.',
+    nassau: 'Three bets between two players: front nine, back nine and the whole round. A tied bet is a push.',
+    match: 'Two players, hole by hole: lower net score wins the hole. The match ends when one is more up than holes left.',
+    wolf: '3 or 4 players. The Wolf rotates in tee order and picks a partner, goes Lone Wolf, or calls Blind Wolf before anyone tees off.',
+  };
+  const WOLF_FIELDS = [['teamWin', 'Partners win: each winner gets'], ['loneWin', 'Lone Wolf wins: the Wolf gets'], ['loneLoss', 'Lone Wolf loses: each other player gets'], ['blindWin', 'Blind Wolf wins: the Wolf gets'], ['blindLoss', 'Blind Wolf loses: each other player gets'], ['tie', 'Tied hole: everyone gets']];
+  function gameCtx(c, g) {
+    const players = c.players.filter((p) => g.players.includes(p.member_id)).map((p) => ({ id: p.member_id, ch: p.course_handicap_at_round }));
+    const scores = {}; players.forEach((p) => { scores[p.id] = {}; for (const h of c.holes) { const s = c.scores[p.id]?.[h.number]; if (s?.strokes) scores[p.id][h.number] = s.strokes; } });
+    return { holes: c.holes, players, scores };
+  }
+  function wolfPicks(c, g) { const out = {}; c.wolf.filter((w) => w.game_id === g.id).forEach((w) => { out[w.hole_number] = { wolf: w.wolf, choice: w.choice, partner: w.partner }; }); return out; }
+  function runGame(c, g) { return G.GAMES[g.kind].run(gameCtx(c, g), g.settings || {}, wolfPicks(c, g)); }
+  function gameTitle(g) {
+    const s = g.settings || {}, parts = [G.GAMES[g.kind].name, `${s.pct ?? 100}% handicap`];
+    if (Number(s.value)) parts.push(`${money(s.value)} ${g.kind === 'skins' ? 'a skin' : g.kind === 'wolf' ? 'a point' : g.kind === 'nassau' ? 'a bet' : 'the match'}`);
+    return parts.join(' · ');
+  }
+  function gamesHTML(c) {
+    const can = c.players.some((p) => p.member_id === me());
+    const list = c.games.map((g) => {
+      let res; try { res = runGame(c, g); } catch (e) { res = null; }
+      const ids = c.players.map((p) => p.member_id).filter((id) => g.players.includes(id));
+      const status = !res ? '' : g.kind === 'match' ? (res.result ? `${esc(res.leader ? first(res.leader) : '')} ${esc(res.result)}` : `${res.leader ? esc(first(res.leader)) + ' ' : ''}${esc(res.status)} after ${res.played}`)
+        : g.kind === 'nassau' ? ['front', 'back', 'overall'].map((k) => `${k === 'overall' ? 'Overall' : k === 'front' ? 'Front' : 'Back'}: ${res[k].leader ? esc(first(res[k].leader)) + ' ' : ''}${esc(res[k].status)}`).join(' · ')
+        : g.kind === 'skins' ? `Through hole ${res.through || 0}${res.unclaimed ? ` · ${res.unclaimed} skin${res.unclaimed > 1 ? 's' : ''} not won` : ''}`
+        : `${res.rows.filter((x) => x.result).length} of ${res.rows.length} holes played`;
+      const table = res ? `<table class="gtab"><tr><th></th><th>${g.kind === 'skins' ? 'Skins' : g.kind === 'wolf' ? 'Points' : g.kind === 'nassau' ? 'Bets won' : 'Won'}</th><th>Strokes</th>${Number(g.settings?.value) ? '<th>Money</th>' : ''}</tr>
+        ${ids.map((id) => `<tr><td>${esc(nameOf(id))}</td><td>${res.points[id] ?? 0}</td><td>${res.strokes?.[id] ?? 0}</td>${Number(g.settings?.value) ? `<td class="${res.money[id] > 0 ? 'pos' : res.money[id] < 0 ? 'neg' : ''}">${res.money[id] > 0 ? '+' : res.money[id] < 0 ? '−' : ''}${money(res.money[id])}</td>` : ''}</tr>`).join('')}</table>` : '';
+      return `<div class="card game"><div class="g-head"><b>${esc(gameTitle(g))}</b>${g.settled_at ? '<span class="chip built">Settled</span>' : ''}</div>
+        <p class="muted sm">${status}</p>${table}
+        ${g.kind === 'wolf' ? '<p class="muted sm">Wolf calls are made on each hole under Holes.</p>' : ''}
+        ${can && !g.settled_at ? `<div class="g-actions"><button class="lk" data-u="game-edit:${g.id}">Settings</button><button class="lk muted" data-u="game-rm:${g.id}">Remove</button>
+          ${c.round.status === 'complete' ? `<button class="btn" data-u="game-settle:${g.id}">Settle up</button>` : ''}</div>` : ''}</div>`;
+    }).join('');
+    return `${list || `<p class="muted empty-s">No games yet. Add Skins, a Nassau, a match or Wolf. They all use the same scores, so add them any time, even after the round.</p>`}
+      ${can ? `<button class="btn big ghost" data-u="game-add">${icon('plus', 18)}Add a game</button>` : ''}
+      <p class="hint">Strokes: each player's course handicap times the game's percentage, given by the lowest player to the others on the hardest holes first. Money is only a running tab: pay each other outside the app.</p>`;
+  }
+  function gameSheet(g) {
+    const c = U.cur, editing = !!g;
+    const s = { pct: 100, value: 0, carryover: true, ...G.WOLF_DEFAULTS, ...(g?.settings || {}) };
+    let kind = g?.kind || 'skins';
+    let chosen = g ? [...g.players] : c.players.map((p) => p.member_id);
+    const sh = B.sheet(`<div class="sh-head"><button class="cancel" data-x>Cancel</button><h2>${editing ? 'Game settings' : 'Add a game'}</h2><button class="btn" id="gsave">${editing ? 'Save' : 'Add'}</button></div><div id="gform"></div><p class="err" id="gerr"></p>`);
+    const draw = () => {
+      const meta = G.GAMES[kind];
+      $('#gform', sh.el).innerHTML = `${editing ? '' : `<div class="pills">${Object.entries(G.GAMES).map(([k, m]) => `<button class="pill ${k === kind ? 'on' : ''}" data-k="${k}" ${c.players.length < m.min || (m.eighteen && c.holes.length !== 18) ? 'disabled' : ''}>${m.name}</button>`).join('')}</div>`}
+        <p class="muted sm">${KIND_HELP[kind]}</p>
+        ${editing ? '' : `<label class="lbl">Who is playing (${meta.min === meta.max ? meta.min : meta.min + ' to ' + meta.max})</label><div class="pills">${c.players.map((p) => `<button class="pill ${chosen.includes(p.member_id) ? 'on' : ''}" data-p="${p.member_id}">${esc(nameOf(p.member_id))}</button>`).join('')}</div>`}
+        <label class="lbl">Handicap allowance</label><div class="row"><input class="opt-in" type="number" inputmode="numeric" id="gpct" min="0" max="100" value="${s.pct}"> <span class="muted">% (0 = straight up)</span></div>
+        <label class="lbl">Money (optional)</label><div class="row"><span>$</span><input class="opt-in" type="number" inputmode="decimal" id="gval" min="0" max="1000" step="0.5" value="${Number(s.value) || 0}"><span class="muted">${kind === 'skins' ? 'a skin' : kind === 'wolf' ? 'a point' : kind === 'nassau' ? 'a bet' : 'the match'}</span></div>
+        ${kind === 'skins' ? `<label class="spin-check"><input type="checkbox" id="gcarry" ${s.carryover !== false ? 'checked' : ''}> Tied holes carry over</label>` : ''}
+        ${kind === 'wolf' ? `<label class="lbl">Points</label>${WOLF_FIELDS.map(([f, l]) => `<div class="row wrow"><span class="grow sm">${l}</span><input class="opt-in" type="number" inputmode="numeric" min="0" max="10" data-w="${f}" value="${s[f]}"></div>`).join('')}` : ''}`;
+    };
+    draw();
+    sh.el.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-k],[data-p],[data-x]'); if (!t) return;
+      if ('x' in t.dataset) return sh.close();
+      if (t.dataset.k) { kind = t.dataset.k; const m = G.GAMES[kind]; if (chosen.length > m.max) chosen = chosen.slice(0, m.max); }
+      if (t.dataset.p) chosen = chosen.includes(t.dataset.p) ? chosen.filter((x) => x !== t.dataset.p) : [...chosen, t.dataset.p];
+      draw();
+    });
+    $('#gsave', sh.el).onclick = async (e) => {
+      const btn = e.target, err = $('#gerr', sh.el); err.textContent = '';
+      const set = { pct: Number($('#gpct', sh.el).value), value: Number($('#gval', sh.el).value) || 0 };
+      if (kind === 'skins') set.carryover = $('#gcarry', sh.el).checked;
+      if (kind === 'wolf') sh.el.querySelectorAll('[data-w]').forEach((i) => { set[i.dataset.w] = Number(i.value) || 0; });
+      const m = G.GAMES[kind];
+      if (!editing && (chosen.length < m.min || chosen.length > m.max)) { err.textContent = `${m.name} needs ${m.min === m.max ? m.min : m.min + ' to ' + m.max} players.`; return; }
+      btn.disabled = true;
+      try {
+        if (editing) await rpc('update_game_settings', { p_game: g.id, p_settings: set });
+        else await rpc('add_game', { p_round: c.round.id, p_kind: kind, p_players: c.players.map((p) => p.member_id).filter((id) => chosen.includes(id)), p_settings: set });
+        sh.close(); await loadRound(c.round.id); redraw();
+      } catch (x) { err.textContent = x.message; btn.disabled = false; }
+    };
+  }
+  async function gameAct(v, btn) {
+    const c = U.cur, [k, id] = v.split(':'), g = c.games.find((x) => x.id === id);
+    if (k === 'game-add') return gameSheet(null);
+    if (k === 'game-edit') return gameSheet(g);
+    if (k === 'game-rm') { if (!confirm('Remove this game? The scores stay.')) return; try { await rpc('remove_game', { p_game: id }); await loadRound(c.round.id); redraw(); } catch (e) { toastFail(e); } return; }
+    if (k === 'game-settle') {
+      const res = runGame(c, g);
+      let pays; try { pays = G.settle(res.money); } catch (e) { return toast('The amounts do not add up. Check the game settings.'); }
+      const text = pays.length ? pays.map((p) => `${first(p.from)} pays ${first(p.to)} ${money(p.amount)}`).join('\n') : 'Nobody owes anything.';
+      if (!res.done && !confirm('This game is not finished (some holes have no result). Settle anyway?')) return;
+      if (!confirm(`${text}\n\nAdd this to the tab?`)) return;
+      btn.disabled = true;
+      try { await rpc('settle_game', { p_game: id, p_entries: pays }); await loadRound(c.round.id); redraw(); toast(pays.length ? 'Added to the tab' : 'Settled'); }
+      catch (e) { toastFail(e); btn.disabled = false; }
+    }
+  }
+  async function wolfAct(v) {
+    const [, gid, hole, wolf, choice] = v.split(':');
+    const [ch, partner] = choice.startsWith('partner-') ? ['partner', choice.slice(8)] : [choice === 'clear' ? null : choice, null];
+    const c = U.cur;
+    c.wolf = c.wolf.filter((w) => !(w.game_id === gid && w.hole_number === +hole));
+    if (ch) c.wolf.push({ game_id: gid, hole_number: +hole, wolf, choice: ch, partner });
+    redraw();
+    try { await rpc('set_wolf_hole', { p_game: gid, p_hole: +hole, p_wolf: wolf, p_choice: ch, p_partner: partner }); }
+    catch (e) { toastFail(e); await loadRound(c.round.id).catch(() => {}); redraw(); }
+  }
+
+  // ---------------------------------------------------------------- courses
+  async function coursesView(r) {
+    page(r, 'courses', loading());
+    await loadCourses(true);
+    if (B.route().u?.[0] !== 'courses' || B.route().u[1]) return;
+    $('#uv').innerHTML = `<div class="searchbar">${icon('search', 18)}<input id="csearch" type="search" placeholder="Search courses" autocomplete="off" value="${esc(U.csearch || '')}"></div>
+      <div id="clist"></div><button class="btn big" data-go="#/use/courses/new">${icon('plus', 20)}Add a course</button>`;
+    drawCourseList();
+  }
+  function drawCourseList() {
+    const q = (U.csearch || '').trim().toLowerCase();
+    const list = U.courses.filter((c) => !q || `${c.name} ${c.location || ''}`.toLowerCase().includes(q));
+    const el = $('#clist'); if (!el) return;
+    el.innerHTML = list.length ? list.map((c) => `<button class="rcard" data-go="#/use/courses/${c.id}"><div class="rc-main"><b>${esc(c.name)} ${c.verified ? `<span class="chip built">Verified</span>` : ''}</b>
+      <span class="muted sm">${c.location ? esc(c.location) + ' · ' : ''}${c.holes.length} holes · par ${c.holes.reduce((a, h) => a + h.par, 0)} · ${c.tees.map((t) => esc(t.name)).join(', ')}</span></div>${icon('right', 20)}</button>`).join('')
+      : `<p class="muted empty-s">${q ? 'No course matches. Add it below.' : 'No courses yet. Add the first one: scan the scorecard or type it in.'}</p>`;
+  }
+  async function courseView(r, id) {
+    page(r, 'courses', loading(), { hash: '#/use/courses', label: 'Courses' });
+    await loadMembers();
+    const [c, edits, played, yards] = await Promise.all([
+      sb.from('courses').select('*, tees(*), holes(*)').eq('id', id).maybeSingle().then(ok),
+      sb.from('course_edits').select('*').eq('course_id', id).order('created_at', { ascending: false }).limit(30).then(ok),
+      sb.from('rounds').select('id', { count: 'exact', head: true }).eq('course_id', id),
+      null,
+    ]);
+    if (!c) throw new Error('That course was not found.');
+    c.holes.sort((a, b) => a.number - b.number);
+    const yq = c.tees.length ? ok(await sb.from('hole_yards').select('*').in('tee_id', c.tees.map((t) => t.id))) : [];
+    const yd = (t, n) => yq.find((y) => y.tee_id === t.id && y.number === n)?.yards ?? '';
+    const groups = c.holes.length === 18 ? [c.holes.slice(0, 9), c.holes.slice(9)] : [c.holes];
+    const tbl = groups.map((g) => `<table class="sctab small"><tr><th>Hole</th>${g.map((h) => `<th>${h.number}</th>`).join('')}</tr>
+      <tr class="par"><th>Par</th>${g.map((h) => `<td>${h.par}</td>`).join('')}</tr><tr class="si"><th>SI</th>${g.map((h) => `<td>${h.stroke_index}</td>`).join('')}</tr>
+      ${c.tees.map((t) => `<tr><th>${esc(t.name)}</th>${g.map((h) => `<td>${yd(t, h.number)}</td>`).join('')}</tr>`).join('')}</table>`).join('');
+    const ACTION = { created: 'added it', edited: 'edited it', verified: 'marked it verified', corrected: 'made a correction' };
+    $('#uv').innerHTML = `<h2 class="ttl">${esc(c.name)} ${c.verified ? `<span class="chip built">Verified</span>` : ''}</h2>
+      <p class="muted" style="margin:-6px 4px 10px">${c.location ? esc(c.location) + ' · ' : ''}${c.holes.length} holes · par ${c.holes.reduce((a, h) => a + h.par, 0)}${played.count ? ` · played ${played.count} time${played.count > 1 ? 's' : ''}` : ''}</p>
+      <div class="card">${c.tees.map((t) => `<div class="tee-row"><b>${esc(t.name)}</b><span class="muted">Rating ${t.course_rating} · Slope ${t.slope} · Par ${t.par_total}</span></div>`).join('')}</div>
+      <div class="card scroll-x">${tbl}</div>
+      ${c.verified ? '' : `<div class="card warn">Not verified yet. Check it against the card at the course, then <button class="lk" data-u="verify:${c.id}">mark it verified</button>.</div>`}
+      <button class="btn big ghost" data-go="#/use/courses/${c.id}/edit">${played.count ? 'Report a correction' : 'Edit this course'}</button>
+      <button class="btn big" data-u="play-here:${c.id}">Start a round here</button>
+      <h3 class="sec">History</h3><div class="card">${edits.map((e) => `<div class="hist"><span>${esc(nameOf(e.member_id))} ${ACTION[e.action] || esc(e.action)}${e.flagged ? ' <span class="chip ready">Correction</span>' : ''}${e.reason ? `: ${esc(e.reason)}` : ''}</span><span class="muted sm">${esc(B.ago(e.created_at))}</span></div>`).join('') || '<p class="muted">Nothing yet.</p>'}</div>`;
+  }
+
+  // The course editor: typing a card in, checking a scanned one, or correcting a course. Nothing is saved until Save,
+  // and the same checks as the database are shown as you type.
+  function blankDraft(n = 18) {
+    return { id: null, name: '', location: '', holes: n, hole_list: Array.from({ length: n }, (_, i) => ({ number: i + 1, par: '', stroke_index: '' })), tees: [{ id: null, name: '', course_rating: '', slope: '', yards: {} }], source: 'manual', notes: [], played: 0, reason: '', confirmedNew: false };
+  }
+  async function courseEditView(r, id) {
+    page(r, 'courses', loading(), { hash: id ? '#/use/courses/' + id : '#/use/courses', label: id ? 'Course' : 'Courses' });
+    await loadCourses();
+    if (id && U.draft?.id !== id) {
+      const c = ok(await sb.from('courses').select('*, tees(*), holes(*)').eq('id', id).single());
+      const yq = c.tees.length ? ok(await sb.from('hole_yards').select('*').in('tee_id', c.tees.map((t) => t.id))) : [];
+      const played = (await sb.from('rounds').select('id', { count: 'exact', head: true }).eq('course_id', id)).count || 0;
+      U.draft = { id, name: c.name, location: c.location || '', holes: c.holes.length, source: 'manual', notes: [], played, reason: '', confirmedNew: true,
+        hole_list: c.holes.sort((a, b) => a.number - b.number).map((h) => ({ number: h.number, par: h.par, stroke_index: h.stroke_index })),
+        tees: c.tees.map((t) => ({ id: t.id, name: t.name, course_rating: t.course_rating, slope: t.slope, yards: Object.fromEntries(yq.filter((y) => y.tee_id === t.id).map((y) => [y.number, y.yards])) })) };
+    }
+    if (!id && (!U.draft || U.draft.id)) U.draft = null;
+    if (!U.draft) return drawAddChoice();
+    drawEditor();
+  }
+  function drawAddChoice() {
+    $('#uv').innerHTML = `<h2 class="ttl">Add a course</h2>
+      <div class="card choice"><button class="ch" data-u="scan">${icon('camera', 28)}<b>Scan the scorecard</b><span class="muted sm">Take a photo of a blank card (front and back if needed). You check every number before it is saved.</span></button></div>
+      <div class="card choice"><button class="ch" data-u="type-in">${icon('edit', 28)}<b>Type it in</b><span class="muted sm">Pars, stroke indexes, and the rating and slope for each set of tees.</span></button></div>
+      <input type="file" id="scanfile" accept="image/*" capture="environment" multiple class="hidden">
+      <p class="err" id="scanerr"></p>`;
+  }
+  const num = (v) => (v === '' || v === null || v === undefined ? NaN : Number(v));
+  function draftCard(d) {
+    const parSum = d.hole_list.reduce((a, h) => a + (num(h.par) || 0), 0);
+    return { name: d.name, holeCount: d.holes,
+      holes: d.hole_list.map((h) => ({ number: h.number, par: num(h.par), stroke_index: num(h.stroke_index) })),
+      tees: d.tees.map((t) => ({ name: t.name, course_rating: num(t.course_rating), slope: num(t.slope), par_total: parSum, yards: t.yards })) };
+  }
+  function drawEditor() {
+    const d = U.draft, n = d.holes;
+    const groups = n === 18 ? [d.hole_list.slice(0, 9), d.hole_list.slice(9)] : [d.hole_list];
+    const inp = (f, i, v, cls = '') => `<input class="ci ${cls}" inputmode="numeric" data-f="${f}:${i}" value="${esc(v ?? '')}">`;
+    $('#uv').innerHTML = `<h2 class="ttl">${d.id ? (d.played ? 'Correct this course' : 'Edit course') : 'New course'}</h2>
+      ${d.source === 'scan' ? `<div class="card ai-card"><b>Read from your photo.</b> Check every number against the card. Nothing is saved until you tap Save.${d.notes.length ? `<ul>${d.notes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>` : ''}
+      ${d.played ? `<div class="card warn">Rounds have been played here, so this change is marked as a correction and needs a reason. Finished rounds keep their own handicaps.</div>` : ''}
+      <div class="card form"><label>Course name</label><input data-f="name" value="${esc(d.name)}" maxlength="80" autocomplete="off">
+        <label>Town or area (optional)</label><input data-f="location" value="${esc(d.location)}" maxlength="80">
+        ${d.id ? '' : `<label>Holes</label><div class="pills"><button class="pill ${n === 18 ? 'on' : ''}" data-u="holes:18">18</button><button class="pill ${n === 9 ? 'on' : ''}" data-u="holes:9">9</button></div>`}</div>
+      <div class="card scroll-x">${groups.map((g) => `<table class="sctab edit"><tr><th>Hole</th>${g.map((h) => `<th>${h.number}</th>`).join('')}</tr>
+        <tr><th>Par</th>${g.map((h) => `<td>${inp('par', h.number - 1, h.par)}</td>`).join('')}</tr>
+        <tr><th>SI</th>${g.map((h) => `<td>${inp('si', h.number - 1, h.stroke_index)}</td>`).join('')}</tr></table>`).join('')}
+        <p class="muted sm">SI is the stroke index (the "Handicap" or "HCP" row): 1 is the hardest hole.</p></div>
+      <h3 class="sec">Tees</h3>
+      ${d.tees.map((t, i) => `<div class="card form tee-ed"><div class="row"><input data-f="tname:${i}" value="${esc(t.name)}" placeholder="Name (e.g. Blue)" maxlength="30">
+          ${d.tees.length > 1 ? `<button class="icb" data-u="tee-rm:${i}" aria-label="Remove these tees">${icon('trash', 18)}</button>` : ''}</div>
+        <div class="row"><label class="grow">Rating<input data-f="rating:${i}" inputmode="decimal" value="${esc(t.course_rating)}" placeholder="${n === 18 ? '71.2' : '35.6'}"></label>
+          <label class="grow">Slope<input data-f="slope:${i}" inputmode="numeric" value="${esc(t.slope)}" placeholder="130"></label></div>
+        <details ${Object.keys(t.yards || {}).length ? 'open' : ''}><summary class="sm">Yardages (optional)</summary><div class="scroll-x">${groups.map((g) => `<table class="sctab edit"><tr>${g.map((h) => `<th>${h.number}</th>`).join('')}</tr><tr>${g.map((h) => `<td><input class="ci w" inputmode="numeric" data-f="yd:${i}:${h.number}" value="${esc(t.yards?.[h.number] ?? '')}"></td>`).join('')}</tr></table>`).join('')}</div></details></div>`).join('')}
+      ${d.tees.length < 8 ? `<button class="lk" data-u="tee-add">${icon('plus', 16)} Add another set of tees</button>` : ''}
+      ${d.played ? `<div class="card form"><label>What was wrong? (needed)</label><input data-f="reason" value="${esc(d.reason)}" maxlength="300" placeholder="e.g. Hole 7 stroke index is 17, not 7"></div>` : ''}
+      <div class="card problems" id="cprob"></div>
+      <div id="csimilar"></div>
+      <button class="btn big" data-u="course-save">Save course</button>
+      <button class="lk muted" data-u="course-cancel">Cancel</button>`;
+    checkDraft();
+  }
+  function checkDraft() {
+    const d = U.draft, probs = G.checkCard(draftCard(d)), box = $('#cprob'); if (!box) return probs;
+    document.querySelectorAll('#uv .bad').forEach((x) => x.classList.remove('bad'));
+    for (const p of probs) {
+      if (p.where === 'par' && p.row) $(`[data-f="par:${p.row - 1}"]`)?.classList.add('bad');
+      if (p.where === 'stroke_index' && p.row) $(`[data-f="si:${p.row - 1}"]`)?.classList.add('bad');
+      if (p.where === 'tees' && p.row !== undefined) ['tname', 'rating', 'slope'].forEach((f) => $(`[data-f="${f}:${p.row}"]`)?.classList.add('bad'));
+      if (p.where === 'name') $('[data-f="name"]')?.classList.add('bad');
+    }
+    const uniq = [...new Set(probs.map((p) => p.message))];
+    box.innerHTML = uniq.length ? `<b>To fix before saving</b><ul>${uniq.slice(0, 8).map((m) => `<li>${esc(m)}</li>`).join('')}</ul>${uniq.length > 8 ? `<p class="muted sm">and ${uniq.length - 8} more</p>` : ''}` : `<b class="okc">${icon('check', 16)} Everything checks out</b>`;
+    box.classList.toggle('bad-box', !!uniq.length);
+    return probs;
+  }
+  function draftInput(el) {
+    const d = U.draft, [f, i, n] = el.dataset.f.split(':');
+    if (f === 'name' || f === 'location' || f === 'reason') d[f] = el.value;
+    else if (f === 'par') d.hole_list[+i].par = el.value.trim();
+    else if (f === 'si') d.hole_list[+i].stroke_index = el.value.trim();
+    else if (f === 'tname') d.tees[+i].name = el.value;
+    else if (f === 'rating') d.tees[+i].course_rating = el.value.trim();
+    else if (f === 'slope') d.tees[+i].slope = el.value.trim();
+    else if (f === 'yd') { const v = el.value.trim(); if (v) d.tees[+i].yards[n] = v; else delete d.tees[+i].yards[n]; }
+    if (f === 'name') { d.confirmedNew = false; $('#csimilar').innerHTML = ''; }
+    checkDraft();
+  }
+  async function saveCourse(btn) {
+    const d = U.draft;
+    if (checkDraft().length) { $('#cprob')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return toast('Fix the highlighted items first.'); }
+    if (d.played && !d.reason.trim()) { $('[data-f="reason"]')?.classList.add('bad'); return toast('Say what was wrong, so the group knows.'); }
+    if (!d.id && !d.confirmedNew) {
+      const sim = G.similarCourses(d.name, U.courses || []);
+      if (sim.length) {
+        $('#csimilar').innerHTML = `<div class="card warn"><b>Is this ${esc(sim[0].name)}${sim[0].location ? ' (' + esc(sim[0].location) + ')' : ''}?</b>
+          <p class="sm">${sim.length > 1 ? `Also similar: ${sim.slice(1, 4).map((x) => esc(x.name)).join(', ')}.` : ''} It may already be in the app.</p>
+          <div class="row"><button class="btn ghost" data-go="#/use/courses/${sim[0].id}">Yes, use it</button><button class="btn" data-u="confirm-new">No, it's a different course</button></div></div>`;
+        $('#csimilar').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+    }
+    const card = draftCard(d);
+    const payload = { id: d.id, name: d.name.trim(), location: d.location.trim(), holes: d.holes, source: d.source, reason: d.reason.trim() || null,
+      hole_list: card.holes, tees: d.tees.map((t, i) => ({ id: t.id, name: t.name.trim(), course_rating: card.tees[i].course_rating, slope: card.tees[i].slope, par_total: card.tees[i].par_total, yards: Object.fromEntries(Object.entries(t.yards || {}).map(([k, v]) => [k, Number(v)])) })) };
+    btn.disabled = true; btn.dataset.busy = '1';
+    try {
+      const id = await rpc('save_course', { p: payload });
+      U.draft = null; U.courses = null; toast(d.id ? 'Course updated' : 'Course added');
+      go('#/use/courses/' + id);
+    } catch (e) { toastFail(e); btn.disabled = false; delete btn.dataset.busy; }
+  }
+
+  // Scan: shrink the photo (big enough to read), upload it to your own folder, ask the assistant to read it, then delete it.
+  async function shrinkFor(file, max = 2000) {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    return new Promise((res) => cv.toBlob(res, 'image/jpeg', 0.88));
+  }
+  async function scanFiles(files) {
+    const err = $('#scanerr'); if (err) err.textContent = '';
+    files = [...files].slice(0, 2); if (!files.length) return;
+    U.scanning = true;
+    $('#uv').insertAdjacentHTML('afterbegin', `<div class="card ai-card" id="scanning"><span class="reading">${icon('sparkle', 18)} Reading the card<span class="dots"><i></i><i></i><i></i></span></span><p class="muted sm">This takes about half a minute.</p></div>`);
+    document.querySelectorAll('.choice').forEach((x) => x.classList.add('hidden'));
+    const paths = [];
+    try {
+      for (const f of files) {
+        const blob = await shrinkFor(f), path = `${me()}/${crypto.randomUUID()}.jpg`;
+        const up = await sb.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg' });
+        if (up.error) throw up.error;
+        paths.push(path);
+      }
+      const { data, error } = await sb.functions.invoke('ai-assist', { body: { action: 'scan_card', paths } });
+      if (error) { let m = ''; try { m = (await error.context.json()).error; } catch (_) {} throw new Error(m || 'The card could not be read right now.'); }
+      if (!data?.ok) throw new Error(data?.unreadable ? `The photo could not be read (${data.unreadable}). Try again in good light, or type it in.` : 'The card could not be read.');
+      const dr = data.draft, n = dr.holes || 18, base = blankDraft(n);
+      U.draft = { ...base, name: dr.name || '', location: dr.location || '', source: 'scan', notes: dr.notes || [],
+        hole_list: base.hole_list.map((h) => { const x = (dr.hole_list || []).find((y) => y.number === h.number) || {}; return { number: h.number, par: x.par ?? '', stroke_index: x.stroke_index ?? '' }; }),
+        tees: (dr.tees || []).length ? dr.tees.map((t) => ({ id: null, name: t.name || '', course_rating: t.course_rating ?? '', slope: t.slope ?? '', yards: t.yards || {} })) : base.tees };
+      if (B.route().u?.[1] === 'new') drawEditor();
+    } catch (e) {
+      $('#scanning')?.remove(); document.querySelectorAll('.choice').forEach((x) => x.classList.remove('hidden'));
+      const el = $('#scanerr'); if (el) el.textContent = e.message; else toastFail(e);
+    } finally {
+      U.scanning = false;
+      if (paths.length) sb.storage.from('photos').remove(paths).catch(() => {}); // the photo was only needed for reading
+    }
+  }
+
+  // ---------------------------------------------------------------- the tab (who owes whom)
+  async function tabView(r) {
+    page(r, 'tab', loading());
+    await loadMembers(true);
+    const entries = await all(() => sb.from('ledger_entries').select('*').order('created_at', { ascending: false }));
+    if (B.route().u?.[0] !== 'tab') return;
+    U.entries = entries;
+    drawTab();
+  }
+  function drawTab() {
+    const open = U.entries.filter((e) => !e.voided && !e.settled);
+    const { net, payments } = G.balances(open.map((e) => ({ from: e.from_member, to: e.to_member, amount: e.amount })));
+    const mine = {}; // what each person and I owe each other, from my side (+ they owe me)
+    open.forEach((e) => { if (e.to_member === me()) mine[e.from_member] = (mine[e.from_member] || 0) + Number(e.amount); if (e.from_member === me()) mine[e.to_member] = (mine[e.to_member] || 0) - Number(e.amount); });
+    const myNet = net[me()] || 0;
+    const pairs = Object.entries(mine).map(([id, v]) => [id, G.cents(v)]).filter(([, v]) => v);
+    const row = (e) => `<div class="lrow ${e.voided ? 'void' : ''}"><div class="grow"><b>${esc(first(e.from_member))} owes ${esc(first(e.to_member))} ${money(e.amount)}</b>
+      <span class="muted sm">${e.note ? esc(e.note) + ' · ' : ''}${esc(B.ago(e.created_at))}${e.settled ? ' · paid' : ''}${e.voided ? ' · voided' : ''}</span></div>
+      ${!e.voided && (e.from_member === me() || e.to_member === me() || B.S.me.is_admin) ? `<button class="lk sm" data-u="paid:${e.id}:${e.settled ? 0 : 1}">${e.settled ? 'Not paid' : 'Paid'}</button>` : ''}
+      ${!e.voided && !e.settled && (e.from_member === me() || e.to_member === me() || e.created_by === me() || B.S.me.is_admin) ? `<button class="icb" data-u="void:${e.id}" aria-label="Void">${icon('trash', 16)}</button>` : ''}</div>`;
+    $('#uv').innerHTML = `<div class="card hero"><span class="muted sm">Your balance</span><div class="big-n ${myNet > 0 ? 'pos' : myNet < 0 ? 'neg' : ''}">${myNet > 0 ? '+' : myNet < 0 ? '−' : ''}${money(myNet)}</div>
+        <span class="sm">${myNet > 0 ? 'You are owed money' : myNet < 0 ? 'You owe money' : 'All square'}</span></div>
+      ${pairs.length ? `<div class="card">${pairs.map(([id, v]) => `<div class="lrow"><div class="grow">${v > 0 ? `<b>${esc(nameOf(id))}</b> owes you ${money(v)}` : `You owe <b>${esc(nameOf(id))}</b> ${money(v)}`}</div><button class="btn ghost" data-u="settle-with:${id}">Settle up</button></div>`).join('')}</div>` : ''}
+      ${payments.length ? `<h3 class="sec">Simplest way to square the group</h3><div class="card">${payments.map((p) => `<div class="lrow"><span>${esc(nameOf(p.from))} pays ${esc(nameOf(p.to))}</span><b>${money(p.amount)}</b></div>`).join('')}</div>` : ''}
+      <button class="btn big ghost" data-u="tab-add">${icon('plus', 18)}Add something to the tab</button>
+      <h3 class="sec">Not paid yet</h3><div class="card">${open.map(row).join('') || '<p class="muted">Nothing owed.</p>'}</div>
+      <details class="card"><summary>Paid and voided</summary>${U.entries.filter((e) => e.voided || e.settled).slice(0, 60).map(row).join('') || '<p class="muted">Nothing yet.</p>'}</details>
+      <p class="hint">The tab only keeps count. Pay each other however you like, then mark it paid. Games add to it when they are settled.</p>`;
+  }
+  async function tabAct(v, btn) {
+    const [k, id, on] = v.split(':');
+    try {
+      if (k === 'paid') await rpc('set_ledger_settled', { p_entry: id, p_settled: on === '1' });
+      if (k === 'void') { if (!confirm('Void this entry? It stays in the history, crossed out.')) return; await rpc('void_ledger_entry', { p_entry: id }); }
+      if (k === 'settle-with') {
+        const list = U.entries.filter((e) => !e.voided && !e.settled && ((e.from_member === id && e.to_member === me()) || (e.from_member === me() && e.to_member === id)));
+        if (!confirm(`Mark everything between you and ${nameOf(id)} as paid?`)) return;
+        btn.disabled = true;
+        for (const e of list) await rpc('set_ledger_settled', { p_entry: e.id, p_settled: true });
+      }
+      U.entries = await all(() => sb.from('ledger_entries').select('*').order('created_at', { ascending: false }));
+      drawTab();
+    } catch (e) { toastFail(e); }
+  }
+  function tabAddSheet() {
+    const others = U.members.filter((m) => m.id !== me());
+    const sh = B.sheet(`<div class="sh-head"><button class="cancel" data-x>Cancel</button><h2>Add to the tab</h2><button class="btn" id="tsave">Add</button></div>
+      <div class="pills"><button class="pill on" data-dir="owe">I owe</button><button class="pill" data-dir="owed">Owes me</button></div>
+      <select class="opt-in" id="twho"><option value="">Who?</option>${others.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select>
+      <div class="row"><span>$</span><input class="opt-in" id="tamt" type="number" inputmode="decimal" min="0.01" max="10000" step="0.01" placeholder="Amount"></div>
+      <input class="opt-in" id="tnote" maxlength="140" placeholder="What for? (optional)"><p class="err" id="terr"></p>`);
+    let dir = 'owe';
+    sh.el.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-dir],[data-x]'); if (!t) return;
+      if ('x' in t.dataset) return sh.close();
+      dir = t.dataset.dir; sh.el.querySelectorAll('[data-dir]').forEach((b) => b.classList.toggle('on', b === t));
+    });
+    $('#tsave', sh.el).onclick = async (e) => {
+      const who = $('#twho', sh.el).value, amt = Number($('#tamt', sh.el).value), note = $('#tnote', sh.el).value.trim();
+      if (!who || !(amt > 0)) { $('#terr', sh.el).textContent = 'Choose who and an amount.'; return; }
+      e.target.disabled = true;
+      try {
+        await rpc('add_ledger_entry', { p_from: dir === 'owe' ? me() : who, p_to: dir === 'owe' ? who : me(), p_amount: Math.round(amt * 100) / 100, p_note: note || null });
+        sh.close(); U.entries = await all(() => sb.from('ledger_entries').select('*').order('created_at', { ascending: false })); drawTab();
+      } catch (x) { $('#terr', sh.el).textContent = x.message; e.target.disabled = false; }
+    };
+  }
+
+  // ---------------------------------------------------------------- me: handicap and stats
+  async function meView(r) {
+    page(r, 'me', loading());
+    await loadMembers(true);
+    const mine = ok(await sb.from('round_players').select('round_id, course_handicap_at_round, tracks_stats, round:rounds(id,status,played_on,holes_played,start_hole,course_id,course:courses(name))').eq('member_id', me()));
+    const done = mine.filter((x) => x.round?.status === 'complete').sort((a, b) => (b.round.played_on > a.round.played_on ? 1 : -1));
+    const ids = done.map((x) => x.round_id);
+    const scores = ids.length ? await all(() => sb.from('hole_scores').select('*').eq('member_id', me()).in('round_id', ids)) : [];
+    const cids = [...new Set(done.map((x) => x.round.course_id))];
+    const holes = cids.length ? await all(() => sb.from('holes').select('*').in('course_id', cids)) : [];
+    if (B.route().u?.[0] !== 'me') return;
+    const rows = done.map((x) => {
+      const hs = G.holesInPlay(holes.filter((h) => h.course_id === x.round.course_id), x.round.holes_played, x.round.start_hole);
+      const sc = {}; scores.filter((s) => s.round_id === x.round_id).forEach((s) => { sc[s.hole_number] = s; });
+      return { x, sm: G.playerSummary(sc, hs) };
+    });
+    const full = rows.filter((r) => r.sm.complete && r.x.round.holes_played === 18);
+    const tot = rows.reduce((a, r) => { for (const k of ['putts', 'puttHoles', 'fairways', 'fairwayHoles', 'gir', 'girHoles']) a[k] = (a[k] || 0) + r.sm[k]; return a; }, {});
+    const avg = full.length ? (full.reduce((a, r) => a + r.sm.gross, 0) / full.length).toFixed(1) : null;
+    const best = full.length ? Math.min(...full.map((r) => r.sm.gross)) : null;
+    const m = U.members.find((x) => x.id === me()) || B.S.me;
+    $('#uv').innerHTML = `<div class="card hero">${B.avatar(m.name, 54)}<h2 style="margin:8px 0 0">${esc(m.name)}</h2></div>
+      <div class="card form"><label for="hidx">Handicap index</label>
+        <div class="row"><input id="hidx" inputmode="decimal" value="${m.handicap_index === null || m.handicap_index === undefined ? '' : esc(fmtIndex(m.handicap_index))}" placeholder="e.g. 14.2" autocomplete="off"><button class="btn" data-u="save-index">Save</button></div>
+        <p class="muted sm">From GHIN or your club. A plus handicap is written with a plus sign, like +1.5. Each round keeps the index you had on the day.</p></div>
+      <h3 class="sec">Your numbers</h3>
+      <div class="statgrid"><div><b>${rows.length}</b><span>rounds</span></div><div><b>${avg ?? '–'}</b><span>average (18)</span></div><div><b>${best ?? '–'}</b><span>best (18)</span></div>
+        <div><b>${tot.fairwayHoles ? G.pct(tot.fairways, tot.fairwayHoles) + '%' : '–'}</b><span>fairways</span></div><div><b>${tot.girHoles ? G.pct(tot.gir, tot.girHoles) + '%' : '–'}</b><span>greens</span></div>
+        <div><b>${tot.puttHoles ? (tot.putts / tot.puttHoles * 18).toFixed(1) : '–'}</b><span>putts per 18</span></div></div>
+      <p class="muted sm" style="margin:4px">Fairways, greens and putts count only holes where you tracked them.</p>
+      <h3 class="sec">Your rounds</h3>${rows.map(({ x, sm }) => `<button class="rcard" data-go="#/use/round/${x.round_id}/summary"><div class="rc-main"><b>${esc(x.round.course?.name || 'Course')}</b>
+        <span class="muted sm">${esc(dateText(x.round.played_on))} · ${x.round.holes_played} holes</span></div><div class="big-n sm-n">${sm.gross || '–'}<small>${sm.holes ? G.toParText(sm.toPar) : ''}</small></div></button>`).join('') || '<p class="muted empty-s">No finished rounds yet.</p>'}`;
+  }
+  async function saveIndex(btn) {
+    const raw = $('#hidx').value.trim().replace(',', '.');
+    let v = null;
+    if (raw) {
+      const m = /^(\+)?(\d{1,2}(\.\d)?)$/.exec(raw);
+      if (!m) return toast('Write it like 14.2, or +1.5 for a plus handicap.');
+      v = (m[1] ? -1 : 1) * Number(m[2]);
+    }
+    btn.disabled = true;
+    try { await rpc('set_my_handicap', { p_index: v }); B.S.me.handicap_index = v; await loadMembers(true); toast('Handicap saved'); }
+    catch (e) { toastFail(e); }
+    btn.disabled = false;
+  }
+
+  // ---------------------------------------------------------------- taps and typing on the Use side
+  document.addEventListener('click', (e) => {
+    if (B?.route().mode !== 'use') return;
+    const a = e.target.closest('[data-u],[data-st]'); if (!a) return;
+    if (a.dataset.st) { if (a.tagName === 'SELECT' || a.tagName === 'INPUT') return; return startAct(a.dataset.st, a); }
+    const v = a.dataset.u, k = v.split(':')[0];
+    if (k === 'reload') return B.render();
+    if (k === 'start-go') return startGo(a);
+    if (['hole', 'par', 'inc', 'dec', 'clr', 'st', 'fw', 'gir'].includes(k)) return holeAct(v);
+    if (k === 'wolf') return wolfAct(v);
+    if (k === 'status') return roundStatus(v.split(':')[1], a);
+    if (k === 'delete-round') {
+      if (!confirm('Delete this round? It has no scores.')) return;
+      return rpc('delete_empty_round', { p_round: U.cur.round.id }).then(() => go('#/use'), toastFail);
+    }
+    if (k.startsWith('game-')) return gameAct(v, a);
+    if (k === 'verify') return rpc('verify_course', { p_course: v.split(':')[1] }).then(() => { U.courses = null; toast('Marked verified'); B.render(); }, toastFail);
+    if (k === 'play-here') { ST.course = v.split(':')[1]; ST.tee = null; return go('#/use/start'); }
+    if (k === 'scan') return $('#scanfile')?.click();
+    if (k === 'type-in') { U.draft = blankDraft(18); return drawEditor(); }
+    if (k === 'holes') { const keep = U.draft; U.draft = { ...blankDraft(+v.split(':')[1]), name: keep.name, location: keep.location, tees: keep.tees.map((t) => ({ ...t, yards: {} })) }; return drawEditor(); }
+    if (k === 'tee-add') { U.draft.tees.push({ id: null, name: '', course_rating: '', slope: '', yards: {} }); return drawEditor(); }
+    if (k === 'tee-rm') { U.draft.tees.splice(+v.split(':')[1], 1); return drawEditor(); }
+    if (k === 'confirm-new') { U.draft.confirmedNew = true; $('#csimilar').innerHTML = ''; return saveCourse($('[data-u="course-save"]')); }
+    if (k === 'course-save') return saveCourse(a);
+    if (k === 'course-cancel') { const id = U.draft?.id; U.draft = null; return go(id ? '#/use/courses/' + id : '#/use/courses'); }
+    if (['paid', 'void', 'settle-with'].includes(k)) return tabAct(v, a);
+    if (k === 'tab-add') return tabAddSheet();
+    if (k === 'save-index') return saveIndex(a);
+  });
+  document.addEventListener('change', (e) => {
+    if (B?.route().mode !== 'use') return;
+    if (e.target.id === 'scanfile') { const f = e.target.files; scanFiles(f); e.target.value = ''; return; }
+    if (e.target.dataset.st) startAct(e.target.dataset.st, e.target);
+  });
+  document.addEventListener('input', (e) => {
+    if (B?.route().mode !== 'use') return;
+    if (e.target.dataset.f && U.draft) draftInput(e.target);
+    if (e.target.id === 'csearch') { U.csearch = e.target.value; drawCourseList(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'hidx') saveIndex($('[data-u="save-index"]')); });
+
+  window.UseApp = {
+    init(b) { B = b; sb = b.sb; esc = b.esc; icon = b.icon; toast = b.toast; toastFail = b.toastFail; go = b.go; $ = b.$; G = window.Golf; flush(); },
+    render,
+    busy: () => U.scanning || !!(U.draft && (U.draft.name || U.draft.source === 'scan')) && B.route().u?.[0] === 'courses',
+  };
+})();

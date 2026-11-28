@@ -3,6 +3,7 @@
 import { BRAINSTORM_ADVISOR_GUIDE, BRAINSTORM_WEB_GUIDE, LIMITS, buildBrainstormPrompt, buildPrompt, cleanIn, existingQuestions, participantIds, planWrites, validateAnalysis, validateBrainstorm } from './logic.ts';
 import type { Bundle, Plan } from './logic.ts';
 import { handleSelfTest } from './selftest.ts';
+import { SCAN_LIMITS, SCAN_SYSTEM, SCAN_TOOL, buildScanContent, mediaTypeOf, scanPathOk, validateScan } from './scan.ts';
 
 export type Limits = { cooldownSec: number; memberHourly: number; dailyCap: number };
 
@@ -18,14 +19,17 @@ export type Deps = {
   log?: (event: string, data: Record<string, unknown>) => void; // ids, counts, timings and safe reasons only: never member text or keys
   loadBlueprint?: () => Promise<string | null>; // the app blueprint from GitHub; never required, a failure just means no blueprint this time
   latestHumanCommentAt: (ideaId: string) => Promise<string | null>;
-  usage: (ideaId: string | null, memberId: string, sinceHour: string, sinceDay: string) => Promise<{ ideaLast: string | null; memberHour: number; dayTotal: number; brainstormHour?: number; brainstormLast?: string | null }>;
+  usage: (ideaId: string | null, memberId: string, sinceHour: string, sinceDay: string) => Promise<{ ideaLast: string | null; memberHour: number; dayTotal: number; brainstormHour?: number; brainstormLast?: string | null; scanHour?: number; scanLast?: string | null }>;
   loadBoard?: () => Promise<{ title: string; status: string; summary?: string | null }[]>; // the ideas on the board, for brainstorming
   loadFeatures?: () => Promise<{ name: string; description: string; version?: string | null }[]>; // what is built, for brainstorming
   webSearch?: boolean; // brainstorm may search the web (AI_WEB_SEARCH=off turns it off)
-  recordRun: (row: { idea_id: string | null; member_id: string; ok: boolean | null; input_tokens: number | null; output_tokens: number | null }) => Promise<string | null>;
+  recordRun: (row: { idea_id: string | null; kind?: 'idea' | 'brainstorm' | 'scan'; member_id: string; ok: boolean | null; input_tokens: number | null; output_tokens: number | null }) => Promise<string | null>;
   finishRun: (runId: string | null, ok: boolean, inputTokens: number | null, outputTokens: number | null) => Promise<void>;
-  callClaude: (system: string, user: string, tool: unknown, model?: string, advisor?: string | null, opts?: { advisorGuide?: string; maxTokens?: number; webSearch?: boolean; webGuide?: string }) => Promise<{ input: unknown; inputTokens: number | null; outputTokens: number | null; advisor?: string | null; advisorCalls?: number; advisorErrors?: string[]; advisorModelSeen?: string | null; advisorInputTokens?: number; advisorOutputTokens?: number; webSearches?: number; webErrors?: string[]; degraded?: string[]; fellBack?: boolean; fallbackReason?: string | null }>;
+  callClaude: (system: string, user: string | unknown[], tool: unknown, model?: string, advisor?: string | null, opts?: { advisorGuide?: string; maxTokens?: number; webSearch?: boolean; webGuide?: string }) => Promise<{ input: unknown; inputTokens: number | null; outputTokens: number | null; advisor?: string | null; advisorCalls?: number; advisorErrors?: string[]; advisorModelSeen?: string | null; advisorInputTokens?: number; advisorOutputTokens?: number; webSearches?: number; webErrors?: string[]; degraded?: string[]; fellBack?: boolean; fallbackReason?: string | null }>;
   save: (ideaId: string, plan: Plan) => Promise<void>;
+  loadPhoto?: (path: string) => Promise<{ data: string; mediaType: string; bytes: number } | null>; // a scorecard photo from storage, as base64
+  loadScanSample?: () => Promise<{ data: string; mediaType: string } | null>; // the self-test's made-up scorecard
+  scanModel?: string; // the model that reads scorecards (AI_SCAN_MODEL; a stronger reader than the default)
 };
 
 const CORS = {
@@ -51,7 +55,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
 
   const log = deps.log || (() => {});
   // The body is read once, up front, only so the self-test (key-protected, made-up data) can be told apart from a member's request.
-  let body: { idea_id?: unknown; force?: unknown; action?: unknown; model?: unknown; seen?: unknown } = {};
+  let body: { idea_id?: unknown; force?: unknown; action?: unknown; model?: unknown; seen?: unknown; paths?: unknown } = {};
   let badBody = false;
   try { body = await req.json(); } catch (_) { badBody = true; }
   if (body && body.action === 'selftest') return handleSelfTest(req, deps, body);
@@ -67,6 +71,8 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
 
   // Brainstorm: AI-written starter ideas for the group to browse (see brainstormFlow below).
   if (body && body.action === 'brainstorm') return brainstormFlow(deps, userId, body.seen, log);
+  // Scorecard scan: read a photo of a blank card into a draft the member then checks and edits (see scanFlow below).
+  if (body && body.action === 'scan_card') return scanFlow(deps, userId, body.paths, log);
 
   // 2. What are they asking about?
   if (badBody || !body || typeof body !== 'object') return json(400, { error: 'Bad request.' });
@@ -99,7 +105,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   }
 
   // 4. Claim the run first (so two quick requests do not both spend), then ask Claude.
-  const runId = await deps.recordRun({ idea_id: ideaId, member_id: userId, ok: null, input_tokens: null, output_tokens: null });
+  const runId = await deps.recordRun({ idea_id: ideaId, kind: 'idea', member_id: userId, ok: null, input_tokens: null, output_tokens: null });
   const blueprint = deps.loadBlueprint ? await deps.loadBlueprint().catch(() => null) : null;
   const prompt = buildPrompt(bundle, blueprint);
   log('run_start', { idea_id: ideaId, member_id: userId, force, comments: bundle.comments.length, blueprint_chars: blueprint ? blueprint.length : 0, board_ideas: (bundle.board || []).length, model: deps.model ?? null, advisor: deps.advisor ?? null });
@@ -158,7 +164,7 @@ async function brainstormFlow(deps: Deps, userId: string, seenIn: unknown, log: 
   const features = deps.loadFeatures ? await deps.loadFeatures().catch(() => []) : [];
   const blueprint = deps.loadBlueprint ? await deps.loadBlueprint().catch(() => null) : null;
 
-  const runId = await deps.recordRun({ idea_id: null, member_id: userId, ok: null, input_tokens: null, output_tokens: null });
+  const runId = await deps.recordRun({ idea_id: null, kind: 'brainstorm', member_id: userId, ok: null, input_tokens: null, output_tokens: null });
   const prompt = buildBrainstormPrompt({ board, features, seen }, blueprint);
   log('brainstorm_start', { member_id: userId, board_ideas: board.length, features: features.length, seen: seen.length, web_search: deps.webSearch !== false, blueprint_chars: blueprint ? blueprint.length : 0, model: deps.model ?? null, advisor: deps.advisor ?? null });
   const t0 = now.getTime();
@@ -180,4 +186,50 @@ async function brainstormFlow(deps: Deps, userId: string, seenIn: unknown, log: 
   await deps.finishRun(runId, true, result.inputTokens, result.outputTokens).catch(() => {});
   log('brainstorm_done', { member_id: userId, ideas: ideas.length });
   return json(200, { ok: true, ideas });
+}
+
+// ---------------------------------------------------------------- scorecard scan
+// A member photographs a blank scorecard; the app uploads it to their own photo folder and asks for it to be read. What comes back is a
+// DRAFT for the confirm-and-edit screen: nothing is saved here, and the course is only created when the member confirms it (save_course).
+async function scanFlow(deps: Deps, userId: string, pathsIn: unknown, log: (e: string, d: Record<string, unknown>) => void): Promise<Response> {
+  const paths = Array.isArray(pathsIn) ? pathsIn : [];
+  if (!paths.length || paths.length > SCAN_LIMITS.maxPhotos || !paths.every((p) => scanPathOk(p, userId)) || !deps.loadPhoto) {
+    log('bad_request', { member_id: userId, which: 'scan_paths' });
+    return json(400, { error: 'Bad photo.' });
+  }
+  const now = deps.now();
+  const u = await deps.usage(null, userId, new Date(now.getTime() - 3600_000).toISOString(), new Date(now.getTime() - 86_400_000).toISOString());
+  if (u.scanLast && now.getTime() - new Date(u.scanLast).getTime() < SCAN_LIMITS.cooldownSec * 1000) {
+    log('limit', { member_id: userId, which: 'scan_cooldown' });
+    return json(429, { error: 'Give it a few seconds, then try again.', retry_after: SCAN_LIMITS.cooldownSec });
+  }
+  if ((u.scanHour ?? 0) >= SCAN_LIMITS.memberHourly) { log('limit', { member_id: userId, which: 'scan_hour' }); return json(429, { error: 'You have scanned a lot of cards this hour. Try again later, or type the card in.' }); }
+  if (u.dayTotal >= deps.limits.dailyCap) { log('limit', { member_id: userId, which: 'day' }); return json(429, { error: 'The assistant has reached its limit for today. Type the card in, or try again tomorrow.' }); }
+
+  const images: { data: string; mediaType: string }[] = [];
+  for (const p of paths as string[]) {
+    const ph = await deps.loadPhoto(p).catch(() => null);
+    if (!ph || ph.bytes > SCAN_LIMITS.maxBytes) { log('scan_photo_missing', { member_id: userId }); return json(404, { error: 'That photo could not be found. Take it again.' }); }
+    images.push({ data: ph.data, mediaType: mediaTypeOf(p) });
+  }
+
+  const runId = await deps.recordRun({ idea_id: null, kind: 'scan', member_id: userId, ok: null, input_tokens: null, output_tokens: null });
+  log('scan_start', { member_id: userId, photos: images.length, model: deps.scanModel ?? deps.model ?? null });
+  const t0 = now.getTime();
+  let result;
+  try {
+    // No advisor and no web search: this is transcription. The model is the stronger reader set for scans.
+    result = await deps.callClaude(SCAN_SYSTEM, buildScanContent(images), SCAN_TOOL, deps.scanModel, null, { maxTokens: 2500 });
+  } catch (e) {
+    log('claude_error', { member_id: userId, which: 'scan', reason: safeReason(e), ms: deps.now().getTime() - t0 });
+    await deps.finishRun(runId, false, null, null).catch(() => {});
+    return json(502, { error: 'The card could not be read right now. Try again, or type it in.' });
+  }
+  log('claude_ok', { member_id: userId, which: 'scan', ms: deps.now().getTime() - t0, input_tokens: result.inputTokens, output_tokens: result.outputTokens, fell_back: result.fellBack ?? false });
+  const draft = validateScan(result.input);
+  await deps.finishRun(runId, !!draft && !('unreadable' in draft), result.inputTokens, result.outputTokens).catch(() => {});
+  if (!draft) { log('bad_answer', { member_id: userId, which: 'scan' }); return json(502, { error: 'The card could not be read. Try a clearer photo, or type it in.' }); }
+  if ('unreadable' in draft) { log('scan_unreadable', { member_id: userId }); return json(200, { ok: false, unreadable: draft.unreadable }); }
+  log('scan_done', { member_id: userId, holes: draft.hole_list.length, tees: draft.tees.length, notes: draft.notes.length });
+  return json(200, { ok: true, draft });
 }

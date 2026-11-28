@@ -5,7 +5,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { handle } from './handler.ts';
 import type { Deps } from './handler.ts';
 import type { Bundle } from './logic.ts';
-import { makeBlueprintLoader } from './blueprint.ts';
+import { BLUEPRINT_URL, makeBlueprintLoader } from './blueprint.ts';
+const SCAN_SAMPLE_URL = BLUEPRINT_URL.replace('BLUEPRINT.md', 'selftest-scorecard.png');
 import { makeClaude } from './claude.ts';
 
 const env = (k: string, d = ''): string => Deno.env.get(k) ?? d;
@@ -18,6 +19,8 @@ const loadBlueprint = makeBlueprintLoader((url, init) => fetch(url, init), () =>
 const ADVISOR_RAW = env('AI_ADVISOR', 'claude-opus-5-5').trim();
 const ADVISOR: string | null = ['', 'off', 'none'].includes(ADVISOR_RAW.toLowerCase()) ? null : ADVISOR_RAW;
 // Brainstorm may search the web for inspiration. AI_WEB_SEARCH=off turns it off.
+// Scorecards are read by a stronger model than the idea assistant (better at reading photos). AI_SCAN_MODEL overrides it.
+const SCAN_MODEL = env('AI_SCAN_MODEL', 'claude-sonnet-5-5').trim();
 const WEB_SEARCH = env('AI_WEB_SEARCH', 'on').trim().toLowerCase() !== 'off';
 const claude = makeClaude({ apiKey: () => env('ANTHROPIC_API_KEY'), model: MODEL, advisor: ADVISOR, fetchFn: (url, init) => fetch(url, init) });
 
@@ -29,6 +32,16 @@ const deps: Deps = {
   model: MODEL,
   advisor: ADVISOR,
   webSearch: WEB_SEARCH,
+  scanModel: SCAN_MODEL,
+  // The self-test's made-up scorecard, a public file in the repo (no member data). Plain GET, like the blueprint.
+  async loadScanSample() {
+    const res = await fetch(SCAN_SAMPLE_URL, { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return null;
+    const buf = new Uint8Array(await res.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    return { data: btoa(bin), mediaType: 'image/png' };
+  },
   log: (event, data) => console.log(JSON.stringify({ fn: 'ai-assist', event, ...data })),
 
   async getUserId(token) {
@@ -52,7 +65,7 @@ const deps: Deps = {
     const { data: polls } = await db.from('polls')
       .select('question,poll_options(id,label),poll_votes(option_id,voter_id)')
       .eq('idea_id', ideaId).order('created_at', { ascending: true });
-    const { data: others } = await db.from('ideas').select('title,status').neq('id', ideaId).order('created_at', { ascending: false }).limit(40);
+    const { data: others } = await db.from('ideas').select('title,status').neq('id', ideaId).is('archived_at', null).order('created_at', { ascending: false }).limit(40);
     // deno-lint-ignore no-explicit-any
     const nameOf = (a: any) => (Array.isArray(a) ? a[0]?.name : a?.name) || '';
     return {
@@ -82,9 +95,14 @@ const deps: Deps = {
     const hour = await db.from('ai_runs').select('id', { count: 'exact', head: true }).eq('member_id', memberId).gte('created_at', sinceHour);
     const day = await db.from('ai_runs').select('id', { count: 'exact', head: true }).gte('created_at', sinceDay);
     // Brainstorm runs have no idea; they count toward the same limits and have their own, smaller hourly limit.
-    const bHour = await db.from('ai_runs').select('id', { count: 'exact', head: true }).eq('member_id', memberId).is('idea_id', null).gte('created_at', sinceHour);
-    const bLast = await db.from('ai_runs').select('created_at').eq('member_id', memberId).is('idea_id', null).order('created_at', { ascending: false }).limit(1);
-    return { ideaLast: last.data && last.data[0] ? last.data[0].created_at : null, memberHour: hour.count || 0, dayTotal: day.count || 0, brainstormHour: bHour.count || 0, brainstormLast: bLast.data && bLast.data[0] ? bLast.data[0].created_at : null };
+    // Brainstorms and scans have their own, smaller limits. Older brainstorm runs (from before runs had a kind) have no idea and no kind.
+    const kindHour = (q: any) => q.eq('member_id', memberId).gte('created_at', sinceHour);
+    const bHour = await kindHour(db.from('ai_runs').select('id', { count: 'exact', head: true }).or('kind.eq.brainstorm,and(kind.is.null,idea_id.is.null)'));
+    const bLast = await db.from('ai_runs').select('created_at').eq('member_id', memberId).or('kind.eq.brainstorm,and(kind.is.null,idea_id.is.null)').order('created_at', { ascending: false }).limit(1);
+    const sHour = await kindHour(db.from('ai_runs').select('id', { count: 'exact', head: true }).eq('kind', 'scan'));
+    const sLast = await db.from('ai_runs').select('created_at').eq('member_id', memberId).eq('kind', 'scan').order('created_at', { ascending: false }).limit(1);
+    const first = (r: any) => (r.data && r.data[0] ? r.data[0].created_at : null);
+    return { ideaLast: first(last), memberHour: hour.count || 0, dayTotal: day.count || 0, brainstormHour: bHour.count || 0, brainstormLast: first(bLast), scanHour: sHour.count || 0, scanLast: first(sLast) };
   },
 
   async recordRun(row) {
@@ -100,13 +118,23 @@ const deps: Deps = {
   callClaude: (system, user, tool, model, advisor, opts) => claude(system, user, tool, model, advisor, opts),
 
   async loadBoard() {
-    const { data } = await db.from('ideas').select('title,status,summary').order('created_at', { ascending: false }).limit(60);
+    const { data } = await db.from('ideas').select('title,status,summary').is('archived_at', null).order('created_at', { ascending: false }).limit(60);
     return (data || []).map((o: { title: string; status: string; summary: string | null }) => ({ title: o.title, status: o.status, summary: o.summary }));
   },
 
   async loadFeatures() {
     const { data } = await db.from('features').select('name,description,version').order('created_at', { ascending: false }).limit(40);
     return (data || []).map((f: { name: string; description: string; version: string | null }) => ({ name: f.name, description: f.description, version: f.version }));
+  },
+
+  // A scorecard photo from the photos bucket (the handler has already checked it is the caller's own).
+  async loadPhoto(path) {
+    const { data, error } = await db.storage.from('photos').download(path);
+    if (error || !data) return null;
+    const buf = new Uint8Array(await data.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    return { data: btoa(bin), mediaType: data.type || 'image/jpeg', bytes: buf.length };
   },
 
   async save(ideaId, plan) {

@@ -220,3 +220,11 @@ test('the answered questions come back with an idea, cleaned and capped', () => 
   assert.equal(shapeAnswered(Array.from({ length: 50 }, () => ({ question: 'q', answer: 'a' }))).length, 30);
   assert.match(NOTICE, /answer/);
 });
+
+test('hidden ideas are marked archived in the list and the thread, so Claude can tell them apart', async () => {
+  const { shapeListItem, shapeThread } = await import('../supabase/functions/agent-board/logic.ts');
+  const row = { id: 'x', title: 't', body: 'b', status: 'open', summary: null, open_questions: [], spec: null, built_version: null, created_at: '', last_activity_at: null, author_name: 'A' };
+  assert.equal(shapeListItem({ ...row, archived_at: '2026-11-28T00:00:00Z' }, { comments: 0, people: 0, likes: 0 }).archived, true);
+  assert.equal(shapeListItem(row, { comments: 0, people: 0, likes: 0 }).archived, false);
+  assert.equal(shapeThread({ idea: { ...row, archived_at: '2026-11-28' }, comments: [], polls: [], photos: [], likes: 0 }).archived, true);
+});

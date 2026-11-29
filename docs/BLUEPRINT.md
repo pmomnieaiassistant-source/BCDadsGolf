@@ -1,6 +1,6 @@
 # The Press: blueprint
 
-Last updated for version 0.7.0.
+Last updated for version 0.7.2.
 
 This describes what the golf scoring app does today, in plain words. It is read by the idea assistant so it can tell when an idea asks for something that already exists, or clashes with how the app works. It is updated every time an idea is built. It does not describe the Build board where members discuss ideas.
 
@@ -10,12 +10,12 @@ The Press is a phone-first web app for one small group of friends (3 to 10 peopl
 
 Everyone joins with the group's code (or an invite link from the admin) and picks a display name. There are no emails or passwords. There is one group and one admin (Paul).
 
-The app has two sides, shown as a toggle at the top: Use and Build. Use is the golf app, with four tabs at the bottom: Play, Courses, Tab and Me. Build is where the group discusses ideas; it is not described here.
+The app has two sides, shown as a toggle at the top: Use and Build. Use is the golf app, with four tabs at the bottom: Feed, Play, Ledger and Home. Feed is greyed out and only says "coming soon" when tapped: there is no feed yet. Home is your own page (handicap, stats, your rounds) with a link to Courses. Build is where the group discusses ideas; it is not described here.
 
-## Me: handicap index and stats
+## Home: your handicap index and stats
 
 - Each member types their own handicap index (from GHIN or their club), for example 14.2, or +1.5 for a plus handicap (stored as -1.5). Allowed range: +10 to 54. It can be left empty: that player plays off scratch. Nobody can change someone else's index. There is no GHIN connection; the index is typed by hand.
-- Me also shows the member's finished rounds (gross and to par) and simple stats: rounds played, average and best 18-hole gross, fairways hit %, greens in regulation %, and putts per 18. Fairways, greens and putts count only holes where they were recorded.
+- Home also shows the member's finished rounds (gross and to par) and simple stats: rounds played, average and best 18-hole gross, fairways hit %, greens in regulation %, and putts per 18. Fairways, greens and putts count only holes where they were recorded.
 
 ## Courses
 
@@ -54,11 +54,11 @@ Games are added to a round at any time, even after it is finished, because they 
 - **Nassau** (2 players, 18-hole rounds only): three match-play bets, front nine, back nine and overall, each worth the value; strokes come from the whole round; a tied bet is a push. No presses.
 - **Wolf** (3 or 4 players): the Wolf rotates through the tee order (hole 1 the first player, and so on). On each hole the Wolf picks a partner, goes Lone Wolf, or calls Blind Wolf; the calls are tapped on the hole screen by any player. The side with the lowest best net ball wins the hole. Points (all adjustable): partners win, each winner 1; Lone Wolf wins, the Wolf 2; Lone Wolf loses, each other player 1; Blind Wolf wins 4, loses 2 to each other player; tied hole 0. Money: each pair settles the difference in points times the value.
 - Each game shows live standings: points, strokes received, and money.
-- **Settling a game:** once the round is finished, a player taps Settle up; the app shows who pays whom (the fewest payments) and, when confirmed, adds them to the tab. A settled game is locked.
+- **Settling a game:** once the round is finished, a player taps Settle up; the app shows who pays whom (the fewest payments) and, when confirmed, adds them to the ledger. A settled game is locked.
 
-## The tab (who owes whom)
+## The ledger (who owes whom)
 
-- A running tab for the group, settled outside the app: no payments go through it.
+- A running ledger for the group, settled outside the app: no payments go through it.
 - Entries come from settled games or are added by hand ("I owe" or "owes me", amount, optional note). You can only add entries you are part of.
 - Shows your balance, what each person and you owe each other (with Settle up to mark it all paid), the simplest set of payments to square the whole group, unpaid entries, and paid or voided ones.
 - Either person on an entry (or the admin) can mark it paid or not paid. Mistakes are voided, never deleted.

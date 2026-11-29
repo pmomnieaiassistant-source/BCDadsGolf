@@ -1,7 +1,7 @@
-// BC Dads Golf service worker: opens the app instantly from the phone's copy, and picks up new versions on the next open.
+// The Press service worker: opens the app instantly from the phone's copy, and picks up new versions on the next open.
 // Bump VERSION with every change (together with APP_VERSION in index.html).
-const VERSION = 'bdg-v0.6.0';
-const SHELL = ['./', 'index.html', 'config.js', 'vendor/supabase.js', 'golf.js', 'use.js'];
+const VERSION = 'bdg-v0.7.0';
+const SHELL = ['./', 'index.html', 'config.js', 'vendor/supabase.js', 'golf.js', 'use.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png'];
 
 // cache: 'reload' skips the browser's own HTTP cache (GitHub Pages keeps files ~10 minutes), so a new version never saves an old page.
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });

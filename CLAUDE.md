@@ -1,4 +1,6 @@
-# BC Dads Golf: notes for Claude
+# The Press: notes for Claude
+
+The app was called BC Dads Golf until 0.7.0; the repository name stays the same.
 
 A golf scoring app designed in the open by the group. The **Build** side is a board where members post ideas and discuss them; the **Use** side is the golf scoring app itself, which starts blank and grows as ideas get built.
 
@@ -139,8 +141,11 @@ Admins make invite links in the app (Invite button in the feed). A link is `#/jo
 
 ## The golf app (Use side)
 
-Built in 0.6.0 from the "Golf Group App" spec (Phases 1 and 2). What it does, in plain words, is in `docs/BLUEPRINT.md`.
+Built in 0.6.0 from the "Golf Group App" spec (Phases 1 and 2); redesigned in 0.7.0 as The Press. What it does, in plain words, is in `docs/BLUEPRINT.md`.
 
+- **The look (0.7.0):** a printed club scorecard. Tokens on `:root` in `index.html` (cream `--bg`, ink `--ink` and `--rule`, clubhouse `--green` only for the main action and under par, `--danger` brick for over par and owing), Playfair Display for headings and names (`--display`), EB Garamond for text (`--text`), small radius `--r`, cards outlined with a thin rule instead of shadows. Never draw holes: a hole is a big number with par, SI and yards.
+- **Icon:** `icons/` (32, 180, 192, 512 px), the ink-on-cream seal ("THE PRESS", "EST. 2026") around the marksman. `manifest.webmanifest` names the app The Press. Both are in `SHELL`.
+- **Setup is four steps** (`#/use/start/1..4`, state in `ST`): course and tees, players, games, review. Nothing is saved until Tee off, which calls `start_round` then `add_game` for each game switched on. A round is Hole, Card and Standings (`#/use/round/<id>`, `/card`, `/standings`; older `/games` and `/summary` links open Standings).
 - **Files:** `golf.js` (all golf math, pure functions, `window.Golf` in the browser and `require` in tests: course handicap, stroke allocation, GIR, round summaries, skins, match play, Nassau, Wolf, settling up, scorecard checks, look-alike course names), `use.js` (every Use screen; `index.html` hands it its helpers through `UseApp.init` and calls `UseApp.render` for `#/use/...`). Both are in `SHELL` in `sw.js`.
 - **Database:** `supabase/migrations/20261128000000_golf_core.sql` (courses, tees, holes, yardages, course history, rounds, players with handicap snapshots, hole scores with their history, `members.handicap_index`) and `20261128010000_games_ledger.sql` (games, Wolf calls, the tab). Members read everything; they write only through the functions (`save_course`, `start_round`, `add_game`, `settle_game`, `add_ledger_entry`, ...) except hole scores, which players in that round write directly (so scores can be queued offline). Nothing is deleted except an unscored round; tab entries are voided, not deleted.
 - **Rules that must not drift:** the SQL `course_handicap` and `Golf.courseHandicap` must give the same answer (a test checks a grid of values, .5 rounds up). Game rules live only in `golf.js`, with hand-worked tests in `tests/golf.test.mjs`. Default Wolf points: partners win 1 each, Lone Wolf wins 2, loses 1 to each opponent, Blind Wolf 4 and 2, tie 0 (all adjustable per game). No Nassau presses. Skins and Wolf money: each pair settles the difference in points times the value.

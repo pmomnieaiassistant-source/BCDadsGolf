@@ -1,4 +1,4 @@
-# BC Dads Golf
+# The Press
 
 A golf scoring app that the group designs in the open. **Build** is where ideas are posted and discussed; **Use** is the scoring app, which starts blank and grows as ideas get built. See `CLAUDE.md` for how ideas become features.
 

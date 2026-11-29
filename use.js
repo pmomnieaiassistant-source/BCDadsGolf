@@ -41,13 +41,22 @@
 
   // ---------------------------------------------------------------- layout
   // The bottom bar: Tee Sheet (not built yet: greyed, says coming soon), Play, Ledger, Clubhouse. Courses live inside the Clubhouse.
-  const TABS = [['teesheet', 'Tee Sheet', 'sheet'], ['play', 'Play', 'flag'], ['ledger', 'Ledger', 'cash'], ['clubhouse', 'Clubhouse', 'home']];
+  const TABS = [['teesheet', 'Tee Sheet', 'sheet'], ['play', 'Play', 'flag'], ['ledger', 'Ledger', 'clubs'], ['clubhouse', 'Clubhouse', 'house']];
   const TAB_OF = { play: 'play', ledger: 'ledger', tab: 'ledger', clubhouse: 'clubhouse', home: 'clubhouse', me: 'clubhouse', courses: 'clubhouse' };
+  // The bottom bar's emblems: filled one-ink marks in the style of old golf club logos (ball on a tee, pennant on a pin,
+  // crossed clubs, the clubhouse). Drawn on a 32-unit square; they take the text colour, so the active one turns green.
+  const EMBLEMS = {
+    sheet: '<path fill-rule="evenodd" d="M16 2.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13Zm-2.2 3.4a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8Zm3.3.2a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8Zm-1.7 2.9a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8Zm-3 .5a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6Zm5.9.1a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6Z"/><path d="M9.5 16.6h13l-4.6 3.4v7.4L16 29.8l-1.9-2.4V20Z"/>',
+    flag: '<rect x="14.6" y="2.5" width="1.9" height="22.5" rx=".9"/><path d="M16.5 3 27.5 7.6 16.5 12.2Z"/><path d="M3.5 27.2c2.4-2.9 7.3-4.4 12.5-4.4s10.1 1.5 12.5 4.4c-2.4 1.9-7.3 2.9-12.5 2.9S5.9 29.1 3.5 27.2Zm10.6-.9c0 .9 1.1 1.4 2.3 1.4s2.2-.5 2.2-1.4-1-1.4-2.2-1.4-2.3.5-2.3 1.4Z" fill-rule="evenodd"/>',
+    clubs: '<path d="M6.2 2.6 8 1.5l17.4 22.1-1.8 1.1Z"/><path d="M25.8 2.6 24 1.5 6.6 23.6l1.8 1.1Z"/><path d="M21.9 23.4c1.6-1.3 3.4-.6 4.6.9 1.3 1.6 2.4 3.5 1.6 4.4-1.1 1.1-4.3-.6-6.5-2.8-.7-.8-.7-1.9.3-2.5Z"/><path d="M10.1 23.4c-1.6-1.3-3.4-.6-4.6.9-1.3 1.6-2.4 3.5-1.6 4.4 1.1 1.1 4.3-.6 6.5-2.8.7-.8.7-1.9-.3-2.5Z"/><circle cx="16" cy="25.2" r="3.2"/>',
+    house: '<rect x="15.3" y="1.5" width="1.4" height="7.5"/><path d="M16.7 1.8 22 3.9 16.7 6Z"/><path fill-rule="evenodd" d="M16 7.6 30 16.4l-1.4 1.9-1.3-.8V29.5H4.7V17.5l-1.3.8L2 16.4Zm-2.4 13.1v8.8h4.8v-8.8Zm-6.4-1.4v4h4.2v-4Zm13.4 0v4h4.2v-4Z"/>',
+  };
+  const emblem = (name) => `<svg class="emb" viewBox="0 0 32 32" aria-hidden="true">${EMBLEMS[name]}</svg>`;
   function nav(tab) {
     const t = TAB_OF[tab] || 'play';
     return `<nav class="tabs">${TABS.map(([k, label, ic]) => k === 'teesheet'
-      ? `<button class="soon" data-u="teesheet-soon" aria-disabled="true" aria-label="Tee Sheet, coming soon">${icon(ic, 22)}${label}</button>`
-      : `<button data-go="#/use${k === 'play' ? '' : '/' + k}" class="${t === k ? 'on' : ''}" ${t === k ? 'aria-current="page"' : ''}>${icon(ic, 22)}${label}</button>`).join('')}</nav>`;
+      ? `<button class="soon" data-u="teesheet-soon" aria-disabled="true" aria-label="Tee Sheet, coming soon">${emblem(ic)}${label}</button>`
+      : `<button data-go="#/use${k === 'play' ? '' : '/' + k}" class="${t === k ? 'on' : ''}" ${t === k ? 'aria-current="page"' : ''}>${emblem(ic)}${label}</button>`).join('')}</nav>`;
   }
   function page(r, tab, inner, back) {
     B.shell(r, `<div id="uv">${inner}</div>`, back ? { back } : {});
@@ -938,7 +947,10 @@
     const avg = full.length ? (full.reduce((a, r) => a + r.sm.gross, 0) / full.length).toFixed(1) : null;
     const best = full.length ? Math.min(...full.map((r) => r.sm.gross)) : null;
     const m = U.members.find((x) => x.id === me()) || B.S.me;
-    $('#uv').innerHTML = `<div class="card hero">${B.avatar(m.name, 54)}<h2 style="margin:8px 0 0">${esc(m.name)}</h2></div>
+    // The page break: the marksman on an ink rule. His barrel runs into the rule, which carries on to a flagstick: he is aiming at the pin.
+    $('#uv').innerHTML = `<div class="club-head"><span class="kicker">The Clubhouse</span><h2 class="club-name">${esc(m.name)}</h2></div>
+      <div class="markbreak" aria-hidden="true"><img src="icons/marksman-cut.png" alt="" width="220" height="120"><span class="mb-rule"></span>
+        <svg class="mb-pin" viewBox="0 0 20 40"><rect x="9" y="4" width="1.4" height="32"/><path d="M10.4 4 19 7.6 10.4 11.2Z"/></svg></div>
       <div class="card form"><label for="hidx">Handicap index</label>
         <div class="row"><input id="hidx" inputmode="decimal" value="${m.handicap_index === null || m.handicap_index === undefined ? '' : esc(fmtIndex(m.handicap_index))}" placeholder="e.g. 14.2" autocomplete="off"><button class="btn" data-u="save-index">Save</button></div>
         <p class="muted sm">From GHIN or your club. A plus handicap is written with a plus sign, like +1.5. Each round keeps the index you had on the day.</p></div>

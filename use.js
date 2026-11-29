@@ -966,10 +966,23 @@
     const avg = full.length ? (full.reduce((a, r) => a + r.sm.gross, 0) / full.length).toFixed(1) : null;
     const best = full.length ? Math.min(...full.map((r) => r.sm.gross)) : null;
     const m = U.members.find((x) => x.id === me()) || B.S.me;
-    // The page break: the marksman on an ink rule. His barrel runs into the rule, which carries on to a flagstick: he is aiming at the pin.
+    // The page break: the marksman fires a golf ball. It streaks from his muzzle (a tapered trail with speed lines) at a flag
+    // snapping in the wind on a rounded green, drawn like a club logo: colour, motion, no straight lines.
     $('#uv').innerHTML = `<div class="club-head"><span class="kicker">The Clubhouse</span><h2 class="club-name">${esc(m.name)}</h2></div>
-      <div class="markbreak" aria-hidden="true"><img src="icons/marksman-cut.png" alt="" width="220" height="120"><span class="mb-rule"></span>
-        <svg class="mb-pin" viewBox="0 0 20 40"><rect x="9" y="4" width="1.4" height="32"/><path d="M10.4 4 19 7.6 10.4 11.2Z"/></svg></div>
+      <div class="markbreak" aria-hidden="true"><img src="icons/marksman-cut.png" alt="" width="220" height="120">
+        <svg class="mb-trail" viewBox="0 0 100 12" preserveAspectRatio="none"><defs><linearGradient id="mb-streak" x1="0" x2="1"><stop offset="0" stop-color="#C49A4E" stop-opacity="0"/><stop offset=".55" stop-color="#C49A4E" stop-opacity=".55"/><stop offset="1" stop-color="#8A6A2A" stop-opacity=".95"/></linearGradient></defs>
+          <path d="M0 6.1C34 5.9 66 5.2 100 3.6V8.4C66 6.9 34 6.3 0 6.3Z" fill="url(#mb-streak)"/>
+          <path d="M42 3.4C60 2.9 76 2.3 92 1.4M52 9C66 9.4 80 9.9 92 10.6" fill="none" stroke="#8A6A2A" stroke-width=".5" stroke-linecap="round" stroke-opacity=".55" vector-effect="non-scaling-stroke"/></svg>
+        <svg class="mb-ball" viewBox="0 0 12 12"><circle cx="6" cy="6" r="5.2" fill="#FBFAF4" stroke="#6E6A5E" stroke-width=".7"/><g fill="#CDC5B1"><circle cx="4.6" cy="4.6" r=".75"/><circle cx="7.2" cy="4.2" r=".75"/><circle cx="6" cy="6.6" r=".75"/><circle cx="8.3" cy="6.9" r=".65"/><circle cx="3.8" cy="7.2" r=".65"/></g><path d="M2.4 3.2C3.4 2 4.8 1.4 6.2 1.4" fill="none" stroke="#fff" stroke-width=".7" stroke-linecap="round"/></svg>
+        <svg class="mb-flag" viewBox="0 0 48 56">
+          <path d="M1.5 49.5C9 43.6 22 41.8 34 43.2c5.4.6 9.6 2 12.5 4.1-4.6 4-14.6 6.3-25.4 6.2C12.6 53.4 5.6 51.9 1.5 49.5Z" fill="#5E8C3F"/>
+          <path d="M5 49.2C12 45.4 23 44.4 33 45.3" fill="none" stroke="#86B061" stroke-width=".9" stroke-linecap="round"/>
+          <ellipse cx="25.6" cy="48.4" rx="3.2" ry="1.2" fill="#1E1D19"/>
+          <path d="M24.2 48.2C23.7 36 24.6 22 23.9 5.6" fill="none" stroke="#2B2A24" stroke-width="1.5" stroke-linecap="round"/>
+          <path d="M24.2 5.8C29 3.4 33.4 6.8 38.6 5.4 41.6 4.6 44.2 3 46.2 1.8 44.6 5.8 43.8 9.8 46.6 13.6 42.4 15.6 38.4 16.4 34.4 14.9 30.6 13.4 27.6 13.2 24.4 15.6Z" fill="#B23A2E"/>
+          <path d="M33.4 6.2C35.6 9.2 36 12.2 34.4 14.9 30.6 13.4 27.6 13.2 24.4 15.6L24.2 5.8C27.6 4.2 30.6 4.8 33.4 6.2Z" fill="#8E2A21"/>
+          <path d="M27 8.4C30 7.6 33 8.6 35.6 9.2M38 7.4C40.6 6.8 42.8 5.6 44.6 4.4" fill="none" stroke="#E07A6C" stroke-width=".7" stroke-linecap="round" stroke-opacity=".8"/>
+        </svg></div>
       <div class="card form"><label for="hidx">Handicap index</label>
         <div class="row"><input id="hidx" inputmode="decimal" value="${m.handicap_index === null || m.handicap_index === undefined ? '' : esc(fmtIndex(m.handicap_index))}" placeholder="e.g. 14.2" autocomplete="off"><button class="btn" data-u="save-index">Save</button></div>
         <p class="muted sm">From GHIN or your club. A plus handicap is written with a plus sign, like +1.5. Each round keeps the index you had on the day.</p></div>

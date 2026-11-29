@@ -65,7 +65,7 @@ Games are added to a round at any time, even after it is finished, because they 
 
 ## App-wide features that exist
 
-- **How-it-works guide.** When someone opens the app, a short swipeable guide can appear, with a close button and a "Don't show this again" box. Each person's choice is remembered for them.
+- **How-it-works guide.** A short swipeable guide that can appear when the app opens, with a close button and a "Don't show this again" box. It is switched off for now (since 0.7.5): no splash screen shows at launch.
 
 ## Not built yet
 

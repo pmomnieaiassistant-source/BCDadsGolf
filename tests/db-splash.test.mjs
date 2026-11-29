@@ -12,7 +12,7 @@ const SPLASH_SQL = fs.readFileSync(path.join(here, '..', 'supabase', 'migrations
 test('the how-it-works screen is seeded: five pages, plain text, only known icons', { skip }, async () => {
   const db = await freshDb();
   const s = (await q(db, `select * from public.splashes where id = 'howto-v1'`))[0];
-  assert.equal(s.kind, 'howto'); assert.equal(s.active, true); assert.equal(s.pages.length, 5);
+  assert.equal(s.kind, 'howto'); assert.equal(s.pages.length, 5);
   const allowed = new Set(['flag', 'ideas', 'reply', 'sparkle', 'star', 'chat']);
   for (const p of s.pages) { assert.ok(allowed.has(p.icon), p.icon); assert.ok(p.title && p.body); assert.ok(!/[<>]/.test(p.title + p.body), 'no markup'); }
 });
@@ -30,6 +30,7 @@ test('the guide says how ideas become features, and names nobody', { skip }, asy
 
 test('members can read the screens; people who are not members or not signed in cannot', { skip }, async () => {
   const db = await freshDb();
+  await db.query(`update public.splashes set active = true where id = 'howto-v1'`); // switched off in 0.7.5; switch it on to test reading
   const guide = who => as(db, who, () => q(db, `select id from public.splashes where id = 'howto-v1'`));
   assert.equal((await guide(DAD)).length, 1);
   assert.equal((await as(db, STRANGER, () => q(db, 'select id from public.splashes'))).length, 0, 'signed in but not a member: sees nothing');
@@ -100,4 +101,14 @@ test('the guide no longer mentions the Use/Build toggle and points to Help build
   await db.exec(sql);
   const [again] = await q(db, `select pages from public.splashes where id = 'howto-v1'`);
   assert.deepEqual(again.pages, g.pages, 're-running changes nothing');
+});
+
+test('splash screens are switched off for everyone (0.7.5), nothing deleted, re-runnable', { skip }, async () => {
+  const db = await freshDb();
+  assert.equal((await q(db, 'select count(*)::int n from public.splashes where active')).at(0).n, 0, 'no screen is on');
+  assert.ok((await q(db, `select count(*)::int n from public.splashes where id = 'howto-v1'`)).at(0).n === 1, 'the guide is kept');
+  assert.equal((await as(db, DAD, () => q(db, 'select id from public.splashes'))).length, 0, 'members see no screens, so none shows at launch');
+  const sql = fs.readFileSync(path.join(here, '..', 'supabase', 'migrations', '20261129140000_splashes_off.sql'), 'utf8');
+  await db.exec(sql);
+  assert.equal((await q(db, 'select count(*)::int n from public.splashes where active')).at(0).n, 0);
 });

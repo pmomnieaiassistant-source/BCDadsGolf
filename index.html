@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#F7F2E6" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#15140F" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F7F2E6">
+<meta name="color-scheme" content="only light">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>The Press</title>
@@ -22,16 +22,9 @@
   --ai:#EEF0EC; --ai-line:#CFD6CC; --ai-ink:#2E5134; --like:#2E5134; --danger:#8A3A22; --gold:#A8792E;
   --hdr:var(--bg); --sheet-bg:rgba(30,29,25,.38); --r:6px;
   --shadow:0 0 0 1px var(--line);
+  color-scheme:only light; /* The Press is always the light paper look, even when the phone is in dark mode */
   --display:"Playfair Display",Georgia,"Times New Roman",serif;
   --text:"EB Garamond",Georgia,"Times New Roman",serif;
-}
-@media (prefers-color-scheme: dark){
-  :root{
-    --bg:#15140F; --card:#1D1C17; --ink:#EDE6D6; --ink2:#D3CBB8; --muted:#A9A291; --line:#3A372D; --rule:#CFC6B2;
-    --green:#7FB08A; --green2:#96C4A0; --on-green:#10130F; --soft:#26241D; --bubble:#25231C;
-    --ai:#1F241E; --ai-line:#34402F; --ai-ink:#96C4A0; --like:#96C4A0; --danger:#E08A6C; --gold:#D3A85A;
-    --hdr:var(--bg); --sheet-bg:rgba(0,0,0,.55);
-  }
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{touch-action:manipulation;overscroll-behavior-y:none}
@@ -438,7 +431,7 @@ const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
 });
 const app = document.getElementById('app');
-const APP_VERSION = '0.7.0';
+const APP_VERSION = '0.7.1';
 // feed: cached list; threads: cached idea pages; open: comment threads expanded; LK: like counts and whether I liked
 const SORTS = { new: 'New', popular: 'Popular', top: 'Top all time' };
 const savedSort = (() => { try { return localStorage.getItem('bdg.sort'); } catch (_) { return null; } })();

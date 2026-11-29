@@ -1,6 +1,6 @@
 # The Press: blueprint
 
-Last updated for version 0.7.2.
+Last updated for version 0.7.3.
 
 This describes what the golf scoring app does today, in plain words. It is read by the idea assistant so it can tell when an idea asks for something that already exists, or clashes with how the app works. It is updated every time an idea is built. It does not describe the Build board where members discuss ideas.
 
@@ -10,12 +10,12 @@ The Press is a phone-first web app for one small group of friends (3 to 10 peopl
 
 Everyone joins with the group's code (or an invite link from the admin) and picks a display name. There are no emails or passwords. There is one group and one admin (Paul).
 
-The app has two sides, shown as a toggle at the top: Use and Build. Use is the golf app, with four tabs at the bottom: Feed, Play, Ledger and Home. Feed is greyed out and only says "coming soon" when tapped: there is no feed yet. Home is your own page (handicap, stats, your rounds) with a link to Courses. Build is where the group discusses ideas; it is not described here.
+The app has two sides, shown as a toggle at the top: Use and Build. Use is the golf app, with four tabs at the bottom: Tee Sheet, Play, Ledger and Clubhouse. Tee Sheet is greyed out and only says "coming soon" when tapped: there is no tee sheet yet. Clubhouse is your own page (handicap, stats, your rounds) with a link to Courses. Build is where the group discusses ideas; it is not described here.
 
-## Home: your handicap index and stats
+## Clubhouse: your handicap index and stats
 
 - Each member types their own handicap index (from GHIN or their club), for example 14.2, or +1.5 for a plus handicap (stored as -1.5). Allowed range: +10 to 54. It can be left empty: that player plays off scratch. Nobody can change someone else's index. There is no GHIN connection; the index is typed by hand.
-- Home also shows the member's finished rounds (gross and to par) and simple stats: rounds played, average and best 18-hole gross, fairways hit %, greens in regulation %, and putts per 18. Fairways, greens and putts count only holes where they were recorded.
+- The Clubhouse also shows the member's finished rounds (gross and to par) and simple stats: rounds played, average and best 18-hole gross, fairways hit %, greens in regulation %, and putts per 18. Fairways, greens and putts count only holes where they were recorded.
 
 ## Courses
 

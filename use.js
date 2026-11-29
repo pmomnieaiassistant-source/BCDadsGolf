@@ -1,4 +1,4 @@
-// The Press: the Use side (play a round, the ledger, home with your page and the courses). Loaded by index.html, which hands over its helpers (UseApp.init).
+// The Press: the Use side (play a round, the ledger, the clubhouse with your page and the courses). Loaded by index.html, which hands over its helpers (UseApp.init).
 // The golf rules live in golf.js (window.Golf); the database checks everything again, so nothing here is trusted on its own.
 // Everything a member typed is escaped (esc) before it goes into the page.
 (function () {
@@ -40,13 +40,13 @@
   }
 
   // ---------------------------------------------------------------- layout
-  // The bottom bar: Feed (not built yet: greyed, says coming soon), Play, Ledger, Home. Courses live inside Home.
-  const TABS = [['feed', 'Feed', 'news'], ['play', 'Play', 'flag'], ['ledger', 'Ledger', 'cash'], ['home', 'Home', 'home']];
-  const TAB_OF = { play: 'play', ledger: 'ledger', tab: 'ledger', home: 'home', me: 'home', courses: 'home' };
+  // The bottom bar: Tee Sheet (not built yet: greyed, says coming soon), Play, Ledger, Clubhouse. Courses live inside the Clubhouse.
+  const TABS = [['teesheet', 'Tee Sheet', 'sheet'], ['play', 'Play', 'flag'], ['ledger', 'Ledger', 'cash'], ['clubhouse', 'Clubhouse', 'home']];
+  const TAB_OF = { play: 'play', ledger: 'ledger', tab: 'ledger', clubhouse: 'clubhouse', home: 'clubhouse', me: 'clubhouse', courses: 'clubhouse' };
   function nav(tab) {
     const t = TAB_OF[tab] || 'play';
-    return `<nav class="tabs">${TABS.map(([k, label, ic]) => k === 'feed'
-      ? `<button class="soon" data-u="feed-soon" aria-disabled="true" aria-label="Feed, coming soon">${icon(ic, 22)}${label}</button>`
+    return `<nav class="tabs">${TABS.map(([k, label, ic]) => k === 'teesheet'
+      ? `<button class="soon" data-u="teesheet-soon" aria-disabled="true" aria-label="Tee Sheet, coming soon">${icon(ic, 22)}${label}</button>`
       : `<button data-go="#/use${k === 'play' ? '' : '/' + k}" class="${t === k ? 'on' : ''}" ${t === k ? 'aria-current="page"' : ''}>${icon(ic, 22)}${label}</button>`).join('')}</nav>`;
   }
   function page(r, tab, inner, back) {
@@ -73,7 +73,7 @@
       if (p[0] === 'courses' && p[1]) return await courseView(r, p[1]);
       if (p[0] === 'courses') return await coursesView(r);
       if (p[0] === 'ledger' || p[0] === 'tab') return await tabView(r); // #/use/tab is the old address
-      if (p[0] === 'home' || p[0] === 'me') return await meView(r);   // #/use/me is the old address
+      if (['clubhouse', 'home', 'me'].includes(p[0])) return await meView(r); // #/use/home and #/use/me are older addresses
       return await playView(r);
     } catch (e) {
       console.error(e);
@@ -177,7 +177,7 @@
           <div class="hc"><span class="muted sm">${fmtIndex(m.handicap_index)} →</span><b>${fmtCH(stCH(m))}</b></div>
           ${i > 0 ? `<button class="icb" data-st="up:${m.id}" aria-label="Move ${esc(m.name)} up">${icon('up', 18)}</button>` : '<span class="icb"></span>'}
           <button class="icb" data-st="rm:${m.id}" aria-label="Remove ${esc(m.name)}">${icon('x', 18)}</button></div>`).join('') || '<p class="muted">Add at least one player.</p>'}</div>
-      <p class="muted sm">The tee order also sets who is Wolf on each hole. No index means playing off scratch until it is added under Home.</p>
+      <p class="muted sm">The tee order also sets who is Wolf on each hole. No index means playing off scratch until it is added in the Clubhouse.</p>
       ${rest.length && order.length < 8 ? `<div class="field-l">Add from the group</div><div class="addp">${rest.map((m) => `<button class="pill" data-st="add:${m.id}">+ ${esc(m.name)} <small>${fmtIndex(m.handicap_index)}</small></button>`).join('')}</div>` : ''}
       ${nextBtn('Next · Games', 3, order.length > 0)}`;
   }
@@ -920,7 +920,7 @@
 
   // ---------------------------------------------------------------- me: handicap and stats
   async function meView(r) {
-    page(r, 'home', loading());
+    page(r, 'clubhouse', loading());
     await loadMembers(true);
     const mine = ok(await sb.from('round_players').select('round_id, course_handicap_at_round, tracks_stats, round:rounds(id,status,played_on,holes_played,start_hole,course_id,course:courses(name))').eq('member_id', me()));
     const done = mine.filter((x) => x.round?.status === 'complete').sort((a, b) => (b.round.played_on > a.round.played_on ? 1 : -1));
@@ -928,7 +928,7 @@
     const scores = ids.length ? await all(() => sb.from('hole_scores').select('*').eq('member_id', me()).in('round_id', ids)) : [];
     const cids = [...new Set(done.map((x) => x.round.course_id))];
     const holes = cids.length ? await all(() => sb.from('holes').select('*').in('course_id', cids)) : [];
-    if (!['home', 'me'].includes(B.route().u?.[0])) return;
+    if (!['clubhouse', 'home', 'me'].includes(B.route().u?.[0])) return;
     const rows = done.map((x) => {
       const hs = G.holesInPlay(holes.filter((h) => h.course_id === x.round.course_id), x.round.holes_played, x.round.start_hole);
       const sc = {}; scores.filter((s) => s.round_id === x.round_id).forEach((s) => { sc[s.hole_number] = s; });
@@ -973,7 +973,7 @@
     if (a.dataset.st) { if (a.tagName === 'SELECT' || a.tagName === 'INPUT') return; return startAct(a.dataset.st, a); }
     const v = a.dataset.u, k = v.split(':')[0];
     if (k === 'reload') return B.render();
-    if (k === 'feed-soon') return toast('Feed is coming soon');
+    if (k === 'teesheet-soon') return toast('The tee sheet is coming soon');
     if (k === 'start-go') return startGo(a);
     if (['hole', 'par', 'inc', 'dec', 'clr', 'st', 'fw', 'gir'].includes(k)) return holeAct(v);
     if (k === 'wolf') return wolfAct(v);

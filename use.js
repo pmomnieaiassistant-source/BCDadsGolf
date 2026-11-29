@@ -43,18 +43,48 @@
   // The bottom bar: Tee Sheet (not built yet: greyed, says coming soon), Play, Ledger, Clubhouse. Courses live inside the Clubhouse.
   const TABS = [['teesheet', 'Tee Sheet', 'sheet'], ['play', 'Play', 'flag'], ['ledger', 'Ledger', 'clubs'], ['clubhouse', 'Clubhouse', 'house']];
   const TAB_OF = { play: 'play', ledger: 'ledger', tab: 'ledger', clubhouse: 'clubhouse', home: 'clubhouse', me: 'clubhouse', courses: 'clubhouse' };
-  // The bottom bar's emblems: filled one-ink marks in the style of old golf club logos (ball on a tee, pennant on a pin,
-  // crossed clubs, the clubhouse). Drawn on a 32-unit square; they take the text colour, so the active one turns green.
-  const EMBLEMS = {
-    sheet: '<path fill-rule="evenodd" d="M16 2.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13Zm-2.2 3.4a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8Zm3.3.2a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8Zm-1.7 2.9a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8Zm-3 .5a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6Zm5.9.1a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6Z"/><path d="M9.5 16.6h13l-4.6 3.4v7.4L16 29.8l-1.9-2.4V20Z"/>',
-    flag: '<rect x="14.6" y="2.5" width="1.9" height="22.5" rx=".9"/><path d="M16.5 3 27.5 7.6 16.5 12.2Z"/><path d="M3.5 27.2c2.4-2.9 7.3-4.4 12.5-4.4s10.1 1.5 12.5 4.4c-2.4 1.9-7.3 2.9-12.5 2.9S5.9 29.1 3.5 27.2Zm10.6-.9c0 .9 1.1 1.4 2.3 1.4s2.2-.5 2.2-1.4-1-1.4-2.2-1.4-2.3.5-2.3 1.4Z" fill-rule="evenodd"/>',
-    clubs: '<path d="M6.2 2.6 8 1.5l17.4 22.1-1.8 1.1Z"/><path d="M25.8 2.6 24 1.5 6.6 23.6l1.8 1.1Z"/><path d="M21.9 23.4c1.6-1.3 3.4-.6 4.6.9 1.3 1.6 2.4 3.5 1.6 4.4-1.1 1.1-4.3-.6-6.5-2.8-.7-.8-.7-1.9.3-2.5Z"/><path d="M10.1 23.4c-1.6-1.3-3.4-.6-4.6.9-1.3 1.6-2.4 3.5-1.6 4.4 1.1 1.1 4.3-.6 6.5-2.8.7-.8.7-1.9-.3-2.5Z"/><circle cx="16" cy="25.2" r="3.2"/>',
-    house: '<rect x="15.3" y="1.5" width="1.4" height="7.5"/><path d="M16.7 1.8 22 3.9 16.7 6Z"/><path fill-rule="evenodd" d="M16 7.6 30 16.4l-1.4 1.9-1.3-.8V29.5H4.7V17.5l-1.3.8L2 16.4Zm-2.4 13.1v8.8h4.8v-8.8Zm-6.4-1.4v4h4.2v-4Zm13.4 0v4h4.2v-4Z"/>',
+  // The bottom bar's emblems: little embroidered patches, like the badges on a golf club's shirts and bags. Each has a coloured
+  // band with a stitched seam, a cream twill centre and thread-coloured marks (ball on a tee, pennant on a pin, crossed clubs,
+  // the clubhouse). The sheen, the raised stitching and the shadow give them a little depth. Shared gradients live in PATCH_DEFS.
+  const PATCH_DEFS = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+    <radialGradient id="pt-twill" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#FFFBF1"/><stop offset="1" stop-color="#E9DDC4"/></radialGradient>
+    <linearGradient id="pt-gloss" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></linearGradient>
+    <pattern id="pt-satin" width="2.2" height="2.2" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><line x1="0" y1="0" x2="0" y2="2.2" stroke="#fff" stroke-width=".55" stroke-opacity=".28"/></pattern>
+    <filter id="pt-raise" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy=".6" stdDeviation=".35" flood-color="#000" flood-opacity=".45"/></filter>
+  </defs></svg>`.replace(/>\s+</g, '><');
+  const STITCH = 'fill="none" stroke-width=".55" stroke-dasharray="1.1 .8" stroke-linecap="round"';
+  const PATCH_MARKS = {
+    sheet: `<circle cx="20" cy="15" r="6.3" fill="#FBFAF4" stroke="#8C8676" stroke-width=".5"/>
+      <g fill="#CDC5B1"><circle cx="17.7" cy="13" r=".9"/><circle cx="21" cy="12.4" r=".9"/><circle cx="19.3" cy="15.6" r=".9"/><circle cx="16.7" cy="16.3" r=".8"/><circle cx="22.6" cy="15.6" r=".8"/></g>
+      <circle cx="20" cy="15" r="5.4" stroke="#B8B1A0" ${STITCH}/>
+      <path d="M13.3 21.6h13.4l-4.6 3.1v6.4l-2.1 2.4-2.1-2.4v-6.4Z" fill="#C49A4E" stroke="#7E5F25" stroke-width=".5"/>
+      <path d="M13.3 21.6h13.4l-4.6 3.1v6.4l-2.1 2.4-2.1-2.4v-6.4Z" fill="url(#pt-satin)"/>`,
+    flag: `<ellipse cx="20" cy="29.4" rx="11.5" ry="3.4" fill="#5E8C3F" stroke="#3B5E27" stroke-width=".5"/>
+      <ellipse cx="20" cy="29.4" rx="11.5" ry="3.4" fill="url(#pt-satin)"/>
+      <ellipse cx="21.6" cy="29.3" rx="2.1" ry=".85" fill="#1E1D19"/>
+      <rect x="19.3" y="7.6" width="1.5" height="21.6" rx=".6" fill="#3A3833"/>
+      <path d="M20.8 8 29.6 11.8 20.8 15.6Z" fill="#B23A2E" stroke="#7A2219" stroke-width=".5"/>
+      <path d="M20.8 8 29.6 11.8 20.8 15.6Z" fill="url(#pt-satin)"/>`,
+    clubs: `<g stroke-linecap="round"><path d="M12.3 8.6 26.6 28.2" stroke="#9C9C97" stroke-width="1.7"/><path d="M27.7 8.6 13.4 28.2" stroke="#9C9C97" stroke-width="1.7"/>
+      <path d="M12.3 8.6 15.2 12.6" stroke="#1E1D19" stroke-width="2.8"/><path d="M27.7 8.6 24.8 12.6" stroke="#1E1D19" stroke-width="2.8"/></g>
+      <path d="M25.4 27c1.4-1 3.1-.4 4 .8 1 1.3 1.6 2.8.9 3.5-1 .9-3.6-.5-5.3-2.3-.6-.7-.5-1.5.4-2Z" fill="#C9C9C4" stroke="#6E6E69" stroke-width=".5"/>
+      <path d="M14.6 27c-1.4-1-3.1-.4-4 .8-1 1.3-1.6 2.8-.9 3.5 1 .9 3.6-.5 5.3-2.3.6-.7.5-1.5-.4-2Z" fill="#C9C9C4" stroke="#6E6E69" stroke-width=".5"/>
+      <circle cx="20" cy="27.4" r="3.1" fill="#FBFAF4" stroke="#8C8676" stroke-width=".5"/><circle cx="20" cy="27.4" r="2.4" stroke="#B8B1A0" ${STITCH}/>`,
+    house: `<rect x="19.5" y="4.6" width=".9" height="7" fill="#3A3833"/><path d="M20.4 4.8 25.2 6.7 20.4 8.6Z" fill="#B23A2E"/>
+      <rect x="11.2" y="18.8" width="17.6" height="11.6" fill="#FBF7EC" stroke="#3A3833" stroke-width=".55"/>
+      <path d="M8.8 19.8 20 10.6l11.2 9.2Z" fill="#2E5134" stroke="#1C3521" stroke-width=".55"/><path d="M8.8 19.8 20 10.6l11.2 9.2Z" fill="url(#pt-satin)"/>
+      <rect x="18.3" y="23.8" width="3.4" height="6.6" fill="#8A3A22"/>
+      <rect x="13" y="21.8" width="3.3" height="3.3" fill="#A8C3D6" stroke="#3A3833" stroke-width=".4"/><rect x="23.7" y="21.8" width="3.3" height="3.3" fill="#A8C3D6" stroke="#3A3833" stroke-width=".4"/>`,
   };
-  const emblem = (name) => `<svg class="emb" viewBox="0 0 32 32" aria-hidden="true">${EMBLEMS[name]}</svg>`;
+  const PATCH_BAND = { sheet: '#1F3A6B', flag: '#2E5134', clubs: '#8A3A22', house: '#A8792E' };
+  const emblem = (name) => `<svg class="emb patch" viewBox="0 0 40 40" aria-hidden="true">
+    <circle cx="20" cy="20" r="19.2" fill="${PATCH_BAND[name]}"/><circle cx="20" cy="20" r="19.2" fill="url(#pt-gloss)"/>
+    <circle cx="20" cy="20" r="17.4" stroke="#F3E9D2" ${STITCH} stroke-width=".8"/>
+    <circle cx="20" cy="20" r="15.6" fill="url(#pt-twill)" stroke="#000" stroke-opacity=".25" stroke-width=".6"/>
+    <g filter="url(#pt-raise)">${PATCH_MARKS[name]}</g></svg>`.replace(/>\s+</g, '><');
   function nav(tab) {
     const t = TAB_OF[tab] || 'play';
-    return `<nav class="tabs">${TABS.map(([k, label, ic]) => k === 'teesheet'
+    return `<nav class="tabs">${PATCH_DEFS}${TABS.map(([k, label, ic]) => k === 'teesheet'
       ? `<button class="soon" data-u="teesheet-soon" aria-disabled="true" aria-label="Tee Sheet, coming soon">${emblem(ic)}${label}</button>`
       : `<button data-go="#/use${k === 'play' ? '' : '/' + k}" class="${t === k ? 'on' : ''}" ${t === k ? 'aria-current="page"' : ''}>${emblem(ic)}${label}</button>`).join('')}</nav>`;
   }

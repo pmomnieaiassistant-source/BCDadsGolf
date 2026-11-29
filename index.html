@@ -43,9 +43,8 @@ header.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;just
   backdrop-filter:saturate(1.5) blur(14px);-webkit-backdrop-filter:saturate(1.5) blur(14px)}
 header.top h1{font-family:var(--display);font-style:italic;font-weight:500;font-size:24px;margin:0;letter-spacing:.2px}
 .back{display:flex;align-items:center;gap:2px;color:var(--ink);font-weight:600;font-size:17px;margin-left:-6px;padding:4px 6px}
-.seg{display:flex;border:1px solid var(--rule);border-radius:2px;padding:0}
-.seg button{color:var(--ink);padding:7px 14px;border-radius:0;font-weight:600;font-size:13px;letter-spacing:1.5px;text-transform:uppercase;transition:background .2s,color .2s}
-.seg button.on{background:var(--ink);color:var(--bg)}
+.hdr-note{font-size:12.5px;letter-spacing:2px;text-transform:uppercase;color:var(--muted)}
+.help-build{text-align:center;margin:28px 0 4px;font-size:14px}.help-build a{color:var(--muted);text-decoration:underline;text-underline-offset:3px}
 
 main{max-width:640px;margin:0 auto;padding:10px 10px 16px;overflow-x:clip} /* swipes slide things sideways; never let them widen the page */
 .foot{text-align:center;font-size:12px;color:var(--muted);margin:18px 0 6px}
@@ -423,7 +422,7 @@ const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
 });
 const app = document.getElementById('app');
-const APP_VERSION = '0.7.4';
+const APP_VERSION = '0.7.5';
 // feed: cached list; threads: cached idea pages; open: comment threads expanded; LK: like counts and whether I liked
 const SORTS = { new: 'New', popular: 'Popular', top: 'Top all time' };
 // Saved settings use the 'press.' prefix. Copy anything saved under the old name ('bdg.') once, so nothing is lost.
@@ -617,10 +616,10 @@ function shell(r, inner, { thread = null, back = null } = {}) {
   const left = thread
     ? `<button class="back" data-go="${backHash()}" aria-label="Back">${icon('back', 26)}<span>${r.tab === 'features' ? 'Features' : 'Ideas'}</span></button>`
     : back ? `<button class="back" data-go="${back.hash}" aria-label="Back">${icon('back', 26)}<span>${esc(back.label)}</span></button>`
+    : r.mode === 'create' ? `<button class="back" data-go="#/use/clubhouse" aria-label="Back to the Clubhouse">${icon('back', 26)}<span>Clubhouse</span></button>`
     : `<h1>The Press</h1>`;
-  app.innerHTML = `<header class="top">${left}
-    <div class="seg"><button data-go="#/use" class="${r.mode === 'use' ? 'on' : ''}">Use</button>
-    <button data-go="#/create/ideas" class="${r.mode === 'create' ? 'on' : ''}">Build</button></div></header>
+  // No Use/Build toggle: the build board is reached only from "Help build this app" at the bottom of the Clubhouse.
+  app.innerHTML = `<header class="top">${left}${r.mode === 'create' && !thread ? '<span class="hdr-note">Help build The Press</span>' : ''}</header>
     <main>${storageOk() ? '' : `<div class="card err">${esc(NO_STORAGE)}</div>`}${inner}
     ${thread ? '' : `<p class="foot">The Press v${APP_VERSION}</p>`}</main>
     ${thread ? composerHTML(thread) : r.mode === 'create' ? `<nav class="tabs">

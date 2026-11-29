@@ -1,9 +1,9 @@
--- BC Dads Golf: database setup (v1)
+-- The Press (formerly BC Dads Golf): database setup (v1)
 -- Run this whole file once in Supabase: SQL Editor > New query > paste > Run.
 -- It is safe to run again; it only creates what is missing.
 --
 -- BEFORE YOU RUN: change the two codes in the "settings" section below.
---   invite_code : give this to the dads so they can join
+--   invite_code : give this to the group so they can join
 --   admin_code  : only for you; joining with it makes you the admin
 
 create extension if not exists pgcrypto;

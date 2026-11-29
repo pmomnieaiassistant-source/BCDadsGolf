@@ -77,3 +77,14 @@ test('the migration is safe to run twice', { skip }, async () => {
   await db.exec(SPLASH_SQL);
   assert.equal((await q(db, `select * from public.splashes where id = 'howto-v1'`)).length, 1);
 });
+
+test('the guide says The Press, not the old name; re-runnable; nothing else changes', { skip }, async () => {
+  const db = await freshDb();
+  const [g] = await q(db, `select pages::text as p, title from public.splashes where id = 'howto-v1'`);
+  assert.ok(!g.p.includes('BC Dads Golf'), 'the old name is gone after all migrations');
+  assert.ok(g.p.includes('The Press'), 'the new name is there');
+  const sql = (await import('node:fs')).readFileSync(new URL('../supabase/migrations/20261129090000_press_name_in_guide.sql', import.meta.url), 'utf8');
+  await db.exec(sql);
+  const [again] = await q(db, `select pages::text as p, title from public.splashes where id = 'howto-v1'`);
+  assert.equal(again.p, g.p); assert.equal(again.title, g.title);
+});

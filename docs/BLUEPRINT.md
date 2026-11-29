@@ -1,6 +1,6 @@
 # The Press: blueprint
 
-Last updated for version 0.7.5.
+Last updated for version 0.8.0.
 
 This describes what the golf scoring app does today, in plain words. It is read by the idea assistant so it can tell when an idea asks for something that already exists, or clashes with how the app works. It is updated every time an idea is built. It does not describe the Build board where members discuss ideas.
 
@@ -10,12 +10,19 @@ The Press is a phone-first web app for one small group of friends (3 to 10 peopl
 
 Everyone joins with the group's code (or an invite link from the admin) and picks a display name. There are no emails or passwords. There is one group and one admin (Paul).
 
-The app is the golf app (the Use side), with four tabs at the bottom: Tee Sheet, Play, Ledger and Clubhouse. Tee Sheet is greyed out and only says "coming soon" when tapped: there is no tee sheet yet. Clubhouse is your own page (handicap, stats, your rounds) with a link to Courses. There is no toggle at the top. The build board, where the group discusses ideas for the app, is reached only from a small "Help build this app" link at the bottom of the Clubhouse; it is not described here.
+The app is the golf app (the Use side), with four tabs at the bottom: Tee Sheet, Play, Ledger and Clubhouse. Tee Sheet is greyed out and only says "coming soon" when tapped: there is no tee sheet yet. Clubhouse is your own page (handicap, stats, your rounds) with links to Rounds and Courses. There is no toggle at the top. The build board, where the group discusses ideas for the app, is reached only from a small "Help build this app" link at the bottom of the Clubhouse; it is not described here.
 
 ## Clubhouse: your handicap index and stats
 
 - Each member types their own handicap index (from GHIN or their club), for example 14.2, or +1.5 for a plus handicap (stored as -1.5). Allowed range: +10 to 54. It can be left empty: that player plays off scratch. Nobody can change someone else's index. There is no GHIN connection; the index is typed by hand.
+- Under the member's name at the top of the Clubhouse is a small "Handicap 17.9 · Rounds" line (the typed index, or else the index from their latest imported round; "No handicap yet" if neither). Tapping it opens Rounds.
 - The Clubhouse also shows the member's finished rounds (gross and to par) and simple stats: rounds played, average and best 18-hole gross, fairways hit %, greens in regulation %, and putts per 18. Fairways, greens and putts count only holes where they were recorded.
+
+## Rounds (your round history)
+
+- One page listing every round the member has, newest first: rounds played in the app and past rounds imported from outside (so far, one member's GHIN history, loaded by the app's maintainers; members cannot add or edit past rounds in the app yet).
+- At the top: the handicap index, then numbers across all of them: rounds, average and best 18-hole score, average and best 9-hole score, putts per 18, fairways %, greens %, and best differential. Averages and best differential count only rounds where every hole was played; fairways, greens and putts count only holes where they were recorded.
+- Each past round shows the course, date, front 9, back 9 or 18 holes (or "14 of 18 holes" for a part round), tees, the differential and the score with its to-par. Tapping it opens its hole-by-hole card (par, score, and putts, fairways and greens where recorded), with the rating, slope and the index going in. A round posted as a total only says so. Imported GHIN scores are adjusted gross, as posted. App rounds open their round's Standings.
 
 ## Courses
 
@@ -69,4 +76,4 @@ Games are added to a round at any time, even after it is finished, because they 
 
 ## Not built yet
 
-GHIN or any outside handicap service; handicap index calculated from rounds; stableford and other scoring formats beyond the games above; Nassau presses; teams other than Wolf partners; tee times; season leaderboards; challenges between members; hole-by-hole notes; payments inside the app.
+A live GHIN connection or any outside handicap service (past GHIN rounds can only be imported by the maintainers); adding or importing past rounds from the app; handicap index calculated from rounds; stableford and other scoring formats beyond the games above; Nassau presses; teams other than Wolf partners; tee times; season leaderboards; challenges between members; hole-by-hole notes; payments inside the app.

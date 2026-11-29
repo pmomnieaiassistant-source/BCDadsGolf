@@ -75,6 +75,25 @@
     out.complete = out.holes === holes.length;
     return out;
   };
+  // A past round (public.past_rounds: imported from GHIN and the like). Its lists hold one entry per hole of the side played,
+  // in hole order; null means not recorded (or, in scores, not played). To par only when every hole was played and pars are known.
+  G.pastSummary = (r) => {
+    const first = r.side === 'back' ? 10 : 1, n = r.holes;
+    const at = (k, i) => (r[k] && r[k][i] !== undefined ? r[k][i] : null);
+    const holes = Array.from({ length: n }, (_, i) => ({ number: first + i, par: at('pars', i), si: at('stroke_index', i), score: at('scores', i),
+      putts: at('putts', i), fairway: at('fairways', i), gir: at('greens', i) }));
+    const out = { holes, gross: r.gross, complete: r.holes_played === n, par: null, toPar: null,
+      putts: 0, puttHoles: 0, fairways: 0, fairwayHoles: 0, gir: 0, girHoles: 0 };
+    if (holes.every((h) => h.par)) out.par = holes.reduce((a, h) => a + h.par, 0);
+    if (out.complete && out.par !== null) out.toPar = r.gross - out.par;
+    for (const h of holes) {
+      if (h.score === null) continue;
+      if (h.putts !== null) { out.putts += h.putts; out.puttHoles++; }
+      if (h.fairway !== null && h.par !== 3) { out.fairwayHoles++; if (h.fairway) out.fairways++; }
+      if (h.gir !== null) { out.girHoles++; if (h.gir) out.gir++; }
+    }
+    return out;
+  };
   G.toParText = (n) => (n === 0 ? 'E' : n > 0 ? `+${n}` : `${n}`);
   G.pct = (a, b) => (b ? Math.round((100 * a) / b) : null);
 

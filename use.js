@@ -101,6 +101,7 @@
       if (p[0] === 'courses' && p[1]) return await courseView(r, p[1]);
       if (p[0] === 'courses') return await coursesView(r);
       if (p[0] === 'ledger' || p[0] === 'tab') return await tabView(r); // #/use/tab is the old address
+      if (p[0] === 'clubhouse' && p[1] === 'rounds') return await roundsView(r);
       if (['clubhouse', 'home', 'me'].includes(p[0])) return await meView(r); // #/use/home and #/use/me are older addresses
       return await playView(r);
     } catch (e) {
@@ -946,21 +947,31 @@
   }
 
   // ---------------------------------------------------------------- me: handicap and stats
-  async function meView(r) {
-    page(r, 'clubhouse', loading());
-    await loadMembers(true);
-    const mine = ok(await sb.from('round_players').select('round_id, course_handicap_at_round, tracks_stats, round:rounds(id,status,played_on,holes_played,start_hole,course_id,course:courses(name))').eq('member_id', me()));
+  // My finished rounds played in the app, newest first, each with its summary.
+  async function myAppRounds() {
+    const mine = ok(await sb.from('round_players').select('round_id, course_handicap_at_round, tracks_stats, round:rounds(id,status,played_on,holes_played,start_hole,course_id,course:courses(name),tee:tees(name))').eq('member_id', me()));
     const done = mine.filter((x) => x.round?.status === 'complete').sort((a, b) => (b.round.played_on > a.round.played_on ? 1 : -1));
     const ids = done.map((x) => x.round_id);
     const scores = ids.length ? await all(() => sb.from('hole_scores').select('*').eq('member_id', me()).in('round_id', ids)) : [];
     const cids = [...new Set(done.map((x) => x.round.course_id))];
     const holes = cids.length ? await all(() => sb.from('holes').select('*').in('course_id', cids)) : [];
-    if (!['clubhouse', 'home', 'me'].includes(B.route().u?.[0])) return;
-    const rows = done.map((x) => {
+    return done.map((x) => {
       const hs = G.holesInPlay(holes.filter((h) => h.course_id === x.round.course_id), x.round.holes_played, x.round.start_hole);
       const sc = {}; scores.filter((s) => s.round_id === x.round_id).forEach((s) => { sc[s.hole_number] = s; });
       return { x, sm: G.playerSummary(sc, hs) };
     });
+  }
+  // Rounds from before the app (GHIN and the like). Empty until the past_rounds table exists.
+  const myPastRounds = () => sb.from('past_rounds').select('*').eq('member_id', me()).order('played_on', { ascending: false }).then(ok)
+    .catch((e) => { if (isMissing(e)) return []; throw e; });
+  // The index shown under the name: the one the member typed, or else the one on their latest imported round.
+  const shownIndex = (m, past) => (m.handicap_index !== null && m.handicap_index !== undefined ? m.handicap_index : past[0]?.index_before ?? null);
+
+  async function meView(r) {
+    page(r, 'clubhouse', loading());
+    await loadMembers(true);
+    const [rows, past] = await Promise.all([myAppRounds(), myPastRounds()]);
+    if (!['clubhouse', 'home', 'me'].includes(B.route().u?.[0]) || B.route().u?.[1]) return;
     const full = rows.filter((r) => r.sm.complete && r.x.round.holes_played === 18);
     const tot = rows.reduce((a, r) => { for (const k of ['putts', 'puttHoles', 'fairways', 'fairwayHoles', 'gir', 'girHoles']) a[k] = (a[k] || 0) + r.sm[k]; return a; }, {});
     const avg = full.length ? (full.reduce((a, r) => a + r.sm.gross, 0) / full.length).toFixed(1) : null;
@@ -968,7 +979,8 @@
     const m = U.members.find((x) => x.id === me()) || B.S.me;
     // The page break: the marksman fires a golf ball. It streaks from his muzzle (a tapered trail with speed lines) at a flag
     // snapping in the wind on a rounded green, drawn like a club logo: colour, motion, no straight lines.
-    $('#uv').innerHTML = `<div class="club-head"><span class="kicker">The Clubhouse</span><h2 class="club-name">${esc(m.name)}</h2></div>
+    $('#uv').innerHTML = `<div class="club-head"><span class="kicker">The Clubhouse</span><h2 class="club-name">${esc(m.name)}</h2>
+        <button class="club-hcp" data-go="#/use/clubhouse/rounds">${shownIndex(m, past) === null ? 'No handicap yet' : `Handicap <b>${fmtIndex(shownIndex(m, past))}</b>`} · Rounds ›</button></div>
       <div class="markbreak" aria-hidden="true"><img src="icons/marksman-cut.png" alt="" width="220" height="120">
         <svg class="mb-trail" viewBox="0 0 100 12" preserveAspectRatio="none"><defs><linearGradient id="mb-streak" x1="0" x2="1"><stop offset="0" stop-color="#C49A4E" stop-opacity="0"/><stop offset=".55" stop-color="#C49A4E" stop-opacity=".55"/><stop offset="1" stop-color="#8A6A2A" stop-opacity=".95"/></linearGradient></defs>
           <path d="M0 6.1C34 5.9 66 5.2 100 3.6V8.4C66 6.9 34 6.3 0 6.3Z" fill="url(#mb-streak)"/>
@@ -996,6 +1008,59 @@
         <span class="muted sm">${esc(dateText(x.round.played_on))} · ${x.round.holes_played} holes</span></div><div class="big-n sm-n">${sm.gross || '–'}<small>${sm.holes ? G.toParText(sm.toPar) : ''}</small></div></button>`).join('') || '<p class="muted empty-s">No finished rounds yet.</p>'}
       <p class="help-build"><a href="#/create/ideas" data-go="#/create/ideas">Help build this app</a></p>`;
   }
+  // ---------------------------------------------------------------- Rounds: every round I have, from GHIN and from the app
+  const longDate = (s) => { try { return new Date(s + 'T12:00:00').toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }); } catch (_) { return s; } };
+  const sideText = (side, holes, played) => (played < holes ? `${played} of ${holes} holes` : side === 'front' ? 'Front 9' : side === 'back' ? 'Back 9' : '18 holes');
+  function pastCardHTML(p, sm) {
+    if (!p.scores) return '<p class="muted sm">Total only: no hole-by-hole scores were posted for this round.</p>';
+    const H = sm.holes, groups = H.length === 18 ? [H.slice(0, 9), H.slice(9)] : [H];
+    const has = (k) => H.some((h) => h[k] !== null);
+    const mark = (v) => (v === null ? '' : v ? '✓' : '·');
+    const sum = (g, k) => g.reduce((a, h) => a + (h[k] || 0), 0);
+    const tbl = groups.map((g) => `<table class="sctab small"><tr><th>Hole</th>${g.map((h) => `<th>${h.number}</th>`).join('')}<th class="t">${groups.length > 1 ? (g[0].number === 1 ? 'Out' : 'In') : 'Tot'}</th></tr>
+      ${has('par') ? `<tr class="par"><th>Par</th>${g.map((h) => `<td>${h.par ?? ''}</td>`).join('')}<td class="t">${sum(g, 'par')}</td></tr>` : ''}
+      <tr><th>Score</th>${g.map((h) => (h.score === null ? '<td class="muted">–</td>' : `<td><span class="sc ${h.par ? scoreClass(h.score, h.par) : ''}">${h.score}</span></td>`)).join('')}<td class="t">${sum(g, 'score')}</td></tr>
+      ${has('putts') ? `<tr><th>Putts</th>${g.map((h) => `<td>${h.putts ?? ''}</td>`).join('')}<td class="t">${sum(g, 'putts') || ''}</td></tr>` : ''}
+      ${has('fairway') ? `<tr><th>Fairway</th>${g.map((h) => `<td>${h.par === 3 ? '' : mark(h.fairway)}</td>`).join('')}<td class="t"></td></tr>` : ''}
+      ${has('gir') ? `<tr><th>Green</th>${g.map((h) => `<td>${mark(h.gir)}</td>`).join('')}<td class="t"></td></tr>` : ''}</table>`).join('');
+    const bits = [sm.puttHoles ? `${sm.putts} putts${sm.puttHoles < H.length ? ` on ${sm.puttHoles} holes` : ''}` : '', sm.fairwayHoles ? `fairways ${sm.fairways} of ${sm.fairwayHoles}` : '', sm.girHoles ? `greens ${sm.gir} of ${sm.girHoles}` : ''].filter(Boolean);
+    return `<div class="scroll-x">${tbl}</div>${bits.length ? `<p class="sm" style="margin:4px 2px 0">${esc(bits.join(' · '))}</p>` : ''}`;
+  }
+  async function roundsView(r) {
+    page(r, 'clubhouse', loading(), { hash: '#/use/clubhouse', label: 'Clubhouse' });
+    await loadMembers(true);
+    const [app, past] = await Promise.all([myAppRounds(), myPastRounds()]);
+    if (B.route().u?.[0] !== 'clubhouse' || B.route().u?.[1] !== 'rounds') return;
+    const m = U.members.find((x) => x.id === me()) || B.S.me, idx = shownIndex(m, past);
+    const items = [
+      ...past.map((p) => ({ date: p.played_on, p, sm: G.pastSummary(p), holes: p.holes, done: p.holes_played === p.holes })),
+      ...app.map(({ x, sm }) => ({ date: x.round.played_on, x, sm, holes: x.round.holes_played, done: sm.complete })),
+    ].sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0));
+    const stat = (n) => { const g = items.filter((i) => i.done && i.holes === n).map((i) => i.sm.gross); return g.length ? { avg: (g.reduce((a, b) => a + b, 0) / g.length).toFixed(1), best: Math.min(...g) } : { avg: '–', best: '–' }; };
+    const s18 = stat(18), s9 = stat(9);
+    const diffs = past.filter((p) => p.differential !== null && p.holes_played === p.holes).map((p) => Number(p.differential)); // part rounds carry odd GHIN figures
+    const bestDiff = diffs.length ? Math.min(...diffs) : null;
+    const tot = items.reduce((a, i) => { for (const k of ['putts', 'puttHoles', 'fairways', 'fairwayHoles', 'gir', 'girHoles']) a[k] += i.sm[k]; return a; }, { putts: 0, puttHoles: 0, fairways: 0, fairwayHoles: 0, gir: 0, girHoles: 0 });
+    const right = (sm) => `<div class="big-n sm-n">${sm.gross || '–'}<small>${sm.toPar !== null && sm.toPar !== undefined && (sm.complete ?? true) ? G.toParText(sm.toPar) : ''}</small></div>`;
+    const row = (i) => i.p
+      ? `<details class="pround"><summary class="rcard"><div class="rc-main"><b>${esc(i.p.course_name)}</b>
+          <span class="muted sm">${esc(longDate(i.p.played_on))} · ${sideText(i.p.side, i.p.holes, i.p.holes_played)}${i.p.tee_name ? ` · ${esc(i.p.tee_name)} tees` : ''}</span>
+          <span class="muted sm">${i.p.differential !== null ? `Differential ${esc(String(Number(i.p.differential).toFixed(1)))}` : ''}${i.p.source === 'ghin' ? `${i.p.differential !== null ? ' · ' : ''}from GHIN` : ''}</span></div>${right(i.sm)}</summary>
+          <div class="pround-body">${pastCardHTML(i.p, i.sm)}
+          <p class="muted sm" style="margin:6px 2px 0">${[i.p.course_rating ? `Rating ${i.p.course_rating}` : '', i.p.slope ? `slope ${i.p.slope}` : '', i.p.index_before !== null ? `index going in ${fmtIndex(i.p.index_before)}` : ''].filter(Boolean).join(' · ')}</p></div></details>`
+      : `<button class="rcard" data-go="#/use/round/${i.x.round_id}/standings"><div class="rc-main"><b>${esc(i.x.round.course?.name || 'Course')}</b>
+          <span class="muted sm">${esc(longDate(i.x.round.played_on))} · ${i.x.round.holes_played === 9 ? (i.x.round.start_hole === 10 ? 'Back 9' : 'Front 9') : '18 holes'}${i.x.round.tee?.name ? ` · ${esc(i.x.round.tee.name)} tees` : ''}</span>
+          <span class="muted sm">Played in The Press</span></div>${right(i.sm)}</button>`;
+    $('#uv').innerHTML = `<div class="club-head"><span class="kicker">The Clubhouse</span><h2 class="club-name">Rounds</h2>
+        <p class="club-sub">${idx === null ? 'No handicap index yet' : `Handicap index <b>${fmtIndex(idx)}</b>`}</p></div>
+      <div class="statgrid"><div><b>${items.length}</b><span>rounds</span></div><div><b>${s18.avg}</b><span>average (18)</span></div><div><b>${s18.best}</b><span>best (18)</span></div>
+        <div><b>${s9.avg}</b><span>average (9)</span></div><div><b>${s9.best}</b><span>best (9)</span></div><div><b>${tot.puttHoles ? (tot.putts / tot.puttHoles * 18).toFixed(1) : '–'}</b><span>putts per 18</span></div>
+        <div><b>${tot.fairwayHoles ? G.pct(tot.fairways, tot.fairwayHoles) + '%' : '–'}</b><span>fairways</span></div><div><b>${tot.girHoles ? G.pct(tot.gir, tot.girHoles) + '%' : '–'}</b><span>greens</span></div>
+        <div><b>${bestDiff === null ? '–' : bestDiff.toFixed(1)}</b><span>best differential</span></div></div>
+      <p class="muted sm" style="margin:4px">Averages and the best differential count rounds where every hole was played. Fairways, greens and putts count only holes where they were recorded.${past.some((p) => p.source === 'ghin') ? ' GHIN scores are adjusted gross, as posted.' : ''}</p>
+      <h3 class="sec">Every round</h3>${items.map(row).join('') || '<p class="muted empty-s">No rounds yet.</p>'}`;
+  }
+
   async function saveIndex(btn) {
     const raw = $('#hidx').value.trim().replace(',', '.');
     let v = null;

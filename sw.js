@@ -1,6 +1,6 @@
 // The Press service worker: opens the app instantly from the phone's copy, and picks up new versions on the next open.
 // Bump VERSION with every change (together with APP_VERSION in index.html).
-const VERSION = 'press-v0.7.9';
+const VERSION = 'press-v0.8.0';
 const SHELL = ['./', 'index.html', 'config.js', 'vendor/supabase.js', 'golf.js', 'use.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/marksman-cut.png'];
 
 // cache: 'reload' skips the browser's own HTTP cache (GitHub Pages keeps files ~10 minutes), so a new version never saves an old page.

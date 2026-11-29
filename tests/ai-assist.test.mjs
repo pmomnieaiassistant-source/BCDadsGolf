@@ -265,10 +265,10 @@ test('self-test: shut without the key, and a member cannot reach it', async () =
 
 test('self-test: with the key it runs the three made-up ideas through the real prompt and reports plainly', async () => {
   const prompts = [];
-  const m = make({ agentKey: KEY, model: 'test-model', loadBlueprint: async () => '# BC Dads Golf: blueprint\nThe guide exists.', callClaude: async (s, u, t) => { prompts.push(u); const r = await claudeSays('This already exists as the launch guide.')(); r.input.answered = [{ question: 'Season length?', answer: 'A calendar year.' }]; return r; } });
+  const m = make({ agentKey: KEY, model: 'test-model', loadBlueprint: async () => '# The Press: blueprint\nThe guide exists.', callClaude: async (s, u, t) => { prompts.push(u); const r = await claudeSays('This already exists as the launch guide.')(); r.input.answered = [{ question: 'Season length?', answer: 'A calendar year.' }]; return r; } });
   const res = await handle(stReq(KEY), m.deps); const out = await res.json();
   assert.equal(res.status, 200); assert.equal(out.ok, true); assert.equal(out.model, 'test-model');
-  assert.equal(out.blueprint.loaded, true); assert.equal(out.blueprint.first_line, '# BC Dads Golf: blueprint');
+  assert.equal(out.blueprint.loaded, true); assert.equal(out.blueprint.first_line, '# The Press: blueprint');
   assert.equal(out.scenarios.length, 3); assert.equal(out.scenarios[0].says_it_exists, true);
   assert.deepEqual(out.scenarios[2].answered, [{ question: 'Season length?', answer: 'A calendar year.' }]); assert.equal(out.checks[3].ok, true);
   assert.ok(prompts[2].includes('How long is a season'), 'the third idea has a question the group answered');

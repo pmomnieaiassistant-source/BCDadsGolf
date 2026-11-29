@@ -5,7 +5,7 @@
   'use strict';
   let B, sb, esc, icon, toast, toastFail, go, $, G;
   const U = { members: null, courses: null, cur: null, hole: {}, draft: null, live: null, liveId: null, poll: 0, flushing: false, scanning: false, missing: false };
-  const QKEY = 'bdg.scoreq';
+  const QKEY = 'press.scoreq'; // scores waiting for signal (index.html carries over the old 'bdg.scoreq' before this runs)
 
   // ---------------------------------------------------------------- small helpers
   const fmtIndex = (x) => (x === null || x === undefined || x === '' ? '–' : Number(x) < 0 ? '+' + Math.abs(Number(x)).toFixed(1) : Number(x).toFixed(1));
@@ -226,7 +226,7 @@
   function startAct(v, el) {
     const [k, id, f] = v.split(':');
     if (k === 'goto') { go('#/use/start/' + id); return; }
-    if (k === 'course') { ST.course = id; ST.tee = stCourse()?.tees[0]?.id || null; if (stCourse()?.holes.length === 9) { ST.holes = 9; ST.start = 1; } else if (ST.holes === 9 && ST.start === 1 && stCourse()) { /* keep the choice */ } }
+    if (k === 'course') { ST.course = id; ST.tee = stCourse()?.tees[0]?.id || null; if (stCourse()?.holes.length === 9) { ST.holes = 9; ST.start = 1; } }
     else if (k === 'tee') ST.tee = id;
     else if (k === 'holes') { const [h, s] = id.split('-'); ST.holes = +h; ST.start = +s; }
     else if (k === 'date') { ST.date = el.value || today(); return; }
@@ -472,7 +472,7 @@
     if (k === 'hole') { const i = +mid; if (i >= 0 && i < c.holes.length) { U.hole[c.round.id] = i; redraw(); window.scrollTo({ top: 0 }); } return; }
     const h = c.holes[U.hole[c.round.id] || 0], s = c.scores[mid]?.[h.number];
     if (k === 'par') return setScore(mid, h.number, { strokes: s?.strokes || h.par });
-    if (k === 'inc') return setScore(mid, h.number, { strokes: (s?.strokes || h.par) + (s ? 1 : 1) });
+    if (k === 'inc') return setScore(mid, h.number, { strokes: (s?.strokes || h.par) + 1 });
     if (k === 'dec') return setScore(mid, h.number, { strokes: (s?.strokes || h.par) - 1 });
     if (k === 'clr') return clearScore(mid, h.number);
     if (k === 'st') { const now = s?.[f] ?? (f === 'penalties' ? 0 : f === 'putts' ? 2 - (+d > 0 ? 1 : 0) : 0); return setScore(mid, h.number, { [f]: Math.max(0, now + +d) }); }
@@ -516,15 +516,15 @@
     }).sort((a, b) => (a.netToPar ?? 999) - (b.netToPar ?? 999) || a.gross - b.gross);
     let rank = 0; rows.forEach((r, k) => { r.rank = k && r.netToPar === rows[k - 1].netToPar ? '' : (rank = k + 1, String(rank)); });
     // what would change hands if the round ended now (unsettled games)
-    const totals = {}; let money = false;
-    for (const g of c.games) { if (g.settled_at || !Number(g.settings?.value)) continue; let res; try { res = runGame(c, g); } catch (_) { continue; } money = true; for (const id in res.money) totals[id] = G.cents((totals[id] || 0) + res.money[id]); }
-    const sign = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + money_(v);
+    const totals = {}; let anyMoney = false;
+    for (const g of c.games) { if (g.settled_at || !Number(g.settings?.value)) continue; let res; try { res = runGame(c, g); } catch (_) { continue; } anyMoney = true; for (const id in res.money) totals[id] = G.cents((totals[id] || 0) + res.money[id]); }
+    const sign = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + money(v);
     return `${!complete && missing.length && anyScores ? `<div class="card warn sm">${missing.map((x) => `${esc(first(x.p.member_id))}: ${x.left} hole${x.left > 1 ? 's' : ''} to score`).join(' · ')}</div>` : ''}
       <div class="rowhead"><span class="sec" style="margin:0">The leaderboard</span><span class="kicker">Net to par</span></div>
       <div class="ruled">${rows.map((r) => `<div class="srow"><span class="pos">${r.rank}</span><div class="grow"><b class="nm">${esc(nameOf(r.mid))}</b>
           <span class="muted sm">${r.n ? `gross ${r.gross}${r.n < H.length ? ` thru ${r.n}` : ` · net ${r.net}`}` : 'no scores yet'} · plays ${fmtCH(r.ch)}${r.stats ? '<br>' + esc(r.stats) : ''}</span></div>
           <b class="big-n ${r.netToPar < 0 ? 'pos' : r.netToPar > 0 ? 'neg' : ''}">${r.netToPar === null ? '–' : G.toParText(r.netToPar)}</b></div>`).join('')}</div>
-      ${money ? `<div class="rowhead"><span class="sec" style="margin:0">If it ended now</span><span class="kicker">All games</span></div>
+      ${anyMoney ? `<div class="rowhead"><span class="sec" style="margin:0">If it ended now</span><span class="kicker">All games</span></div>
         <div class="ruled">${c.players.filter((p) => totals[p.member_id] !== undefined).sort((a, b) => totals[b.member_id] - totals[a.member_id]).map((p) => `<div class="lrow"><b class="nm">${esc(nameOf(p.member_id))}</b><b class="${totals[p.member_id] > 0 ? 'pos' : totals[p.member_id] < 0 ? 'neg' : ''}">${sign(totals[p.member_id])}</b></div>`).join('')}</div>` : ''}
       <div class="rowhead"><span class="sec" style="margin:0">Games</span></div>
       ${gamesHTML(c)}
@@ -533,7 +533,6 @@
       ${!anyScores ? `<button class="lk danger" data-u="delete-round">Delete this round</button>` : ''}</div>
       <p class="hint">Net is gross less the strokes each player gets on the holes played. Money only goes on the ledger: pay each other outside the app.</p>`;
   }
-  const money_ = (x) => money(x);
   async function roundStatus(st, btn) {
     const c = U.cur;
     if (st === 'complete') {

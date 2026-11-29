@@ -1,4 +1,4 @@
-// BC Dads Golf: the golf math. Pure functions only (no screen, no network), so every rule can be tested on its own.
+// The Press: the golf math. Pure functions only (no screen, no network), so every rule can be tested on its own.
 // Used by the app (window.Golf) and by the tests (require). Golf rules have right and wrong answers: change a rule here
 // only on purpose, with a test, and never silently.
 (function (root) {

@@ -30,7 +30,7 @@
 html{touch-action:manipulation;overscroll-behavior-y:none}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 var(--text);
   -webkit-font-smoothing:antialiased;overscroll-behavior-y:none;overflow-x:hidden;overflow-x:clip}
-body.tabs{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+
 body.composing{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 button,input,textarea,select{font:inherit;color:inherit}
 button{background:none;border:0;padding:0;cursor:pointer}
@@ -51,7 +51,12 @@ main{max-width:640px;margin:0 auto;padding:10px 10px 16px;overflow-x:clip} /* sw
 .foot{text-align:center;font-size:12px;color:var(--muted);margin:18px 0 6px}
 
 /* bottom tabs */
-nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;background:var(--bg);border-top:1px solid var(--rule);padding-bottom:env(safe-area-inset-bottom)}
+/* The bottom bar is part of the page (not pinned with position:fixed): the page is at least one screen tall and the bar is
+   its last row, sticking to the bottom edge while you scroll. iPhone Safari lets pinned bottom bars float up when the keyboard
+   opens and leave gaps under its own toolbar; a bar in the page flow cannot do that. */
+#app{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+#app>main{flex:1 0 auto;width:100%}
+nav.tabs{position:sticky;bottom:0;z-index:20;flex:none;display:flex;background:var(--bg);border-top:1px solid var(--rule);padding-bottom:env(safe-area-inset-bottom)}
 nav.tabs button{flex:1;white-space:nowrap;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 0 7px;font-size:12px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--muted)}
 nav.tabs button.on{color:var(--green)}
 nav.tabs button.soon{opacity:.38;cursor:default}
@@ -174,8 +179,6 @@ nav.tabs button.soon{opacity:.38;cursor:default}
 .switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .15s}
 .switch:checked{background:var(--green)}.switch:checked::after{transform:translateX(20px)}.switch:disabled{opacity:.6}
 .readybar{display:flex;align-items:center;gap:12px;justify-content:space-between}.readybar>div{min-width:0}.readybar .btn,.readybar .linkbtn{flex:none;white-space:nowrap}.readybar.ready{border-left:4px solid var(--gold)}.readybar.building{border-left:4px solid #22498c}
-.admin{display:flex;align-items:center;gap:10px}
-.admin select{flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 .c-title{font-size:15px;margin:16px 4px 6px;color:var(--ink2)}
 .comments{background:var(--card);border-radius:var(--r);padding:6px 10px 8px;box-shadow:var(--shadow);overflow-x:clip}
 .c-row{position:relative;touch-action:pan-y;padding:6px 0}
@@ -269,7 +272,7 @@ textarea.field{min-height:120px;resize:none}
 .f-card h3{margin:0 0 4px;font-size:16px}
 .f-link{display:inline-flex;align-items:center;gap:4px;color:var(--green);font-weight:700;font-size:14px;margin-top:8px}
 /* type: headings and names in Playfair, like a club card */
-.p-title,.ttl,.sec,.join h2,.use h2,.sh-head h2,.f-card h3,.stub h3,.bs-head h2,.sp-page h2,.rhead b,.c-title{font-family:var(--display);font-style:italic;font-weight:500}
+.p-title,.ttl,.sec,.join h2,.use h2,.sh-head h2,.f-card h3,.stub h3,.bs-head h2,.sp-page h2,.c-title{font-family:var(--display);font-style:italic;font-weight:500}
 .sec{font-size:19px}.ttl{font-size:26px}
 /* use side */
 .btn.big{width:100%;padding:13px;font-size:16px;margin:8px 0}
@@ -289,26 +292,14 @@ textarea.field{min-height:120px;resize:none}
 .pos{width:22px;text-align:center;font-weight:800;color:var(--muted)}
 .tiny{font-size:13px;color:var(--ink2);display:flex;align-items:center;gap:6px;margin-top:2px}.tiny input{width:18px;height:18px;accent-color:var(--green)}
 .addp{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-.rhead{display:flex;flex-direction:column;margin:2px 4px 8px}
-.subtabs{display:flex;background:var(--card);border-radius:var(--r);padding:3px;box-shadow:var(--shadow);margin-bottom:10px}
-.subtabs button{flex:1;padding:8px 0;border-radius:9px;font-weight:700;font-size:14px;color:var(--muted)}.subtabs button.on{background:var(--soft);color:var(--green)}
 .qnote{background:#f6ecc9;color:#6d5410;border-radius:12px;padding:8px 12px;font-size:14px;margin:0 0 10px}
 .hole-strip{display:flex;gap:5px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:none}.hole-strip::-webkit-scrollbar{display:none}
 .hp{flex:none;width:34px;height:34px;border-radius:50%;background:var(--card);font-weight:700;font-size:14px;box-shadow:var(--shadow)}
 .hp.done{background:var(--soft);color:var(--green)}.hp.on{background:var(--green);color:var(--on-green)}
-.hole-head{display:flex;align-items:center;gap:8px;background:var(--card);border-radius:var(--r);padding:10px;box-shadow:var(--shadow);margin-bottom:10px}
-.hole-head .hh{flex:1;text-align:center;display:flex;flex-direction:column}.hole-head .hh b{font-size:22px}.hole-head .hh span{color:var(--muted);font-size:14px}
 .icb:disabled{opacity:.3}
 .pl{background:var(--card);border-radius:var(--r);padding:10px 12px 12px;margin-bottom:8px;box-shadow:var(--shadow)}
-.pl-top{display:flex;align-items:center;gap:8px;margin-bottom:8px}.pl-top .grow{flex-direction:row;align-items:center;gap:4px}
 .dots{color:var(--gold);letter-spacing:1px}
-.stepper{display:flex;align-items:center;justify-content:center;gap:14px;position:relative}
-.stepper>button{width:54px;height:54px;border-radius:50%;background:var(--soft);color:var(--green);display:grid;place-items:center}
-.stepper>button:active{transform:scale(.94)}
-.stepper .num{width:76px;height:64px;border-radius:18px;font-size:32px;font-weight:800;background:var(--bubble);color:var(--ink)}
-.stepper .num.unset{color:var(--muted);opacity:.55;border:2px dashed var(--line)}
 .num.birdie,.num.eagle{background:#dcefe2;color:#1f5130}.num.bogey{background:#fbe9dc;color:#8a4a1c}.num.double{background:#f6d8d2;color:#8e2c1d}
-.stepper .clr{position:absolute;right:0;width:32px;height:32px;background:none;color:var(--muted)}
 .stats{display:flex;flex-direction:column;gap:6px;margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
 .mini{display:flex;align-items:center;gap:8px;font-size:14px}.mini span{flex:1;color:var(--ink2)}
 .mini button{min-width:36px;height:32px;border-radius:10px;background:var(--soft);font-weight:700;padding:0 10px}.mini button.on{background:var(--green);color:var(--on-green)}.mini button:disabled{opacity:.35}
@@ -432,10 +423,14 @@ const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
 });
 const app = document.getElementById('app');
-const APP_VERSION = '0.7.3';
+const APP_VERSION = '0.7.4';
 // feed: cached list; threads: cached idea pages; open: comment threads expanded; LK: like counts and whether I liked
 const SORTS = { new: 'New', popular: 'Popular', top: 'Top all time' };
-const savedSort = (() => { try { return localStorage.getItem('bdg.sort'); } catch (_) { return null; } })();
+// Saved settings use the 'press.' prefix. Copy anything saved under the old name ('bdg.') once, so nothing is lost.
+(() => { try {
+  for (const k of Object.keys(localStorage)) if (k.startsWith('bdg.')) { const n = 'press.' + k.slice(4); if (localStorage.getItem(n) === null) localStorage.setItem(n, localStorage.getItem(k)); localStorage.removeItem(k); }
+} catch (_) {} })();
+const savedSort = (() => { try { return localStorage.getItem('press.sort'); } catch (_) { return null; } })();
 const S = { user: null, me: null, feed: null, sort: SORTS[savedSort] ? savedSort : 'popular', threads: {}, open: new Set(), replyTo: null, files: [], likesOn: true, feedScroll: 0, splashChecked: false };
 const LK = { idea: new Map(), comment: new Map() };
 // An invite link looks like  #/join/<secret>. The secret sits after the # so it is never sent to any server.
@@ -1276,7 +1271,7 @@ async function renderFeatures(r) {
 // Nothing is saved until a member adds one, and then it is an ordinary idea under their own name.
 const BS_TTL = 6 * 3600e3;
 let bsN = 0;
-const bsKey = () => 'bdg.brainstorm.' + uid();
+const bsKey = () => 'press.brainstorm.' + uid();
 function bsRestore() {
   try {
     const j = JSON.parse(localStorage.getItem(bsKey()) || 'null');
@@ -1385,7 +1380,7 @@ document.addEventListener('click', e => {
     })();
   }
   if (d.sort) {
-    S.sort = d.sort; try { localStorage.setItem('bdg.sort', d.sort); } catch (_) {}
+    S.sort = d.sort; try { localStorage.setItem('press.sort', d.sort); } catch (_) {}
     const f = $('#feed'); if (f) f.innerHTML = feedHTML(); window.scrollTo({ top: 0, behavior: 'smooth' }); return;
   }
   if (d.spin) return spinSheet(d.spin);

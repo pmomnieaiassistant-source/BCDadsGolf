@@ -99,6 +99,8 @@ A **Brainstorm** button on the Ideas feed opens a full-screen feed of starter id
 
 ## What's new screens (splash screens)
 
+**Switched off for now (0.7.5, Paul's call):** migration `20261129140000_splashes_off.sql` set every screen to `active = false`, so nothing shows at launch. Nothing was deleted; switching one back on is a migration setting `active = true` for it, only when Paul asks.
+
 The app opens with a splash screen: a short, swipeable guide with a close button and a "Don't show this again" checkbox. The screens live in the database (`public.splashes`, plus `public.splash_hidden` for each member's choice), so a new "what's new" screen is just a new row, shipped in a migration. The how-it-works guide is `howto-v1`.
 
 - Every screen shows on every launch until the member ticks "Don't show this again" for that screen. **Every new screen goes to everyone** (new members too), and hiding one never hides another. The how-it-works guide shows first, then newer screens, newest first.

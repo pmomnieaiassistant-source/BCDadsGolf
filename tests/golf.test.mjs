@@ -221,3 +221,22 @@ test('similar course names ("Is this Granite Links?")', () => {
   assert.deepEqual(G.similarCourses('Eastward Ho', courses).map((c) => c.id), [3]);
   assert.deepEqual(G.similarCourses('Pebble Beach', courses), []); assert.deepEqual(G.similarCourses('Golf Club', courses), []);
 });
+
+test('past rounds (imported): holes, to par and stats', () => {
+  // Brookline back nine, 2026-04-14 from the GHIN import: 46 on a par 35.
+  const r = { side: 'back', holes: 9, holes_played: 9, gross: 46, pars: [4, 4, 3, 4, 4, 5, 4, 3, 4], stroke_index: [6, 7, 9, 3, 1, 4, 5, 8, 2],
+    scores: [4, 5, 3, 5, 5, 7, 7, 4, 6], putts: [2, 2, 2, 3, 3, null, null, 2, 2], fairways: [true, false, null, true, true, true, null, null, true],
+    greens: [true, false, true, true, true, null, null, false, false] };
+  const s = G.pastSummary(r);
+  assert.deepEqual(s.holes.map((h) => h.number), [10, 11, 12, 13, 14, 15, 16, 17, 18]);
+  assert.equal(s.par, 35); assert.equal(s.toPar, 11);
+  assert.deepEqual([s.putts, s.puttHoles], [16, 7]);
+  assert.deepEqual([s.fairways, s.fairwayHoles], [5, 6]); // par 3s never count, nor unrecorded holes
+  assert.deepEqual([s.gir, s.girHoles], [4, 7]);
+  // Not every hole played: no to par; unplayed holes count for nothing.
+  const part = G.pastSummary({ side: 'all', holes: 18, holes_played: 2, gross: 9, pars: Array(18).fill(4), scores: [4, 5, ...Array(16).fill(null)], putts: [2, 2, ...Array(16).fill(1)] });
+  assert.equal(part.toPar, null); assert.equal(part.par, 72); assert.deepEqual([part.putts, part.puttHoles], [4, 2]);
+  // No hole detail at all (a total-only score).
+  const tot = G.pastSummary({ side: 'all', holes: 18, holes_played: 18, gross: 99, pars: null, scores: null });
+  assert.equal(tot.par, null); assert.equal(tot.toPar, null); assert.equal(tot.holes.length, 18); assert.equal(tot.puttHoles, 0);
+});

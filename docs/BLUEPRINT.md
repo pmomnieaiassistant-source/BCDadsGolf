@@ -1,12 +1,12 @@
-# BC Dads Golf: blueprint
+# The Press: blueprint
 
-Last updated for version 0.6.0.
+Last updated for version 0.7.0.
 
 This describes what the golf scoring app does today, in plain words. It is read by the idea assistant so it can tell when an idea asks for something that already exists, or clashes with how the app works. It is updated every time an idea is built. It does not describe the Build board where members discuss ideas.
 
 ## What the app is
 
-A phone-first web app for one small group of friends (the BC dads, 3 to 10 people). Members open it in their phone browser. It opens instantly and updates itself the next time it is opened. Scores can be entered with no signal (see below); everything else needs a connection.
+The Press is a phone-first web app for one small group of friends (3 to 10 people). Its icon is a round seal around a golfer in a flat cap sighting down a rifle with a golf club for a scope; the look is a printed club scorecard (cream paper, black ink rules, classic serif type). Members open it in their phone browser. It opens instantly and updates itself the next time it is opened. Scores can be entered with no signal (see below); everything else needs a connection.
 
 Everyone joins with the group's code (or an invite link from the admin) and picks a display name. There are no emails or passwords. There is one group and one admin (Paul).
 
@@ -28,16 +28,21 @@ The app has two sides, shown as a toggle at the top: Use and Build. Use is the g
 
 ## Play: rounds
 
-- **Start a round:** pick the course, the tees, 18 holes, front 9 or back 9 (a 9-hole course is 9), the date (today or earlier), and 1 to 8 players from the group in tee order (reorderable). Each player can be set to track stats. Each player's course handicap is shown before starting.
+- **Start a round** takes four steps, and nothing is saved until Tee off:
+  1. Course and tees: search the library, pick the course, its tees (each showing rating and slope), 18 holes, front 9 or back 9 (a 9-hole course is 9), and the date (today or earlier).
+  2. Who's playing: 1 to 8 players from the group in tee order (move up, remove, add), each showing index and course handicap, each can be set to track stats. The tee order also sets the Wolf rotation.
+  3. Games: switch on Skins, Wolf, Nassau or Match play and set each one's handicap %, money value and options (skins carry-over, Wolf points, the two players for Nassau and Match). A game that does not fit (wrong number of players, Nassau on 9 holes) cannot be switched on.
+  4. Review: a starter's sheet with the course, tees, date, each player's course handicap and the strokes each gets in each game, then Tee off. Tee off starts the round and adds the chosen games.
 - **Course handicap** = index x slope / 113 + (course rating - par), rounded to the nearest whole number (.5 rounds up). On 9 holes of an 18-hole course it is half the 18-hole figure (before rounding). On a 9-hole course the index is halved. No index means no handicap.
 - **Snapshots:** when a round starts, each player's index and course handicap are saved with the round, so later index or course changes never change an old round.
 - **Handicap strokes** go to holes by stroke index, hardest (1) first; more strokes than holes wraps round, so some holes get two. Dots by a player's name on the hole screen show their strokes on that hole.
-- **Hole-by-hole scoring:** one hole at a time (par, stroke index, yardage for the tees played), with a strip of hole numbers to jump around. For each player: a big number showing par to start; tap it to give that score, or use minus and plus. Scores are coloured (under par green, over par orange/red). Anyone in the round can enter or fix anyone's score; a score can be cleared. Every change is kept in a history.
+- **A round has three views:** Hole, Card and Standings.
+- **Hole-by-hole scoring:** one hole at a time, shown as a large hole number with par, stroke index and yardage (no picture of the hole), with a strip of hole numbers to jump around. Below the players, a games box shows each game on this hole: skins riding on it (and how many carried over) or who won them, who is the Wolf with the call buttons, and how any match or Nassau stands. For each player: a big number showing par to start; tap it to give that score, or use minus and plus. Scores are coloured (under par green, over par orange/red). Anyone in the round can enter or fix anyone's score; a score can be cleared. Every change is kept in a history.
 - **Optional stats** for players who track them: putts, tee shot (left, fairway, right; not on par 3s), penalties, and green in regulation. GIR is worked out automatically (on the green in par minus 2 or fewer: strokes minus putts); a player can override it to yes or no, or back to automatic.
 - **No signal:** scores entered offline are saved on the phone, shown as entered (with a "waiting for signal" note), and sent automatically when the phone is back online.
 - **Live:** scores entered on other phones appear on everyone's screen within seconds.
 - **Card:** the full scorecard, every player and hole with out, in and total, par and stroke index rows, course handicaps, and net total.
-- **Finish:** a round can be finished (warning if holes are missing) and reopened to fix a score. The summary lists each player's gross, to par, course handicap, net (gross minus course handicap) and stats, best net first. An unscored round can be deleted.
+- **Standings:** a leaderboard by net to par over the holes each player has scored (gross, holes played, course handicap and any stats), what would change hands across all games if the round ended now, each game's table with its settings, remove and settle buttons, Add a game, and Finish the round. A finished round can be reopened to fix a score. An unscored round can be deleted.
 - **Play home:** rounds being played now (yours first) and recent finished rounds.
 
 ## Games (side games inside a round)

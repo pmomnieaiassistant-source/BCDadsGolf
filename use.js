@@ -1,4 +1,4 @@
-// BC Dads Golf: the Use side (play a round, courses, the tab, me). Loaded by index.html, which hands over its helpers (UseApp.init).
+// The Press: the Use side (play a round, the ledger, home with your page and the courses). Loaded by index.html, which hands over its helpers (UseApp.init).
 // The golf rules live in golf.js (window.Golf); the database checks everything again, so nothing here is trusted on its own.
 // Everything a member typed is escaped (esc) before it goes into the page.
 (function () {
@@ -40,9 +40,14 @@
   }
 
   // ---------------------------------------------------------------- layout
-  const TABS = [['play', 'Play', 'flag'], ['courses', 'Courses', 'pin'], ['tab', 'Tab', 'cash'], ['me', 'Me', 'user']];
+  // The bottom bar: Feed (not built yet: greyed, says coming soon), Play, Ledger, Home. Courses live inside Home.
+  const TABS = [['feed', 'Feed', 'news'], ['play', 'Play', 'flag'], ['ledger', 'Ledger', 'cash'], ['home', 'Home', 'home']];
+  const TAB_OF = { play: 'play', ledger: 'ledger', tab: 'ledger', home: 'home', me: 'home', courses: 'home' };
   function nav(tab) {
-    return `<nav class="tabs">${TABS.map(([k, label, ic]) => `<button data-go="#/use${k === 'play' ? '' : '/' + k}" class="${tab === k ? 'on' : ''}">${icon(ic, 22)}${label}</button>`).join('')}</nav>`;
+    const t = TAB_OF[tab] || 'play';
+    return `<nav class="tabs">${TABS.map(([k, label, ic]) => k === 'feed'
+      ? `<button class="soon" data-u="feed-soon" aria-disabled="true" aria-label="Feed, coming soon">${icon(ic, 22)}${label}</button>`
+      : `<button data-go="#/use${k === 'play' ? '' : '/' + k}" class="${t === k ? 'on' : ''}" ${t === k ? 'aria-current="page"' : ''}>${icon(ic, 22)}${label}</button>`).join('')}</nav>`;
   }
   function page(r, tab, inner, back) {
     B.shell(r, `<div id="uv">${inner}</div>`, back ? { back } : {});
@@ -67,12 +72,12 @@
       if (p[0] === 'courses' && p[1] && p[2] === 'edit') return await courseEditView(r, p[1]);
       if (p[0] === 'courses' && p[1]) return await courseView(r, p[1]);
       if (p[0] === 'courses') return await coursesView(r);
-      if (p[0] === 'tab') return await tabView(r);
-      if (p[0] === 'me') return await meView(r);
+      if (p[0] === 'ledger' || p[0] === 'tab') return await tabView(r); // #/use/tab is the old address
+      if (p[0] === 'home' || p[0] === 'me') return await meView(r);   // #/use/me is the old address
       return await playView(r);
     } catch (e) {
       console.error(e);
-      const tab = { courses: 'courses', tab: 'tab', me: 'me' }[p[0]] || 'play';
+      const tab = TAB_OF[p[0]] || 'play';
       page(r, tab, failHTML(e));
     }
   }
@@ -172,7 +177,7 @@
           <div class="hc"><span class="muted sm">${fmtIndex(m.handicap_index)} →</span><b>${fmtCH(stCH(m))}</b></div>
           ${i > 0 ? `<button class="icb" data-st="up:${m.id}" aria-label="Move ${esc(m.name)} up">${icon('up', 18)}</button>` : '<span class="icb"></span>'}
           <button class="icb" data-st="rm:${m.id}" aria-label="Remove ${esc(m.name)}">${icon('x', 18)}</button></div>`).join('') || '<p class="muted">Add at least one player.</p>'}</div>
-      <p class="muted sm">The tee order also sets who is Wolf on each hole. No index means playing off scratch until it is added under Me.</p>
+      <p class="muted sm">The tee order also sets who is Wolf on each hole. No index means playing off scratch until it is added under Home.</p>
       ${rest.length && order.length < 8 ? `<div class="field-l">Add from the group</div><div class="addp">${rest.map((m) => `<button class="pill" data-st="add:${m.id}">+ ${esc(m.name)} <small>${fmtIndex(m.handicap_index)}</small></button>`).join('')}</div>` : ''}
       ${nextBtn('Next · Games', 3, order.length > 0)}`;
   }
@@ -526,7 +531,7 @@
       <div class="finish">${complete ? `<button class="btn big ghost" data-u="status:in_progress">Reopen to fix a score</button>`
         : `<button class="btn big" data-u="status:complete">Finish the round</button>`}
       ${!anyScores ? `<button class="lk danger" data-u="delete-round">Delete this round</button>` : ''}</div>
-      <p class="hint">Net is gross less the strokes each player gets on the holes played. Money is only a running tab: pay each other outside the app.</p>`;
+      <p class="hint">Net is gross less the strokes each player gets on the holes played. Money only goes on the ledger: pay each other outside the app.</p>`;
   }
   const money_ = (x) => money(x);
   async function roundStatus(st, btn) {
@@ -631,9 +636,9 @@
       let pays; try { pays = G.settle(res.money); } catch (e) { return toast('The amounts do not add up. Check the game settings.'); }
       const text = pays.length ? pays.map((p) => `${first(p.from)} pays ${first(p.to)} ${money(p.amount)}`).join('\n') : 'Nobody owes anything.';
       if (!res.done && !confirm('This game is not finished (some holes have no result). Settle anyway?')) return;
-      if (!confirm(`${text}\n\nAdd this to the tab?`)) return;
+      if (!confirm(`${text}\n\nAdd this to the ledger?`)) return;
       btn.disabled = true;
-      try { await rpc('settle_game', { p_game: id, p_entries: pays }); await loadRound(c.round.id); redraw(); toast(pays.length ? 'Added to the tab' : 'Settled'); }
+      try { await rpc('settle_game', { p_game: id, p_entries: pays }); await loadRound(c.round.id); redraw(); toast(pays.length ? 'Added to the ledger' : 'Settled'); }
       catch (e) { toastFail(e); btn.disabled = false; }
     }
   }
@@ -845,12 +850,12 @@
     }
   }
 
-  // ---------------------------------------------------------------- the tab (who owes whom)
+  // ---------------------------------------------------------------- the ledger (who owes whom)
   async function tabView(r) {
-    page(r, 'tab', loading());
+    page(r, 'ledger', loading());
     await loadMembers(true);
     const entries = await all(() => sb.from('ledger_entries').select('*').order('created_at', { ascending: false }));
-    if (B.route().u?.[0] !== 'tab') return;
+    if (!['ledger', 'tab'].includes(B.route().u?.[0])) return;
     U.entries = entries;
     drawTab();
   }
@@ -869,10 +874,10 @@
         <span class="sm">${myNet > 0 ? 'You are owed money' : myNet < 0 ? 'You owe money' : 'All square'}</span></div>
       ${pairs.length ? `<div class="card">${pairs.map(([id, v]) => `<div class="lrow"><div class="grow">${v > 0 ? `<b>${esc(nameOf(id))}</b> owes you ${money(v)}` : `You owe <b>${esc(nameOf(id))}</b> ${money(v)}`}</div><button class="btn ghost" data-u="settle-with:${id}">Settle up</button></div>`).join('')}</div>` : ''}
       ${payments.length ? `<h3 class="sec">Simplest way to square the group</h3><div class="card">${payments.map((p) => `<div class="lrow"><span>${esc(nameOf(p.from))} pays ${esc(nameOf(p.to))}</span><b>${money(p.amount)}</b></div>`).join('')}</div>` : ''}
-      <button class="btn big ghost" data-u="tab-add">${icon('plus', 18)}Add something to the tab</button>
+      <button class="btn big ghost" data-u="tab-add">${icon('plus', 18)}Add something to the ledger</button>
       <h3 class="sec">Not paid yet</h3><div class="card">${open.map(row).join('') || '<p class="muted">Nothing owed.</p>'}</div>
       <details class="card"><summary>Paid and voided</summary>${U.entries.filter((e) => e.voided || e.settled).slice(0, 60).map(row).join('') || '<p class="muted">Nothing yet.</p>'}</details>
-      <p class="hint">The tab only keeps count. Pay each other however you like, then mark it paid. Games add to it when they are settled.</p>`;
+      <p class="hint">The ledger only keeps count. Pay each other however you like, then mark it paid. Games add to it when they are settled.</p>`;
   }
   async function tabAct(v, btn) {
     const [k, id, on] = v.split(':');
@@ -891,7 +896,7 @@
   }
   function tabAddSheet() {
     const others = U.members.filter((m) => m.id !== me());
-    const sh = B.sheet(`<div class="sh-head"><button class="cancel" data-x>Cancel</button><h2>Add to the tab</h2><button class="btn" id="tsave">Add</button></div>
+    const sh = B.sheet(`<div class="sh-head"><button class="cancel" data-x>Cancel</button><h2>Add to the ledger</h2><button class="btn" id="tsave">Add</button></div>
       <div class="pills"><button class="pill on" data-dir="owe">I owe</button><button class="pill" data-dir="owed">Owes me</button></div>
       <select class="opt-in" id="twho"><option value="">Who?</option>${others.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select>
       <div class="row"><span>$</span><input class="opt-in" id="tamt" type="number" inputmode="decimal" min="0.01" max="10000" step="0.01" placeholder="Amount"></div>
@@ -915,7 +920,7 @@
 
   // ---------------------------------------------------------------- me: handicap and stats
   async function meView(r) {
-    page(r, 'me', loading());
+    page(r, 'home', loading());
     await loadMembers(true);
     const mine = ok(await sb.from('round_players').select('round_id, course_handicap_at_round, tracks_stats, round:rounds(id,status,played_on,holes_played,start_hole,course_id,course:courses(name))').eq('member_id', me()));
     const done = mine.filter((x) => x.round?.status === 'complete').sort((a, b) => (b.round.played_on > a.round.played_on ? 1 : -1));
@@ -923,7 +928,7 @@
     const scores = ids.length ? await all(() => sb.from('hole_scores').select('*').eq('member_id', me()).in('round_id', ids)) : [];
     const cids = [...new Set(done.map((x) => x.round.course_id))];
     const holes = cids.length ? await all(() => sb.from('holes').select('*').in('course_id', cids)) : [];
-    if (B.route().u?.[0] !== 'me') return;
+    if (!['home', 'me'].includes(B.route().u?.[0])) return;
     const rows = done.map((x) => {
       const hs = G.holesInPlay(holes.filter((h) => h.course_id === x.round.course_id), x.round.holes_played, x.round.start_hole);
       const sc = {}; scores.filter((s) => s.round_id === x.round_id).forEach((s) => { sc[s.hole_number] = s; });
@@ -938,6 +943,7 @@
       <div class="card form"><label for="hidx">Handicap index</label>
         <div class="row"><input id="hidx" inputmode="decimal" value="${m.handicap_index === null || m.handicap_index === undefined ? '' : esc(fmtIndex(m.handicap_index))}" placeholder="e.g. 14.2" autocomplete="off"><button class="btn" data-u="save-index">Save</button></div>
         <p class="muted sm">From GHIN or your club. A plus handicap is written with a plus sign, like +1.5. Each round keeps the index you had on the day.</p></div>
+      <button class="rcard" data-go="#/use/courses"><div class="rc-main"><b>Courses</b><span class="muted sm">Find a course, add one, or scan a scorecard</span></div>${icon('right', 20)}</button>
       <h3 class="sec">Your numbers</h3>
       <div class="statgrid"><div><b>${rows.length}</b><span>rounds</span></div><div><b>${avg ?? '–'}</b><span>average (18)</span></div><div><b>${best ?? '–'}</b><span>best (18)</span></div>
         <div><b>${tot.fairwayHoles ? G.pct(tot.fairways, tot.fairwayHoles) + '%' : '–'}</b><span>fairways</span></div><div><b>${tot.girHoles ? G.pct(tot.gir, tot.girHoles) + '%' : '–'}</b><span>greens</span></div>
@@ -967,6 +973,7 @@
     if (a.dataset.st) { if (a.tagName === 'SELECT' || a.tagName === 'INPUT') return; return startAct(a.dataset.st, a); }
     const v = a.dataset.u, k = v.split(':')[0];
     if (k === 'reload') return B.render();
+    if (k === 'feed-soon') return toast('Feed is coming soon');
     if (k === 'start-go') return startGo(a);
     if (['hole', 'par', 'inc', 'dec', 'clr', 'st', 'fw', 'gir'].includes(k)) return holeAct(v);
     if (k === 'wolf') return wolfAct(v);

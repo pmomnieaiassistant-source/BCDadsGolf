@@ -25,7 +25,7 @@ test('the guide says how ideas become features, and names nobody', { skip }, asy
   assert.match(text, /talks an idea through/i); assert.match(text, /build queue/i); assert.match(text, /Claude builds it/i); assert.match(text, /Features tab/i);
   assert.equal(pages.length, 5);
   assert.equal(pages.at(-1).title, 'From idea to feature');
-  assert.match(pages[0].body, /Build is where we decide/); assert.ok(!/\bCreate\b/.test(text), 'the toggle says Build now, so the guide must too');
+  assert.match(pages[0].body, /Help build this app/); assert.ok(!/\bCreate\b|Build is where/.test(text), 'there is no Use/Build toggle any more (0.7.5), so the guide must not describe one');
 });
 
 test('members can read the screens; people who are not members or not signed in cannot', { skip }, async () => {
@@ -87,4 +87,17 @@ test('the guide says The Press, not the old name; re-runnable; nothing else chan
   await db.exec(sql);
   const [again] = await q(db, `select pages::text as p, title from public.splashes where id = 'howto-v1'`);
   assert.equal(again.p, g.p); assert.equal(again.title, g.title);
+});
+
+test('the guide no longer mentions the Use/Build toggle and points to Help build this app; only that page changes', { skip }, async () => {
+  const db = await freshDb();
+  const [g] = await q(db, `select pages from public.splashes where id = 'howto-v1'`);
+  assert.match(g.pages[0].body, /Help build this app/);
+  assert.doesNotMatch(g.pages[0].body, /Use is where|Build is where|Create is where/);
+  assert.equal(g.pages.length, 5);
+  assert.match(g.pages[1].body, /What should the app do\?/, 'the other pages are untouched');
+  const sql = (await import('node:fs')).readFileSync(new URL('../supabase/migrations/20261129130000_guide_no_toggle.sql', import.meta.url), 'utf8');
+  await db.exec(sql);
+  const [again] = await q(db, `select pages from public.splashes where id = 'howto-v1'`);
+  assert.deepEqual(again.pages, g.pages, 're-running changes nothing');
 });

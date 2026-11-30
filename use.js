@@ -350,7 +350,7 @@
   // ---------------------------------------------------------------- a round: the screens (Hole, Card, Standings)
   async function roundView(r, id, sub) {
     // older links (#/.../games, #/.../summary) open Standings, where games and finishing now live
-    let view = sub === 'card' ? 'card' : ['standings', 'games', 'summary'].includes(sub) ? 'standings' : 'hole';
+    let view = sub === 'card' ? 'card' : sub === 'notes' ? 'notes' : ['standings', 'games', 'summary'].includes(sub) ? 'standings' : 'hole';
     page(r, 'play', loading(), { hash: '#/use', label: 'Play' });
     await loadRound(id);
     if (B.route().u?.[1] !== id) return;
@@ -364,16 +364,20 @@
     }
     redraw();
     notesApplyPending(id);
+    notesReload(id);
   }
   function redraw() {
     const c = U.cur, el = $('#uv'); if (!c || !el) return;
     const i = Math.min(U.hole[c.round.id] || 0, c.holes.length - 1);
+    const inRound = c.players.some((p) => p.member_id === me());
     const tab = (v, label) => `<button class="${U.view === v ? 'on' : ''}" data-go="#/use/round/${c.round.id}${v === 'hole' ? '' : '/' + v}">${label}</button>`;
     const head = `<div class="ghead"><span class="nm">${esc(c.course.name)} · ${esc(c.tee?.name || '')}</span>
         <span class="kicker">${c.round.status === 'complete' ? 'Finished' : U.view === 'hole' ? `Hole ${c.holes[i].number} of ${c.round.holes_played}` : esc(dateText(c.round.played_on))}</span></div>
-      <div class="segs tabs3" style="--n:3">${tab('hole', 'Hole')}${tab('card', 'Card')}${tab('standings', 'Standings')}</div>`;
-    const body = U.view === 'card' ? cardHTML(c) : U.view === 'standings' ? standingsHTML(c) : holeHTML(c);
+      <div class="segs tabs3${inRound ? ' four' : ''}" style="--n:${inRound ? 4 : 3}">${tab('hole', 'Hole')}${tab('card', 'Card')}${tab('standings', 'Standings')}${inRound ? tab('notes', 'Notes') : ''}</div>`;
+    if (U.view === 'notes' && document.getElementById('nttext')) { const l = document.getElementById('ntlist'); if (l) l.innerHTML = notesListHTML(c); return; } // keep what is being typed
+    const body = U.view === 'card' ? cardHTML(c) : U.view === 'standings' ? standingsHTML(c) : U.view === 'notes' ? notesTabHTML(c) : holeHTML(c);
     el.innerHTML = head + body;
+    if (U.view === 'notes') notesTabWire();
     notesFab();
   }
 
@@ -506,7 +510,7 @@
   const onRound = (id) => B.route().u?.[0] === 'round' && B.route().u?.[1] === id && U.cur?.round.id === id; // that round's screen is showing
   function notesFab() {
     const c = U.cur, el = document.getElementById('notesfab');
-    const show = c && B.route().u?.[0] === 'round' && c.round.status === 'in_progress' && c.players.some((p) => p.member_id === me());
+    const show = c && B.route().u?.[0] === 'round' && c.round.status === 'in_progress' && U.view !== 'notes' && c.players.some((p) => p.member_id === me());
     document.body.classList.toggle('notes-on', !!show); // leaves room at the bottom of the page so the pencil never covers the last row
     if (!show) { el?.remove(); return; }
     if (!el) document.body.insertAdjacentHTML('beforeend', `<button id="notesfab" class="notes-fab" data-u="notes-open" aria-label="Notes">${icon('edit', 24)}<i class="dot"></i></button>`);
@@ -521,18 +525,10 @@
     el.setAttribute('aria-label', stuck ? 'Notes. Some scores or notes have not been sent yet; they are saved on this phone.' : 'Notes');
   }
 
-  function notesOpen() {
-    const c = U.cur; if (!c) return;
-    const hole = c.holes[Math.min(U.hole[c.round.id] || 0, c.holes.length - 1)].number;
+  // Dictation into a text box: the phone's own speech recognition if it has one (else the keyboard's microphone does the job).
+  function listenTo(ta, mic, hint) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const sh = B.sheet(`<div class="sh-head"><button class="cancel" data-x>Cancel</button><h2>Notes</h2><button class="btn" id="cnsave">Save</button></div>
-      <p class="notes-for">Unless you say otherwise, these notes are for <b>hole ${hole}</b>. To talk about another hole, say so: "on hole 3 I actually three-putted".</p>
-      <div class="notes-box"><textarea id="cntext" rows="6" maxlength="2000" aria-label="Your note" placeholder="Talk or type. For example: bogey, drove it right, 8 iron from 140 landed short, two putts."></textarea>
-        ${SR ? `<button class="mic" id="cnmic" type="button" aria-pressed="false" aria-label="Start talking">${icon('mic', 22)}</button>` : ''}</div>
-      <p class="muted sm" id="cnhint">${SR ? '' : 'Tap the microphone on your keyboard to talk.'}</p>`);
-    const ta = $('#cntext', sh.el), mic = $('#cnmic', sh.el), hint = $('#cnhint', sh.el);
-    if (U.notesDraft?.round === c.round.id) ta.value = U.notesDraft.text;
-    let rec = null, saved = false;
+    let rec = null;
     const listening = (on) => { mic?.classList.toggle('on', on); mic?.setAttribute('aria-pressed', on); mic?.setAttribute('aria-label', on ? 'Stop talking' : 'Start talking'); hint.textContent = on ? 'Listening... tap the microphone when you are done.' : (SR && !mic?.classList.contains('hidden') ? '' : 'Tap the microphone on your keyboard to talk.'); };
     const stop = () => { try { rec?.stop(); } catch (_) {} rec = null; listening(false); };
     const start = () => {
@@ -546,8 +542,24 @@
         rec.start(); listening(true); return true;
       } catch (_) { rec = null; listening(false); return false; }
     };
+    return { start, stop, active: () => !!rec };
+  }
+
+  function notesOpen() {
+    const c = U.cur; if (!c) return;
+    const hole = c.holes[Math.min(U.hole[c.round.id] || 0, c.holes.length - 1)].number;
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const sh = B.sheet(`<div class="sh-head"><button class="cancel" data-x>Cancel</button><h2>Notes</h2><button class="btn" id="cnsave">Save</button></div>
+      <p class="notes-for">Unless you say otherwise, these notes are for <b>hole ${hole}</b>. To talk about another hole, say so: "on hole 3 I actually three-putted".</p>
+      <div class="notes-box"><textarea id="cntext" rows="6" maxlength="2000" aria-label="Your note" placeholder="Talk or type. For example: bogey, drove it right, 8 iron from 140 landed short, two putts."></textarea>
+        ${SR ? `<button class="mic" id="cnmic" type="button" aria-pressed="false" aria-label="Start talking">${icon('mic', 22)}</button>` : ''}</div>
+      <p class="muted sm" id="cnhint">${SR ? '' : 'Tap the microphone on your keyboard to talk.'}</p>`);
+    const ta = $('#cntext', sh.el), mic = $('#cnmic', sh.el), hint = $('#cnhint', sh.el);
+    if (U.notesDraft?.round === c.round.id) ta.value = U.notesDraft.text;
+    let saved = false;
+    const { start, stop, active } = listenTo(ta, mic, hint);
     if (!start()) ta.focus(); // no listening here: the keyboard opens, and its microphone does the same job
-    if (mic) mic.onclick = () => (rec ? stop() : start());
+    if (mic) mic.onclick = () => (active() ? stop() : start());
     $('[data-x]', sh.el).onclick = () => { saved = true; U.notesDraft = null; stop(); sh.close(); };
     $('#cnsave', sh.el).onclick = () => {
       const text = ta.value.trim(); saved = true; U.notesDraft = null; stop(); sh.close();
@@ -557,9 +569,46 @@
     const watch = setInterval(() => { if (document.body.contains(sh.el)) return; clearInterval(watch); stop(); if (!saved && ta.value.trim()) U.notesDraft = { round: c.round.id, text: ta.value }; }, 400);
   }
 
+  // ---- the Notes tab: everything I have said about this round, newest first, and a box to say more
+  U.nlist = {};
+  async function notesReload(id) {
+    try {
+      const rows = ok(await sb.from('round_notes').select('id,hole_number,body,created_at').eq('round_id', id).eq('member_id', me()).order('created_at', { ascending: false }));
+      U.nlist[id] = rows;
+      if (onRound(id) && U.view === 'notes') redraw();
+    } catch (_) { /* the list stays as it was */ }
+  }
+  function notesListHTML(c) {
+    const id = c.round.id, waiting = cqLoad().filter((x) => x.round_id === id).reverse();
+    const fmt = (t) => { try { return new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (_) { return ''; } };
+    const row = (hole, body, when, wait) => `<div class="ntrow"><div class="ntmeta"><b>Hole ${hole}</b><span class="muted sm">${wait ? 'Waiting to send' : esc(fmt(when))}</span></div><p>${esc(body)}</p></div>`;
+    const rows = waiting.map((x) => row(x.hole, x.text, x.at, true)).concat((U.nlist[id] || []).map((x) => row(x.hole_number, x.body, x.created_at, false)));
+    return rows.length ? rows.join('') : '<p class="muted ntempty">Nothing here yet. Say anything you want about this round: shots, clubs, how it felt. It stays private to you.</p>';
+  }
+  function notesTabHTML(c) {
+    const live = c.round.status === 'in_progress', hole = c.holes[Math.min(U.hole[c.round.id] || 0, c.holes.length - 1)].number;
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const box = live ? `<p class="notes-for">Unless you say otherwise, these notes are for <b>hole ${hole}</b>. To talk about another hole, say so: "on hole 3 I actually three-putted".</p>
+      <div class="notes-box"><textarea id="nttext" rows="5" maxlength="2000" aria-label="Your note" placeholder="Say anything you want. Talk or type."></textarea>
+        ${SR ? `<button class="mic" id="ntmic" type="button" aria-pressed="false" aria-label="Start talking" data-u="notes-mic">${icon('mic', 22)}</button>` : ''}</div>
+      <p class="muted sm" id="nthint">${SR ? '' : 'Tap the microphone on your keyboard to talk.'}</p>
+      <button class="btn big" data-u="notes-add">Save note</button>` : '';
+    return `${box}<h3 class="nthead">Your notes</h3><div id="ntlist">${notesListHTML(c)}</div>`;
+  }
+  function notesTabWire() {
+    const ta = document.getElementById('nttext'); U.nt = null; if (!ta) return;
+    U.nt = listenTo(ta, document.getElementById('ntmic'), document.getElementById('nthint'));
+  }
+  function notesAdd() {
+    const c = U.cur, ta = document.getElementById('nttext'); if (!c || !ta) return;
+    const text = ta.value.trim(); if (!text) { ta.focus(); return; }
+    U.nt?.stop(); ta.value = '';
+    notesQueue({ round_id: c.round.id, hole: c.holes[Math.min(U.hole[c.round.id] || 0, c.holes.length - 1)].number, text });
+  }
+
   function notesQueue(n) {
     const q = cqLoad(); q.push({ id: crypto.randomUUID(), at: Date.now(), ...n }); cqSave(q);
-    toast('Note saved'); notesFlush(); notesMarker();
+    toast('Note saved'); notesFlush(); notesMarker(); if (onRound(n.round_id) && U.view === 'notes') redraw();
   }
   let cFlushing = false;
   async function notesFlush() {
@@ -575,6 +624,7 @@
           toast(msg || 'A note could not be sent.'); // this note can never be read (for example its round is gone): let it go
         } else if (data?.ok) notesApply(op, data);
         q = cqLoad().filter((x) => x.id !== op.id); cqSave(q);
+        notesReload(op.round_id);
       }
     } finally { cFlushing = false; notesMarker(); }
   }
@@ -1475,6 +1525,8 @@
     if (k === 'tab-add') return tabAddSheet();
     if (k === 'hcp-edit') return handicapSheet();
     if (k === 'notes-open') return notesOpen();
+    if (k === 'notes-add') return notesAdd();
+    if (k === 'notes-mic') return U.nt && (U.nt.active() ? U.nt.stop() : U.nt.start());
     if (k === 'notes-undo') return notesUndo();
     if (k === 'imp-scan') return $('#impfile')?.click();
     if (k === 'imp-type') { U.imp = { ...impBlank(), step: 'edit' }; return drawImport(); }

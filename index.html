@@ -314,7 +314,6 @@ textarea.field{min-height:120px;resize:none}
 .pos{width:22px;text-align:center;font-weight:800;color:var(--muted)}
 .tiny{font-size:13px;color:var(--ink2);display:flex;align-items:center;gap:6px;margin-top:2px}.tiny input{width:18px;height:18px;accent-color:var(--green)}
 .addp{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-.qnote{background:#f6ecc9;color:#6d5410;border-radius:12px;padding:8px 12px;font-size:14px;margin:0 0 10px}
 .hole-strip{display:flex;gap:5px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:none}.hole-strip::-webkit-scrollbar{display:none}
 .hp{flex:none;width:34px;height:34px;border-radius:50%;background:var(--card);font-weight:700;font-size:14px;box-shadow:var(--shadow)}
 .hp.done{background:var(--soft);color:var(--green)}.hp.on{background:var(--green);color:var(--on-green)}
@@ -446,7 +445,7 @@ const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
 });
 const app = document.getElementById('app');
-const APP_VERSION = '0.10.3';
+const APP_VERSION = '0.10.4';
 // Join and sign in with just an email (no group code, no code by email, no password): Paul's call for a small group.
 const EMAIL_SIGNIN = true;
 // feed: cached list; threads: cached idea pages; open: comment threads expanded; LK: like counts and whether I liked

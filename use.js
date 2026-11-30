@@ -318,13 +318,7 @@
         q = qLoad().filter((x) => !(qKey(x.row) === qKey(op.row) && JSON.stringify(x) === JSON.stringify(op)));
         qSave(q);
       }
-    } finally { U.flushing = false; syncNote(); }
-  }
-  function syncNote() {
-    const el = $('#qnote'); if (!el) return;
-    const n = U.cur ? qLoad().filter((x) => x.row.round_id === U.cur.round.id).length : 0;
-    el.textContent = n ? `${n} score${n > 1 ? 's' : ''} waiting for signal. They are saved on this phone.` : '';
-    el.classList.toggle('hidden', !n);
+    } finally { U.flushing = false; }
   }
   window.addEventListener('online', flush);
   setInterval(() => { if (qLoad().length && navigator.onLine) flush(); }, 20000);
@@ -374,11 +368,9 @@
     const tab = (v, label) => `<button class="${U.view === v ? 'on' : ''}" data-go="#/use/round/${c.round.id}${v === 'hole' ? '' : '/' + v}">${label}</button>`;
     const head = `<div class="ghead"><span class="nm">${esc(c.course.name)} · ${esc(c.tee?.name || '')}</span>
         <span class="kicker">${c.round.status === 'complete' ? 'Finished' : U.view === 'hole' ? `Hole ${c.holes[i].number} of ${c.round.holes_played}` : esc(dateText(c.round.played_on))}</span></div>
-      <div class="segs tabs3" style="--n:3">${tab('hole', 'Hole')}${tab('card', 'Card')}${tab('standings', 'Standings')}</div>
-      <p class="qnote hidden" id="qnote"></p>`;
+      <div class="segs tabs3" style="--n:3">${tab('hole', 'Hole')}${tab('card', 'Card')}${tab('standings', 'Standings')}</div>`;
     const body = U.view === 'card' ? cardHTML(c) : U.view === 'standings' ? standingsHTML(c) : holeHTML(c);
     el.innerHTML = head + body;
-    syncNote();
   }
 
   // One player's score so far: to par and through how many holes.

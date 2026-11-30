@@ -1,6 +1,6 @@
 # The Press: blueprint
 
-Last updated for version 0.8.0.
+Last updated for version 0.8.5.
 
 This describes what the golf scoring app does today, in plain words. It is read by the idea assistant so it can tell when an idea asks for something that already exists, or clashes with how the app works. It is updated every time an idea is built. It does not describe the Build board where members discuss ideas.
 
@@ -10,7 +10,7 @@ The Press is a phone-first web app for one small group of friends (3 to 10 peopl
 
 Everyone joins with the group's code (or an invite link from the admin) and picks a display name. There are no emails or passwords. There is one group and one admin (Paul).
 
-The app is the golf app (the Use side), with four tabs at the bottom: Tee Sheet, Play, Ledger and Clubhouse. Tee Sheet is greyed out and only says "coming soon" when tapped: there is no tee sheet yet. Clubhouse is your own page (handicap, stats, your rounds) with links to Rounds and Courses. There is no toggle at the top. The build board, where the group discusses ideas for the app, is reached only from a small "Help build this app" link at the bottom of the Clubhouse; it is not described here.
+The app is the golf app (the Use side), with four tabs at the bottom: Feed, Play, Ledger and Home. Feed only says "coming soon" when tapped: there is no feed yet. Home opens the Clubhouse, your own page (handicap, stats, your rounds) with links to Rounds and Courses. There is no toggle at the top. The build board, where the group discusses ideas for the app, is reached only from a small "Help build this app" link at the bottom of the Clubhouse; it is not described here.
 
 ## Clubhouse: your handicap index and stats
 

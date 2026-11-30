@@ -1112,7 +1112,7 @@
   // ---------------------------------------------------------------- Import a round: typed in, or read from a photo of the card
   // A draft lives in U.imp until Save. The database (add_past_round) works out the gross from the hole scores and the differential.
   const impBlank = () => ({ step: 'choose', source: 'manual', played_on: todayISO(), course_name: '', tee_name: '', course_rating: '', slope: '',
-    side: 'all', detail: 'holes', pars: Array(18).fill(''), si: Array(18).fill(''), scores: Array(18).fill(''), putts: Array(18).fill(''), gross: '', notes: [], players: null, player: 0, scan: null });
+    side: 'all', detail: 'holes', pars: Array(18).fill(''), si: Array(18).fill(''), scores: Array(18).fill(''), putts: Array(18).fill(''), fw: Array(18).fill(null), gross: '', notes: [], players: null, player: 0, scan: null });
   const impHoles = (d) => (d.side === 'all' ? [...Array(18).keys()] : d.side === 'back' ? [9, 10, 11, 12, 13, 14, 15, 16, 17] : [0, 1, 2, 3, 4, 5, 6, 7, 8]);
   const numOrNull = (v) => (v === '' || v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v));
   function impSummary(d) {
@@ -1161,17 +1161,21 @@
         : `<div class="card scroll-x imp-grid">${groups.map((g) => `<table class="sctab edit"><tr><th>Hole</th>${g.map((i) => `<th>${i + 1}</th>`).join('')}</tr>
           <tr><th>Par</th>${g.map((i) => `<td>${box('pars', i)}</td>`).join('')}</tr>
           <tr><th>Score</th>${g.map((i) => `<td>${box('scores', i)}</td>`).join('')}</tr>
-          <tr><th>Putts</th>${g.map((i) => `<td>${box('putts', i)}</td>`).join('')}</tr></table>`).join('')}
-          <p class="muted sm">Leave a score empty for a hole you did not play. Putts are optional.</p></div>`}
+          <tr><th>Putts</th>${g.map((i) => `<td>${box('putts', i)}</td>`).join('')}</tr>
+          <tr><th>Fairway</th>${g.map((i) => `<td>${String(d.pars[i]) === '3' ? '' : `<button class="ci fwb" data-u="imp-fw:${i}" aria-label="Fairway hole ${i + 1}">${fwMark(d.fw[i])}</button>`}</td>`).join('')}</tr></table>`).join('')}
+          <p class="muted sm">Leave a score empty for a hole you did not play. Putts and fairways are optional: tap a fairway box for hit ✓, missed ✗, or blank.</p></div>`}
       <div class="card imp-sum" id="impsum">${impSumHTML(d)}</div>
       <p class="err" id="imperr"></p>
       <button class="btn big" data-u="imp-save">Save round</button>
       <p style="text-align:center"><button class="lk" data-u="imp-cancel">Start again</button></p>`;
   }
+  const fwMark = (v) => (v === true ? '✓' : v === false ? '✗' : '');
   function impSumHTML(d) {
     const idx = impHoles(d), sm = impSummary(d);
     const diff = sm.played === idx.length ? G.differential(sm.gross, numOrNull(d.course_rating), numOrNull(d.slope)) : null;
-    return `<b>${sm.gross ?? '–'}</b><span class="muted sm">${sm.gross === null ? 'No score yet' : `${sm.played < idx.length ? `${sm.played} of ${idx.length} holes` : `${idx.length} holes`}${sm.par !== null && sm.played === idx.length ? ` · ${G.toParText(sm.gross - sm.par)}` : ''}${diff !== null ? ` · differential ${diff.toFixed(1)}` : ''}`}</span>`;
+    const fw = d.detail === 'holes' ? idx.filter((i) => String(d.pars[i]) !== '3' && d.fw[i] !== null) : [];
+    const fwText = fw.length ? ` · fairways ${fw.filter((i) => d.fw[i]).length} of ${fw.length}` : '';
+    return `<b>${sm.gross ?? '–'}</b><span class="muted sm">${sm.gross === null ? 'No score yet' : `${sm.played < idx.length ? `${sm.played} of ${idx.length} holes` : `${idx.length} holes`}${sm.par !== null && sm.played === idx.length ? ` · ${G.toParText(sm.gross - sm.par)}` : ''}${diff !== null ? ` · differential ${diff.toFixed(1)}` : ''}${fwText}`}</span>`;
   }
   function impSet(k, v) {
     const d = U.imp; d[k] = v;
@@ -1225,9 +1229,10 @@
     U.imp = d; drawImport(); window.scrollTo({ top: 0 });
   }
   function impUsePlayer(d, i) {
-    d.player = i; d.scores = Array(18).fill('');
+    d.player = i; d.scores = Array(18).fill(''); d.fw = Array(18).fill(null);
     const sc = d.players?.[i]?.scores || {};
     Object.entries(sc).forEach(([h, v]) => { d.scores[Number(h) - 1] = v; });
+    Object.entries(d.players?.[i]?.fairways || {}).forEach(([h, v]) => { d.fw[Number(h) - 1] = v; });
     const nums = Object.keys(sc).map(Number), cardHoles = Math.max(0, ...d.pars.map((p, k) => (p !== '' ? k + 1 : 0)), ...nums);
     d.side = cardHoles <= 9 ? 'front' : nums.length && nums.every((n) => n <= 9) ? 'front' : nums.length && nums.every((n) => n >= 10) ? 'back' : 'all';
   }
@@ -1244,6 +1249,8 @@
       if (pars.some((x) => x !== null)) body.pars = pars;
       if (si.some((x) => x !== null)) body.stroke_index = si;
       if (putts.some((x) => x !== null)) body.putts = putts;
+      const fw = idx.map((i) => (String(d.pars[i]) === '3' ? null : d.fw[i]));
+      if (fw.some((x) => x !== null)) body.fairways = fw;
     }
     btn.disabled = true;
     try { await rpc('add_past_round', { p: body }); U.imp = null; toast('Round saved'); go('#/use/home/rounds'); }
@@ -1324,6 +1331,7 @@
     if (k === 'imp-set') { const [, f, val] = v.split(':'); return impSet(f, val); }
     if (k === 'imp-player') { impUsePlayer(U.imp, +v.split(':')[1]); return drawImport(); }
     if (k === 'imp-save') return impSave(a);
+    if (k === 'imp-fw') { const i = +v.split(':')[1], f = U.imp.fw; f[i] = f[i] === null ? true : f[i] === true ? false : null; a.textContent = fwMark(f[i]); const sum = $('#impsum'); if (sum) sum.innerHTML = impSumHTML(U.imp); return; }
     if (k === 'rm-round') return removeRound(v.split(':')[1], a);
     if (k === 'acct-email') return emailSaveSheet();
     if (k === 'acct-signout') return signOut();

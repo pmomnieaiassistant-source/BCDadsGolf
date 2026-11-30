@@ -781,7 +781,7 @@ test('self-test scan: reads the made-up card and compares every value; reports m
 test('round scan: a filled-in card becomes a draft of holes and each player\'s scores; bad values are dropped, not fixed', () => {
   const ans = { readable: true, course_name: 'Brookline Golf Course', date: '2026-11-18', tee_name: 'Blue', course_rating: 35.1, slope: 118,
     holes: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n, i) => ({ number: n, par: [4, 4, 3, 4, 3, 5, 4, 4, 4][i], stroke_index: [6, 5, 9, 8, 7, 4, 2, 1, 3][i] })),
-    players: [{ name: 'Paul', scores: [6, 5, 3, 4, 4, 6, 6, 5, 5].map((sc, i) => ({ hole: i + 1, score: sc })) }, { name: 'DM', scores: [{ hole: 1, score: 5 }, { hole: 1, score: 9 }, { hole: 2, score: 0 }, { hole: 19, score: 4 }] }, { name: 'Empty', scores: [] }],
+    players: [{ name: 'Paul', scores: [6, 5, 3, 4, 4, 6, 6, 5, 5].map((sc, i) => ({ hole: i + 1, score: sc })), fairways: [{ hole: 1, hit: true }, { hole: 2, hit: false }, { hole: 4, hit: 'yes' }] }, { name: 'DM', scores: [{ hole: 1, score: 5 }, { hole: 1, score: 9 }, { hole: 2, score: 0 }, { hole: 19, score: 4 }] }, { name: 'Empty', scores: [] }],
     notes: ['hole 7 smudged'] };
   const d = validateRoundScan(ans);
   assert.equal(d.course_name, 'Brookline Golf Course'); assert.equal(d.date, '2026-11-18'); assert.equal(d.course_rating, 35.1); assert.equal(d.slope, 118);
@@ -789,6 +789,8 @@ test('round scan: a filled-in card becomes a draft of holes and each player\'s s
   assert.equal(d.players.length, 2, 'a row with no scores is left out');
   assert.equal(Object.values(d.players[0].scores).reduce((a, b) => a + b, 0), 44);
   assert.deepEqual(d.players[1].scores, { 1: 5 }, 'first score wins; a 0 and hole 19 are dropped');
+  assert.deepEqual(d.players[0].fairways, { 1: true, 2: false }, 'fairway marks when the card has them; anything else dropped');
+  assert.equal(d.players[1].fairways, undefined);
   assert.equal(validateRoundScan({ ...ans, date: 'yesterday', slope: 300 }).date, null);
   assert.equal(validateRoundScan({ ...ans, date: 'yesterday', slope: 300 }).slope, null);
   assert.deepEqual(validateRoundScan({ readable: false, problem: 'not a scorecard' }), { unreadable: 'not a scorecard' });

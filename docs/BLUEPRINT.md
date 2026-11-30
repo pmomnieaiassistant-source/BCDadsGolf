@@ -1,6 +1,6 @@
 # The Press: blueprint
 
-Last updated for version 0.9.0.
+Last updated for version 0.9.1.
 
 This describes what the golf scoring app does today, in plain words. It is read by the idea assistant so it can tell when an idea asks for something that already exists, or clashes with how the app works. It is updated every time an idea is built. It does not describe the Build board where members discuss ideas.
 
@@ -8,7 +8,7 @@ This describes what the golf scoring app does today, in plain words. It is read 
 
 The Press is a phone-first web app for one small group of friends (3 to 10 people). Its icon is a round seal around a golfer in a flat cap sighting down a rifle with a golf club for a scope; the look is a printed club scorecard (cream paper, black ink rules, classic serif type). Members open it in their phone browser. It opens instantly and updates itself the next time it is opened. Scores can be entered with no signal (see below); everything else needs a connection.
 
-Everyone joins with the group's code (or an invite link from the admin) and picks a display name. There are no passwords. A member can save an email on Home (a 6-digit code confirms it); after that, signing in with that email and a code opens the same account on any phone. Without a saved email, each phone that joins gets its own account. There is one group and one admin (Paul).
+Everyone joins with the group's code (or an invite link from the admin) and picks a display name. There are no emails or passwords: each phone or browser that joins gets its own account. Email sign-in is built but switched off for now. The admin can merge a member's duplicate accounts into one. There is one group and one admin (Paul).
 
 The app is the golf app (the Use side), with four tabs at the bottom: Feed, Play, Press and Home. Press opens the ledger (who owes whom). Feed only says "coming soon" when tapped: there is no feed yet. Home is your own page (handicap, stats, your rounds) with links to Rounds and Courses. There is no toggle at the top. The build board, where the group discusses ideas for the app, is reached only from a small "Help build this app" link at the bottom of the Home; it is not described here.
 

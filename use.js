@@ -955,22 +955,19 @@
     // The page break: the marksman fires a golf ball. It streaks from his muzzle (a tapered trail with speed lines) to the
     // right edge; no target (Paul's call, 0.8.4).
     $('#uv').innerHTML = `<div class="club-head"><span class="kicker">The Clubhouse</span><h2 class="club-name">${esc(m.name)}</h2>
-        <button class="club-hcp" data-go="#/use/clubhouse/rounds">${shownIndex(m, past) === null ? 'No handicap yet' : `Handicap <b>${fmtIndex(shownIndex(m, past))}</b>`} · Rounds ›</button></div>
+        <button class="club-hcp" data-u="hcp-edit" aria-label="Your handicap index. Tap to update it">${shownIndex(m, past) === null ? 'Add your handicap' : fmtIndex(shownIndex(m, past))}</button></div>
       <div class="markbreak" aria-hidden="true"><img src="icons/marksman-cut.png" alt="" width="250" height="120">
         <svg class="mb-trail" viewBox="0 0 100 12" preserveAspectRatio="none"><defs><linearGradient id="mb-streak" x1="0" x2="1"><stop offset="0" stop-color="#C49A4E" stop-opacity="0"/><stop offset=".55" stop-color="#C49A4E" stop-opacity=".55"/><stop offset="1" stop-color="#8A6A2A" stop-opacity=".95"/></linearGradient></defs>
           <path d="M0 6.1C34 5.9 66 5.2 100 3.6V8.4C66 6.9 34 6.3 0 6.3Z" fill="url(#mb-streak)"/>
           <path d="M42 3.4C60 2.9 76 2.3 92 1.4M52 9C66 9.4 80 9.9 92 10.6" fill="none" stroke="#8A6A2A" stroke-width=".5" stroke-linecap="round" stroke-opacity=".55" vector-effect="non-scaling-stroke"/></svg>
         <svg class="mb-ball" viewBox="0 0 12 12"><circle cx="6" cy="6" r="5.2" fill="#FBFAF4" stroke="#6E6A5E" stroke-width=".7"/><g fill="#CDC5B1"><circle cx="4.6" cy="4.6" r=".75"/><circle cx="7.2" cy="4.2" r=".75"/><circle cx="6" cy="6.6" r=".75"/><circle cx="8.3" cy="6.9" r=".65"/><circle cx="3.8" cy="7.2" r=".65"/></g><path d="M2.4 3.2C3.4 2 4.8 1.4 6.2 1.4" fill="none" stroke="#fff" stroke-width=".7" stroke-linecap="round"/></svg></div>
-      <div class="card form"><label for="hidx">Handicap index</label>
-        <div class="row"><input id="hidx" inputmode="decimal" value="${m.handicap_index === null || m.handicap_index === undefined ? '' : esc(fmtIndex(m.handicap_index))}" placeholder="e.g. 14.2" autocomplete="off"><button class="btn" data-u="save-index">Save</button></div>
-        <p class="muted sm">From GHIN or your club. A plus handicap is written with a plus sign, like +1.5. Each round keeps the index you had on the day.</p></div>
       <button class="rcard" data-go="#/use/courses"><div class="rc-main"><b>Courses</b><span class="muted sm">Find a course, add one, or scan a scorecard</span></div>${icon('right', 20)}</button>
       <h3 class="sec">Your numbers</h3>
       <div class="statgrid"><div><b>${rows.length}</b><span>rounds</span></div><div><b>${avg ?? '–'}</b><span>average (18)</span></div><div><b>${best ?? '–'}</b><span>best (18)</span></div>
         <div><b>${tot.fairwayHoles ? G.pct(tot.fairways, tot.fairwayHoles) + '%' : '–'}</b><span>fairways</span></div><div><b>${tot.girHoles ? G.pct(tot.gir, tot.girHoles) + '%' : '–'}</b><span>greens</span></div>
         <div><b>${tot.puttHoles ? (tot.putts / tot.puttHoles * 18).toFixed(1) : '–'}</b><span>putts per 18</span></div></div>
       <p class="muted sm" style="margin:4px">Fairways, greens and putts count only holes where you tracked them.</p>
-      <h3 class="sec">Your rounds</h3>${rows.map(({ x, sm }) => `<button class="rcard" data-go="#/use/round/${x.round_id}/standings"><div class="rc-main"><b>${esc(x.round.course?.name || 'Course')}</b>
+      <h3 class="sec sec-link">Your rounds <a href="#/use/clubhouse/rounds" data-go="#/use/clubhouse/rounds">All rounds ›</a></h3>${rows.map(({ x, sm }) => `<button class="rcard" data-go="#/use/round/${x.round_id}/standings"><div class="rc-main"><b>${esc(x.round.course?.name || 'Course')}</b>
         <span class="muted sm">${esc(dateText(x.round.played_on))} · ${x.round.holes_played} holes</span></div><div class="big-n sm-n">${sm.gross || '–'}<small>${sm.holes ? G.toParText(sm.toPar) : ''}</small></div></button>`).join('') || '<p class="muted empty-s">No finished rounds yet.</p>'}
       <p class="help-build"><a href="#/create/ideas" data-go="#/create/ideas">Help build this app</a></p>`;
   }
@@ -1027,19 +1024,38 @@
       <h3 class="sec">Every round</h3>${items.map(row).join('') || '<p class="muted empty-s">No rounds yet.</p>'}`;
   }
 
-  async function saveIndex(btn) {
-    const raw = $('#hidx').value.trim().replace(',', '.');
-    let v = null;
-    if (raw) {
-      const m = /^(\+)?(\d{1,2}(\.\d)?)$/.exec(raw);
-      if (!m) return toast('Write it like 14.2, or +1.5 for a plus handicap.');
-      v = (m[1] ? -1 : 1) * Number(m[2]);
-    }
-    btn.disabled = true;
-    try { await rpc('set_my_handicap', { p_index: v }); B.S.me.handicap_index = v; await loadMembers(true); toast('Handicap saved'); }
-    catch (e) { toastFail(e); }
-    btn.disabled = false;
+  // The small window to update your handicap: the new index and the date it applies from (today unless changed).
+  const todayISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+  function handicapSheet() {
+    const m = U.members.find((x) => x.id === me()) || B.S.me, cur = m.handicap_index, today = todayISO();
+    const sh = B.sheet(`<div class="sh-head"><button class="cancel" data-x>Cancel</button><h2>Update your handicap</h2><button class="btn" id="hsave">Save</button></div>
+      <div class="form hcp-form"><label for="hnew">New handicap index</label>
+        <input class="opt-in" id="hnew" inputmode="decimal" autocomplete="off" placeholder="e.g. 14.2" value="${cur === null || cur === undefined ? '' : esc(fmtIndex(cur))}">
+        <label for="hdate">As of</label><input class="opt-in" id="hdate" type="date" value="${today}" max="${today}">
+        <p class="muted sm">From GHIN or your club. A plus handicap is written with a plus sign, like +1.5. Rounds keep the index you had on the day.</p>
+        <p class="err" id="herr"></p></div>`);
+    $('[data-x]', sh.el).onclick = sh.close;
+    const inp = $('#hnew', sh.el); setTimeout(() => { inp.focus(); inp.select(); }, 280);
+    const save = async () => {
+      const raw = inp.value.trim().replace(',', '.'), date = $('#hdate', sh.el).value || today;
+      let v = null;
+      if (raw) {
+        const r = /^(\+)?(\d{1,2}(\.\d)?)$/.exec(raw);
+        if (!r || Number(r[2]) > (r[1] ? 10 : 54)) { $('#herr', sh.el).textContent = 'Write it like 14.2, or +1.5 for a plus handicap.'; return; }
+        v = (r[1] ? -1 : 1) * Number(r[2]);
+      }
+      if (date > today) { $('#herr', sh.el).textContent = 'The date cannot be in the future.'; return; }
+      const btn = $('#hsave', sh.el); btn.disabled = true;
+      try {
+        try { await rpc('set_my_handicap', { p_index: v, p_as_of: date }); }
+        catch (e) { if (!isMissing(e)) throw e; await rpc('set_my_handicap', { p_index: v }); } // before the database has the date
+        B.S.me.handicap_index = v; await loadMembers(true); sh.close(); toast('Handicap updated'); B.render();
+      } catch (e) { $('#herr', sh.el).textContent = e.message || 'Could not save.'; btn.disabled = false; }
+    };
+    $('#hsave', sh.el).onclick = save;
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
   }
+
 
   // ---------------------------------------------------------------- taps and typing on the Use side
   document.addEventListener('click', (e) => {
@@ -1070,7 +1086,7 @@
     if (k === 'course-cancel') { const id = U.draft?.id; U.draft = null; return go(id ? '#/use/courses/' + id : '#/use/courses'); }
     if (['paid', 'void', 'settle-with'].includes(k)) return tabAct(v, a);
     if (k === 'tab-add') return tabAddSheet();
-    if (k === 'save-index') return saveIndex(a);
+    if (k === 'hcp-edit') return handicapSheet();
   });
   document.addEventListener('change', (e) => {
     if (B?.route().mode !== 'use') return;
@@ -1083,7 +1099,6 @@
     if (e.target.id === 'csearch') { U.csearch = e.target.value; drawCourseList(); }
     if (e.target.id === 'stsearch') { ST.search = e.target.value; ST.focusSearch = true; drawStart(); }
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'hidx') saveIndex($('[data-u="save-index"]')); });
 
   window.UseApp = {
     init(b) { B = b; sb = b.sb; esc = b.esc; icon = b.icon; toast = b.toast; toastFail = b.toastFail; go = b.go; $ = b.$; G = window.Golf; flush(); },

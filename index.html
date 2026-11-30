@@ -68,8 +68,9 @@ nav.tabs button.on::after{content:"";display:block;width:18px;height:2px;backgro
 nav.tabs button:not(.on){padding-bottom:12px}
 /* the Clubhouse page break: the marksman on an ink rule that runs from his muzzle to a flagstick */
 .club-head{text-align:center;padding:6px 0 2px}.club-name{font-family:var(--display);font-style:italic;font-weight:500;font-size:30px;margin:2px 0 0}
-.club-hcp{display:inline-block;margin:2px 0 0;padding:2px 8px;font-size:13.5px;letter-spacing:.4px;color:var(--muted);background:none;border:0;font-family:var(--text)}
-.club-hcp b{color:var(--ink);font-weight:600}.club-hcp:active{color:var(--ink)}.club-sub{margin:2px 0 10px;font-size:14px;color:var(--muted)}.club-sub b{color:var(--ink)}
+.club-hcp{display:inline-block;margin:2px 0 0;padding:2px 12px;font-family:var(--display);font-size:22px;font-weight:600;color:var(--ink);background:none;border:0;border-bottom:1px dotted var(--line);border-radius:0}
+.club-hcp:active{opacity:.6}.sec-link{display:flex;align-items:baseline;justify-content:space-between}.sec-link a{font-family:var(--text);font-style:normal;font-size:14px;color:var(--muted);text-decoration:none}
+.hcp-form label{display:block;font-weight:700;margin:10px 0 2px}.hcp-form input[type=date]{min-height:44px}.club-sub{margin:2px 0 10px;font-size:14px;color:var(--muted)}.club-sub b{color:var(--ink)}
 .pround{margin-bottom:8px}.pround>summary{list-style:none;margin-bottom:0;font-weight:400}.pround>summary::-webkit-details-marker{display:none}
 .pround[open]>summary{border-bottom-left-radius:0;border-bottom-right-radius:0}
 .pround-body{background:var(--card);box-shadow:var(--shadow);border-top:1px dashed var(--line);border-radius:0 0 var(--r) var(--r);padding:8px 10px 10px}
@@ -440,7 +441,7 @@ const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
 });
 const app = document.getElementById('app');
-const APP_VERSION = '0.8.7';
+const APP_VERSION = '0.8.8';
 // feed: cached list; threads: cached idea pages; open: comment threads expanded; LK: like counts and whether I liked
 const SORTS = { new: 'New', popular: 'Popular', top: 'Top all time' };
 // Saved settings use the 'press.' prefix. Copy anything saved under the old name ('bdg.') once, so nothing is lost.

@@ -1,6 +1,6 @@
 # The Press: blueprint
 
-Last updated for version 0.10.1.
+Last updated for version 0.10.3.
 
 This describes what the golf scoring app does today, in plain words. It is read by the idea assistant so it can tell when an idea asks for something that already exists, or clashes with how the app works. It is updated every time an idea is built. It does not describe the Build board where members discuss ideas.
 
@@ -38,7 +38,7 @@ The app is the golf app (the Use side), with four tabs at the bottom: Feed, Play
 
 - **Start a round** takes four steps, and nothing is saved until Tee off:
   1. Course and tees: search the library, pick the course, its tees (each showing rating and slope), 18 holes, front 9 or back 9 (a 9-hole course is 9), and the date (today or earlier).
-  2. Who's playing: 1 to 8 players from the group in tee order (move up, remove, add), each showing index and course handicap, each can be set to track stats. The tee order also sets the Wolf rotation.
+  2. Who's playing: 1 to 8 players from the group in tee order (move up, remove, add), each showing index and course handicap. There is no switch for stats: putts, fairways and greens are always tracked for you (the member starting the round) and never for the other players. The tee order also sets the Wolf rotation.
   3. Games: switch on Skins, Wolf, Nassau or Match play and set each one's handicap %, money value and options (skins carry-over, Wolf points, the two players for Nassau and Match). A game that does not fit (wrong number of players, Nassau on 9 holes) cannot be switched on.
   4. Review: a starter's sheet with the course, tees, date, each player's course handicap and the strokes each gets in each game, then Tee off. Tee off starts the round and adds the chosen games.
 - **Course handicap** = index x slope / 113 + (course rating - par), rounded to the nearest whole number (.5 rounds up). On 9 holes of an 18-hole course it is half the 18-hole figure (before rounding). On a 9-hole course the index is halved. No index means no handicap.

@@ -331,9 +331,20 @@ textarea.field{min-height:120px;resize:none}
 .sctab th,.sctab td{padding:6px 5px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}
 .sctab th:first-child{text-align:left;position:sticky;left:0;background:var(--card);z-index:1;padding-right:8px}
 .sctab tr.par td,.sctab tr.si td{color:var(--muted)}.sctab .t{font-weight:800;background:var(--soft)}.sctab small{color:var(--muted);font-weight:500}
+/* Notes: the pencil button on every round screen, the note sheet, and the Undo line (all fixed, so nothing on the page moves) */
+.notes-fab{position:fixed;right:16px;bottom:calc(98px + env(safe-area-inset-bottom));z-index:30;width:54px;height:54px;border-radius:50%;background:var(--green);color:var(--on-green);display:grid;place-items:center;box-shadow:0 0 0 2px var(--bg),0 3px 10px rgba(30,29,25,.38)}
+.notes-fab:active{transform:scale(.94)}body.notes-on #uv{padding-bottom:76px}.notes-fab .dot{display:none;position:absolute;top:3px;right:3px;width:12px;height:12px;border-radius:50%;background:#E6A23C;border:2px solid var(--bg)}.notes-fab.stuck .dot{display:block}
+.notes-undo{position:fixed;left:12px;right:12px;bottom:calc(162px + env(safe-area-inset-bottom));z-index:29;background:var(--card);border:1px solid var(--rule);box-shadow:inset 0 0 0 3px var(--card),inset 0 0 0 4px var(--rule);padding:10px 14px;display:none;align-items:center;gap:10px;font-size:14px}
+.notes-undo.show{display:flex}.notes-undo .cu-lines{flex:1;min-width:0}.notes-undo .lk{font-weight:700}
+.notes-for{margin:4px 2px 10px;font-size:15px}.segs.tabs3.four button{font-size:12px;letter-spacing:.8px;padding:6px 2px}.nthead{margin:20px 2px 8px;font-family:var(--display);font-size:20px}.ntrow{border:1px solid var(--rule);padding:10px 12px;margin-bottom:8px}.ntmeta{display:flex;justify-content:space-between;gap:8px}.ntrow p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}.ntempty{margin:6px 2px}.notes-box{position:relative}
+.notes-box textarea{width:100%;min-height:150px;padding:12px 58px 12px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bubble);font:inherit;font-size:17px;line-height:1.35;resize:vertical;outline:none}
+.notes-box .mic{position:absolute;right:8px;top:8px;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--soft);color:var(--ink)}
+.notes-box .mic.on{background:var(--danger);color:#fff;animation:micpulse 1.2s ease-in-out infinite}@keyframes micpulse{50%{box-shadow:0 0 0 7px rgba(178,58,46,.22)}}
+
 .card.nine{border:1px solid var(--rule);box-shadow:inset 0 0 0 3px var(--card),inset 0 0 0 4px var(--rule);padding:14px 16px;margin-bottom:14px}.nine-h{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 6px}.nine-h b{font-family:var(--display);font-size:17px}
 .sctab.small{font-size:13px}.sctab.edit td{padding:3px 2px}
 .sc{display:inline-grid;place-items:center;min-width:24px;height:24px}.sc.birdie,.sc.eagle{border:2px solid var(--green2);border-radius:50%}.sc.bogey{border:2px solid #c98a5a}.sc.double{border:3px double #b3412f}
+.parhold{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}.parhold.chg{text-decoration:underline dotted}.ps-q{font-size:17px;margin:6px 2px 12px}.ps-prev{margin:12px 2px 4px}.psel{width:46px;padding:7px 0}.alt-l{margin:8px 0 2px}.sc.open{border:1px dashed var(--rule);border-radius:4px}
 .ci{width:38px;padding:7px 2px;text-align:center;border:1px solid var(--line);border-radius:8px;background:var(--bubble);outline:none}.ci.w{width:46px}
 .bad{border-color:var(--danger)!important;background:color-mix(in srgb,var(--danger) 10%,var(--bubble))!important}
 .problems ul{margin:6px 0 0;padding-left:20px}.problems.bad-box{border-left:4px solid var(--danger)}.okc{color:var(--green);display:flex;gap:6px;align-items:center}
@@ -445,7 +456,7 @@ const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
 });
 const app = document.getElementById('app');
-const APP_VERSION = '0.10.4';
+const APP_VERSION = '0.12.0';
 // Join and sign in with just an email (no group code, no code by email, no password): Paul's call for a small group.
 const EMAIL_SIGNIN = true;
 // feed: cached list; threads: cached idea pages; open: comment threads expanded; LK: like counts and whether I liked
@@ -518,6 +529,7 @@ const ICONS = {
   minus: '<path d="M5 12h14"/>',
   up: '<path d="m18 15-6-6-6 6"/>',
   camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+  mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   sheet: '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M8 3v3h8V3"/><path d="M8 11h8M8 15h8M8 19h5"/>',

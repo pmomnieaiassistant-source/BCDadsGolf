@@ -1,55 +1,47 @@
-# Coach mode (parked idea, Paul, 30 Nov 2026)
+# Notes (built) and Coach (later), Paul, 30 Nov 2026
 
-**Status: not started. Build only when Paul says so.** Written up from a strategy chat; nothing was implemented.
+**Names (Paul's call):** the feature built in 0.11.0 is called **Notes**. **Coach** is a different, later feature built on top of it. Keep the two names apart in the app, the database and the code (the table is `round_notes`, the assistant request is `round_note`).
 
-## The idea
+## Notes: built in 0.11.0
 
-During a round, on the scorecard (hole) screen, a **Coach** button opens a quick voice memo. Paul talks about the hole he is on; the app turns it into data, scores the hole from it, and keeps everything for a hole-by-hole round summary. That data later powers coaching analysis and richer ghost mode.
+During a round, on every Hole, Card and Standings screen, a pencil button at the bottom right opens a note sheet. The sheet says "Unless you say otherwise, these notes are for hole N" (the hole on screen) and starts listening if the phone allows it; otherwise the keyboard's microphone does the same job. Save sends the note to the assistant, which reads it as golf talk (fixing dictation slips) and fills in the member's own card.
 
-## How it should work
+- **Which hole:** the hole on screen, unless the golfer names another ("on hole 3 I actually three-putted"). One note can cover several holes.
+- **Save first, interpret after.** A note waits on the phone when there is no signal, and goes when there is. A tiny dot shows on the pencil once anything has waited 15 seconds. There is no "waiting for signal" message (it made the page jump).
+- **Scoring from a note (Paul's call):** the score is set only when stated outright ("I made a 5", par, bogey, double...) or when every shot is described so they can be counted. Otherwise it is left empty. An Undo line always shows what was filled in, and everything stays editable by hand.
+- **Stats:** putts, tee shot (par 4s and 5s), green in regulation and penalties are filled in when said. Stats said before the hole has a score wait and go on the card when it is scored. Green in regulation is only set by hand when the note says something different from what the score and putts already say.
+- **Levels of detail:** "I got a 4 with a 2 putt" and a full shot-by-shot narration are both fine. Everything said is kept; nothing is invented. Shots (club, distance aimed for, how far it went, what happened) are saved when described.
+- **Private:** a member reads only their own notes (not even an admin). Notes are about the speaker's own shots; the assistant never touches other players' cards.
+- Saved in `public.round_notes` with what the assistant read from each note; runs are `ai_runs.kind = 'notes'` (1 per 3 seconds, 60 an hour).
 
-- **Always about the current hole:** the hole on screen, which starts on the first unscored hole. The sheet shows the hole number, par and yardage so it is clear where the note goes. "Back on 6, I three-putted" may move a note to hole 6.
-- **Save first, interpret after.** The note is saved instantly (offline too, like scores), then the AI reads it when there is signal. Several notes on one hole stack up; later ones refine earlier ones.
-- **If the memo has info about the hole, it scores it.** Paul's call. Guards: set the stroke score only when it is stated outright ("I made a 5") or every shot is accounted for (drive, 8 iron on, two putts = 4). If vague, leave the score empty and show the stats it did catch. Always show a short line afterwards ("Hole 7: 5, 2 putts, fairway missed right, **Undo**"); anything stays editable by hand. Scores feed skins, Wolf and the ledger, so a misheard score must be easy to catch.
-- **Levels of detail:** "I got a 4 with a 2 putt" and a full shot-by-shot narration are both fine. Everything said is saved; the round summary is as detailed as the notes were. Never invent what was not said. GIR is worked out by the existing rule from score and putts.
-- Notes are about the speaker's own shots. Other players' scores are still entered by hand.
+### Voice input
+- Claude cannot take audio (checked in the Anthropic docs on 30 Nov 2026), so speech-to-text has to come from the phone. Today that is the browser's speech recognition if it exists, else the iPhone keyboard's microphone.
+- Real audio recording (Paul prefers it, but dictation is fine) would need a speech-to-text provider that receives the audio: a new outside company, its key stored once in GitHub secrets, a cost estimate, the audio deleted after transcription, and a test on a real iPhone. Not built.
 
-## What gets saved (layers)
+## Coach: later (Paul, 30 Nov 2026)
 
-1. **Raw note:** text, hole, time. Always kept; the source of truth.
-2. **Hole facts:** score, putts, fairway hit or missed (and side), penalties, OB. Blank when not said. (`hole_scores` already has putts, tee_result, strokes_to_green, penalties, gir_override.)
-3. **Shots (optional):** club, the distance aimed for (goal yardage), how far it actually went, result (fairway, left, right, short, long, green, bunker, OB). Every field optional.
-4. **AI-written summary** of each hole and of the round, at the level of detail available. Saved with the round.
+Coach will turn on later. What Paul described:
+- **Read back and summarize** the notes from prior rounds ("on this hole last time you...").
+- **Course notes:** the member can enter notes about a course up front (course strategy, the starting line off a tee, where to miss, and so on), and those show up in Coach mode while playing.
+- Built from the Notes data and the course notes together.
 
-## Later uses
+- **Guidance while playing (Paul, 30 Nov 2026):** Coach can also give situational advice, not only read back notes. For example: "120 out and the pin is up front: you're better off going a little long." It can also hold shot tips, such as "if you're in the bunker, here's your bunker shot", and the member's own **swing thoughts**.
 
-- **Coaching analysis:** code counts the patterns (reliable), the AI explains them (coach voice) and states its basis ("based on the 14 holes where you noted distance"). Needs many rounds; the 12 GHIN rounds with fairways and greens are a baseline. Example finding: "big holes happen when you go for the green from over 180, so lay up".
-- **Personal yardage chart** from notes like "8 iron, aimed 140, went 132".
-- **"Last time on this hole"** reminder before teeing off. Needs imported rounds linked to library course holes (today GHIN rounds are text course names).
-- **Ghost mode** (not built yet; Paul mentioned it): scores first ("you're 2 up on your Oct 10 round"), notes layered on top. A ghost of someone else uses scores only unless they share notes.
+Ideas that fit Coach (from the strategy chat, nothing built):
+- A written hole-by-hole summary of each round, as detailed as the notes were.
+- Coaching analysis across rounds: code counts the patterns, the assistant explains them and states its basis ("based on the 14 holes where you noted distance"). Needs many rounds; the 12 GHIN rounds with fairways and greens are a baseline. Example finding: "big holes happen when you go for the green from over 180, so lay up".
+- A personal yardage chart from notes like "8 iron, aimed 140, went 132".
+- "Last time on this hole" before teeing off. Needs imported rounds linked to library course holes (today GHIN rounds are text course names).
+- **Ghost mode** (not built; Paul mentioned it): scores first ("you're 2 up on your Oct 10 round"), notes layered on top. A ghost of someone else uses scores only unless they share notes.
 
-## Voice input decision
+## Open questions for Coach (when it is time)
 
-- Claude cannot take audio: checked the Anthropic docs on 30 Nov 2026 (features list has text, images, PDFs and files; the only audio mention is audio files Claude produces). So speech-to-text must come from elsewhere.
-- **Dictation first (recommended):** a note box with the iPhone keyboard's microphone. No new service, nothing sent anywhere but the text.
-- **Real recording second (Paul prefers it):** a record button that sends audio to a speech-to-text provider and fills the same note box so mistakes can be fixed before saving. Needs a provider (new outside company that receives the audio: Paul must approve it), its key stored once in GitHub secrets (never given to Claude), a cost estimate (expected pennies a round, to confirm), the audio deleted after transcription, and a test on a real iPhone (microphone in the home-screen app, spotty signal).
-- Both produce text, so the hard part (turning text into a scored hole) is identical.
+- Where does the guidance come from: written by Paul (and other members) as their own playbook entries, suggested by the assistant from the notes and approved by the member, or general golf advice the assistant writes? A mix is likely; the member's own words should win.
+- What triggers it: the hole on screen (course notes), the distance and pin position when the member says them ("120 out, pin up front"), the lie ("in the bunker"), or a button to ask for it.
+- Is guidance personal (this member's swing thoughts and yardages) or shared by the group (course strategy)?
 
-## Constraints and cautions
+## Cautions
 
-- Coach notes should have their own AI limits: the assistant allows 30 runs per member per hour, which one note per AI call would exceed. Plan one AI pass per hole (or on tapping to the next hole), and measure cost.
 - Never rewrite existing scoring data silently (see Boundaries in CLAUDE.md).
-- Notes are private to the member by default. The text goes to Anthropic, as the assistant's calls already do.
-
-## Suggested order
-
-1. Coach note box with dictation on the hole screen; notes saved with hole and time; stats and score applied with the Undo line.
-2. End-of-round hole-by-hole story, saved with the round and shown on the Rounds page.
-3. Record button (speech-to-text provider), if dictation feels clumsy.
-4. Cross-round coaching and "last time on this hole".
-5. Ghost mode.
-
-## Still open
-
-- Dictation first, or real recording from the start (and which provider)?
-- Notes private to the member (suggested: yes)?
+- The note text goes to Anthropic, as the assistant's calls already do.
+- Open: should a member's notes ever be shareable (for someone else's ghost)? Default is private.

@@ -8,6 +8,7 @@ import type { Bundle } from './logic.ts';
 import { BLUEPRINT_URL, makeBlueprintLoader } from './blueprint.ts';
 const SCAN_SAMPLE_URL = BLUEPRINT_URL.replace('BLUEPRINT.md', 'selftest-scorecard.png');
 import { makeClaude } from './claude.ts';
+import { holeNumbersInPlay } from './notes.ts';
 
 const env = (k: string, d = ''): string => Deno.env.get(k) ?? d;
 const num = (k: string, d: number): number => { const n = Number(env(k)); return Number.isFinite(n) && n > 0 ? n : d; };
@@ -101,8 +102,44 @@ const deps: Deps = {
     const bLast = await db.from('ai_runs').select('created_at').eq('member_id', memberId).or('kind.eq.brainstorm,and(kind.is.null,idea_id.is.null)').order('created_at', { ascending: false }).limit(1);
     const sHour = await kindHour(db.from('ai_runs').select('id', { count: 'exact', head: true }).eq('kind', 'scan'));
     const sLast = await db.from('ai_runs').select('created_at').eq('member_id', memberId).eq('kind', 'scan').order('created_at', { ascending: false }).limit(1);
+    const cHour = await kindHour(db.from('ai_runs').select('id', { count: 'exact', head: true }).eq('kind', 'notes'));
+    const cLast = await db.from('ai_runs').select('created_at').eq('member_id', memberId).eq('kind', 'notes').order('created_at', { ascending: false }).limit(1);
     const first = (r: any) => (r.data && r.data[0] ? r.data[0].created_at : null);
-    return { ideaLast: first(last), memberHour: hour.count || 0, dayTotal: day.count || 0, brainstormHour: bHour.count || 0, brainstormLast: first(bLast), scanHour: sHour.count || 0, scanLast: first(sLast) };
+    return { notesHour: cHour.count || 0, notesLast: first(cLast), ideaLast: first(last), memberHour: hour.count || 0, dayTotal: day.count || 0, brainstormHour: bHour.count || 0, brainstormLast: first(bLast), scanHour: sHour.count || 0, scanLast: first(sLast) };
+  },
+
+  // Notes: the round's holes and this member's own entries (only for a player in the round), and saving the private note.
+  async loadNotesContext(userId, roundId) {
+    const { data: rp } = await db.from('round_players').select('member_id').eq('round_id', roundId).eq('member_id', userId).maybeSingle();
+    if (!rp) return null;
+    const { data: round } = await db.from('rounds').select('id,status,holes_played,start_hole,course_id,tee_id,hole_pars,hole_si,course:courses(name),tee:tees(name)').eq('id', roundId).maybeSingle();
+    if (!round) return null;
+    const [h, y, sc] = await Promise.all([
+      db.from('holes').select('number,par,stroke_index').eq('course_id', round.course_id).order('number'),
+      db.from('hole_yards').select('number,yards').eq('tee_id', round.tee_id),
+      db.from('hole_scores').select('hole_number,strokes,putts,tee_result,penalties,gir_override').eq('round_id', roundId).eq('member_id', userId),
+    ]);
+    const inPlay = holeNumbersInPlay(round.holes_played, round.start_hole);
+    // deno-lint-ignore no-explicit-any
+    const yards = new Map<number, number>((y.data || []).map((r: any) => [r.number, r.yards]));
+    // deno-lint-ignore no-explicit-any
+    const nameOf = (a: any) => (Array.isArray(a) ? a[0]?.name : a?.name) || '';
+    const mine: Record<number, { strokes: number | null; putts: number | null; tee_result: string | null; penalties: number | null; gir_override: boolean | null }> = {};
+    // deno-lint-ignore no-explicit-any
+    for (const r of (sc.data || []) as any[]) mine[r.hole_number] = { strokes: r.strokes, putts: r.putts, tee_result: r.tee_result, penalties: r.penalties, gir_override: r.gir_override };
+    return {
+      course_name: nameOf(round.course), tee_name: nameOf(round.tee), status: round.status,
+      // deno-lint-ignore no-explicit-any
+      holes: ((h.data || []) as any[]).filter((r) => inPlay.includes(r.number)).sort((a, b) => inPlay.indexOf(a.number) - inPlay.indexOf(b.number))
+        .map((r) => ({ number: r.number, par: Number(round.hole_pars?.[r.number] ?? r.par), stroke_index: Number(round.hole_si?.[r.number] ?? r.stroke_index), yards: yards.get(r.number) ?? null })), // this round's own pars (a 4/5, or a hole playing differently today)
+      mine,
+    };
+  },
+
+  async saveNote(row) {
+    const { data, error } = await db.from('round_notes').insert(row).select('id').single();
+    if (error) throw error;
+    return data ? data.id : null;
   },
 
   async recordRun(row) {

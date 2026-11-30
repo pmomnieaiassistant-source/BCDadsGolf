@@ -1,4 +1,4 @@
-// Supabase Edge Function: sign in with just an email (see handler.ts). Uses Supabase's admin calls, which send no email:
+// Supabase Edge Function: join and sign in with just an email (see handler.ts). Uses Supabase's admin calls, which send no email:
 // the email is saved as confirmed, and sign-in mints a one-time token that the app trades for a session.
 // Supabase supplies SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY itself.
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -25,6 +25,10 @@ const deps: Deps = {
   },
   async setEmail(uid, email) {
     const { error } = await db.auth.admin.updateUserById(uid, { email, email_confirm: true });
+    if (error) throw error;
+  },
+  async createMember(uid, name) {
+    const { error } = await db.from('members').insert({ id: uid, name, is_admin: false });
     if (error) throw error;
   },
   async signInToken(email) {

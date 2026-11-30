@@ -444,8 +444,8 @@ const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
 });
 const app = document.getElementById('app');
-const APP_VERSION = '0.9.2';
-// Sign in with just an email (no code, no password): Paul's call for a small group. Needs the `account` function (0.9.2).
+const APP_VERSION = '0.9.3';
+// Join and sign in with just an email (no group code, no code by email, no password): Paul's call for a small group.
 const EMAIL_SIGNIN = true;
 // feed: cached list; threads: cached idea pages; open: comment threads expanded; LK: like counts and whether I liked
 const SORTS = { new: 'New', popular: 'Popular', top: 'Top all time' };
@@ -595,87 +595,76 @@ async function boot() {
   joinScreen();
 }
 
-function joinScreen(msg, { code = false } = {}) {
+// ---------- joining and signing in: just an email (Paul's call: a small group, no group code, no code by email, no password).
+// Type your email: if an account saved it, you are in. If not, pick the name the group will see, and you have joined.
+// The `account` server function does both; nothing is ever sent to the email.
+async function accountCall(body) {
+  const { data, error } = await sb.functions.invoke('account', { body });
+  if (error) {
+    let info = {}; try { info = await error.context.json(); } catch (_) {}
+    const e = new Error(info.error || 'Something went wrong. Try again.'); e.info = info; throw e;
+  }
+  return data;
+}
+function joinScreen(msg) {
   document.body.className = '';
-  const viaInvite = !!INVITE && !code;
+  if (INVITE) dropInvite(); // old invite links just open this screen
   app.innerHTML = `<main><div class="join">
     <div style="text-align:center;padding:0 0 10px"><img src="icons/icon-192.png" alt="The Press" width="120" height="120" style="border-radius:26px"></div>
-    <h2>${viaInvite ? "You're invited" : 'The Press'}</h2>
-    <p class="muted" style="margin:0">${viaInvite ? 'Pick the name the group will see, then tap Join.' : 'Enter the group code and the name the group will see.'}</p>
-    ${viaInvite ? '' : '<label for="code">Group code</label><input id="code" type="text" autocomplete="off" autocapitalize="off">'}
-    <label for="jname">Your name</label><input id="jname" type="text" maxlength="40" autocomplete="off" autocapitalize="words">
+    <h2>The Press</h2>
+    <p class="muted" style="margin:0" id="jlead">Type your email to sign in or join.</p>
+    <label for="em">Email</label><input id="em" type="email" autocomplete="email" autocapitalize="off">
+    <div id="namebox" hidden><label for="jname">Your name</label><input id="jname" type="text" maxlength="40" autocomplete="off" autocapitalize="words">
+      <p class="muted sm" style="margin:4px 0 0">The name the group will see.</p></div>
     <p class="err" id="jerr">${esc(msg || (storageOk() ? '' : NO_STORAGE))}</p>
-    <button class="btn" id="join">Join</button>
-    ${INVITE ? `<p style="text-align:center"><button class="lk" id="swap">${viaInvite ? 'I have a group code instead' : 'I have an invite link'}</button></p>` : ''}
-    ${EMAIL_SIGNIN ? '<p style="text-align:center"><button class="lk" id="emailin">Already a member? Sign in with your email</button></p>' : ''}
+    <button class="btn" id="join">Continue</button>
     <p class="foot">The Press v${APP_VERSION}</p></div></main>`;
-  if (EMAIL_SIGNIN) document.getElementById('emailin').onclick = () => emailSignIn();
-  const swap = document.getElementById('swap');
-  if (swap) swap.onclick = () => joinScreen('', { code: viaInvite });
-  const nameEl = document.getElementById('jname');
-  nameEl.addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('join').click(); });
-  document.getElementById('join').onclick = async (ev) => {
-    const btn = ev.target, err = document.getElementById('jerr');
+  const em = document.getElementById('em'), nameEl = document.getElementById('jname'), err = document.getElementById('jerr'), btn = document.getElementById('join');
+  let isNew = false;
+  em.addEventListener('input', () => { if (isNew) { isNew = false; document.getElementById('namebox').hidden = true; btn.textContent = 'Continue'; document.getElementById('jlead').textContent = 'Type your email to sign in or join.'; } });
+  const act = async () => {
     err.textContent = ''; btn.disabled = true; btn.dataset.busy = '1';
     try {
+      const email = em.value.trim().toLowerCase();
+      if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Write your email like name@example.com.');
+      if (!isNew) {
+        try {
+          const d = await accountCall({ action: 'sign_in', email });
+          const v = await sb.auth.verifyOtp({ token_hash: d.token_hash, type: 'magiclink' });
+          if (v.error) throw new Error('Could not sign in. Try again.');
+          if (!location.hash || location.hash.startsWith('#/join')) location.hash = '#/use';
+          return boot();
+        } catch (e) {
+          if (!e.info?.new_here) throw e;
+          isNew = true; document.getElementById('namebox').hidden = false; btn.textContent = 'Join';
+          document.getElementById('jlead').textContent = "New here? Pick your name and you're in.";
+          nameEl.focus(); btn.disabled = false; delete btn.dataset.busy; return;
+        }
+      }
       let { data: { session } } = await sb.auth.getSession();
       if (!session) {
         const r = await sb.auth.signInAnonymously();
         if (r.error) throw new Error(/anonymous/i.test(r.error.message) ? 'Anonymous sign-ins are switched off in Supabase. See the setup steps.' : r.error.message);
         session = r.data.session;
       }
-      S.user = session.user;
-      const { error } = viaInvite
-        ? await sb.rpc('join_with_invite', { p_token: INVITE, p_name: nameEl.value })
-        : await sb.rpc('join_group', { p_code: document.getElementById('code').value.trim(), p_name: nameEl.value });
-      if (error) throw error;
-      const { data } = await sb.from('members').select('*').eq('id', S.user.id).single();
-      S.me = data; nameEl.value = '';
-      if (INVITE) dropInvite(); else if (!location.hash) go('#/use');
-      render();
-    } catch (e) { err.textContent = e.message; btn.disabled = false; delete btn.dataset.busy; }
-  };
-}
-
-// ---------- signing in with an email: just the email the account saved on Home. No code, no password (Paul's call).
-function emailSignIn() {
-  document.body.className = '';
-  app.innerHTML = `<main><div class="join">
-    <h2>Sign in</h2>
-    <p class="muted" style="margin:0">Type the email you saved on your account.</p>
-    <label for="em">Email</label><input id="em" type="email" autocomplete="email" autocapitalize="off">
-    <p class="err" id="eerr"></p>
-    <button class="btn" id="ego">Sign in</button>
-    <p style="text-align:center"><button class="lk" id="eback">Back</button></p>
-    <p class="foot">The Press v${APP_VERSION}</p></div></main>`;
-  const em = document.getElementById('em'), err = document.getElementById('eerr'), btn = document.getElementById('ego');
-  document.getElementById('eback').onclick = () => joinScreen();
-  const act = async () => {
-    err.textContent = ''; btn.disabled = true;
-    try {
-      const email = em.value.trim().toLowerCase();
-      if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Write your email like name@example.com.');
-      const { data, error } = await sb.functions.invoke('account', { body: { action: 'sign_in', email } });
-      if (error) { let m = ''; try { m = (await error.context.json()).error; } catch (_) {} throw new Error(m || 'Could not sign in. Try again.'); }
-      const v = await sb.auth.verifyOtp({ token_hash: data.token_hash, type: 'magiclink' });
-      if (v.error) throw new Error('Could not sign in. Try again.');
-      if (!location.hash) location.hash = '#/use';
+      await accountCall({ action: 'join', email, name: nameEl.value });
+      await sb.auth.refreshSession();
+      if (!location.hash || location.hash.startsWith('#/join')) location.hash = '#/use';
       return boot();
     } catch (e) { err.textContent = e.message; }
-    btn.disabled = false;
+    btn.disabled = false; delete btn.dataset.busy;
   };
   btn.onclick = act;
-  em.addEventListener('keydown', (e) => { if (e.key === 'Enter') act(); });
-  setTimeout(() => em.focus(), 50);
+  [em, nameEl].forEach((i) => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') act(); }));
 }
 
-// An account the admin merged into another one: this phone should sign in with the email of the kept account.
+// An account the admin merged into another one: sign in with the email of the kept account.
 function mergedScreen() {
   document.body.className = '';
   app.innerHTML = `<main><div class="join"><h2>This account was merged</h2>
-    <p class="muted">${EMAIL_SIGNIN ? "Everything on it now lives on your main account. Sign in with that account's email to carry on." : 'Everything on it now lives on your main account. Use The Press on the phone that has that account.'}</p>
-    ${EMAIL_SIGNIN ? '<button class="btn" id="msign">Sign in with your email</button>' : ''}</div></main>`;
-  if (EMAIL_SIGNIN) document.getElementById('msign').onclick = async () => { await sb.auth.signOut(); emailSignIn(); };
+    <p class="muted">Everything on it now lives on your main account. Sign in with that account's email to carry on.</p>
+    <button class="btn" id="msign">Sign in with your email</button></div></main>`;
+  document.getElementById('msign').onclick = async () => { await sb.auth.signOut(); joinScreen(); };
 }
 
 // ---------- shell: header, page, bottom tabs or comment bar
@@ -817,7 +806,7 @@ async function loadFeed() {
 function feedHTML() {
   const list = sortIdeas(S.feed || [], S.sort);
   return `<button class="prompt" data-act="new-idea">${avatar(S.me.name, 38)}<span class="ptext">What should the app do?</span>${icon('image', 22)}</button>
-    <div class="feedbar">${S.me.is_admin ? `<button class="sortbtn" data-act="invite" aria-label="Invite someone">${icon('userplus', 18)}Invite</button>` : ''}<button class="sortbtn" data-act="brainstorm" style="margin-right:auto" aria-label="Brainstorm ideas">${icon('sparkle', 18)}Brainstorm</button><button class="sortbtn" data-act="sort-menu" aria-label="Sort posts" aria-haspopup="true">${esc(SORTS[S.sort])}${icon('menu', 18)}</button></div>
+    <div class="feedbar"><button class="sortbtn" data-act="brainstorm" style="margin-right:auto" aria-label="Brainstorm ideas">${icon('sparkle', 18)}Brainstorm</button><button class="sortbtn" data-act="sort-menu" aria-label="Sort posts" aria-haspopup="true">${esc(SORTS[S.sort])}${icon('menu', 18)}</button></div>
     ${list.length ? list.map(postCard).join('') : `<div class="empty">${icon('ideas', 40)}<p>No ideas here right now. Post one, or see what has been built on the Features tab.</p></div>`}`;
 }
 // New: newest first. Popular: likes and comments, fading as a post goes quiet (so fresh activity lifts it again).

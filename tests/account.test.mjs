@@ -13,6 +13,7 @@ function make() {
     memberOf: async (id) => members.get(id) || null,
     userByEmail: async (e) => [...users].find(([, u]) => u.email === e)?.[0] || null,
     setEmail: async (id, e) => { users.get(id).email = e; },
+    createMember: async (id, name) => { members.set(id, { id, name, merged_into: null }); },
     signInToken: async (e) => { minted.push(e); return 'hash-' + e; },
     attempt: async (k) => { tries.set(k, (tries.get(k) || 0) + 1); return tries.get(k); },
     log: (event, d) => logs.push({ event, ...d }),
@@ -47,7 +48,7 @@ test('sign_in: an email that was saved signs in to that account; an unknown one 
   const ok = await call(deps, { action: 'sign_in', email: 'DAVE@example.com' });
   assert.equal(ok.status, 200); assert.equal(ok.body.token_hash, 'hash-dave@example.com'); assert.deepEqual(minted, ['dave@example.com']);
   const no = await call(deps, { action: 'sign_in', email: 'who@example.com' });
-  assert.equal(no.status, 404); assert.match(no.body.error, /No account has that email/);
+  assert.equal(no.status, 404); assert.equal(no.body.new_here, true);
   members.delete('u-dave'); // a user who is not (or no longer) a member
   assert.equal((await call(deps, { action: 'sign_in', email: 'dave@example.com' })).status, 404);
 });
@@ -68,4 +69,26 @@ test('the door: browsers can ask first, POST only, JSON only, unknown actions re
   const broken = { ...deps, signInToken: async () => { throw new Error('boom secret detail'); } };
   const r = await call(broken, { action: 'sign_in', email: 'dave@example.com' });
   assert.equal(r.status, 500); assert.equal(r.body.error, 'Something went wrong. Try again.');
+});
+
+test('join: a fresh visitor joins with an email and a name, never as an admin; a used email or a member is refused', async () => {
+  const { deps, users, members } = make();
+  users.set('u-new', { token: 'tok-new', email: null });
+  assert.equal((await call(deps, { action: 'join', email: 'new@example.com', name: 'Mike' })).status, 401);
+  assert.equal((await call(deps, { action: 'join', email: 'new@example.com', name: 'M' }, { token: 'tok-new' })).status, 400);
+  assert.equal((await call(deps, { action: 'join', email: 'bad', name: 'Mike' }, { token: 'tok-new' })).status, 400);
+  const used = await call(deps, { action: 'join', email: 'dave@example.com', name: 'Mike' }, { token: 'tok-new' });
+  assert.equal(used.status, 409); assert.match(used.body.error, /already has an account/);
+  const ok = await call(deps, { action: 'join', email: ' New@Example.com ', name: '  Mike   Smith ' }, { token: 'tok-new' });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(members.get('u-new'), { id: 'u-new', name: 'Mike Smith', merged_into: null });
+  assert.equal(users.get('u-new').email, 'new@example.com');
+  assert.equal((await call(deps, { action: 'join', email: 'other@example.com', name: 'Mike' }, { token: 'tok-new' })).status, 409); // already a member
+});
+
+test('join: at most a few new accounts an hour from one place', async () => {
+  const { deps, users } = make();
+  for (let i = 0; i < LIMITS.joinPerIp; i++) { users.set('u' + i, { token: 't' + i, email: null }); assert.equal((await call(deps, { action: 'join', email: `n${i}@example.com`, name: 'Name' + i }, { token: 't' + i })).status, 200); }
+  users.set('u9', { token: 't9', email: null });
+  assert.equal((await call(deps, { action: 'join', email: 'n9@example.com', name: 'Nine' }, { token: 't9' })).status, 429);
 });

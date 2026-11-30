@@ -1,7 +1,9 @@
-// Request handler for signing in with just an email (Paul's call: a small group, no codes, no passwords).
-// Two actions:
-//   save_email  (signed in)  - saves an email on the caller's own account. Nothing is sent.
-//   sign_in     (anyone)     - email in, a one-time sign-in token out for the account that saved that email.
+// Request handler for joining and signing in with just an email (Paul's call: a small group, no codes, no passwords).
+// Three actions:
+//   sign_in     (anyone)              - email in, a one-time sign-in token out for the account that saved that email.
+//   join        (a fresh visitor)     - email and name: makes the caller's new account a member with that email.
+//   save_email  (signed-in member)    - saves an email on the caller's own account (members who joined before emails).
+// Nothing is ever sent to the email.
 // Everything outside (the database, Supabase's admin calls) comes in through `deps`, so every path is tested without the network.
 
 export type Deps = {
@@ -9,13 +11,14 @@ export type Deps = {
   memberOf: (uid: string) => Promise<{ id: string; merged_into: string | null } | null>;
   userByEmail: (email: string) => Promise<string | null>; // the account (auth user id) that saved this email
   setEmail: (uid: string, email: string) => Promise<void>; // saves it as confirmed; sends nothing
+  createMember: (uid: string, name: string) => Promise<void>; // a new member (never an admin)
   signInToken: (email: string) => Promise<string>; // a one-time token the app trades for a session; sends nothing
   // Records one attempt for `key` and returns how many there were in the last `windowSec` seconds (this one included).
   attempt: (key: string, windowSec: number) => Promise<number>;
   log: (event: string, detail: Record<string, unknown>) => void; // ids and counts only, never an email
 };
 
-export const LIMITS = { signInPerIp: 10, windowSec: 600, savePerAccount: 5 };
+export const LIMITS = { signInPerIp: 10, windowSec: 600, savePerAccount: 5, joinPerIp: 5 };
 
 const CORS = {
   'access-control-allow-origin': '*',
@@ -65,6 +68,23 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
       return json(200, { ok: true, email });
     }
 
+    if (body.action === 'join') {
+      const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+      const uid = token ? await deps.userIdFromToken(token) : null;
+      if (!uid) return json(401, { error: 'Something went wrong. Try again.' });
+      if ((await deps.attempt('join:' + (await ipKey(req)), 3600)) > LIMITS.joinPerIp) return json(429, { error: 'Too many new accounts from here just now. Try again later.' });
+      if (await deps.memberOf(uid)) return json(409, { error: 'This phone is already signed in.' });
+      const email = normEmail(body.email);
+      if (!email) return json(400, { error: 'Write your email like name@example.com.' });
+      const name = typeof body.name === 'string' ? body.name.trim().replace(/\s+/g, ' ') : '';
+      if (name.length < 2 || name.length > 40) return json(400, { error: 'Your name must be 2 to 40 characters.' });
+      if (await deps.userByEmail(email)) return json(409, { error: 'That email already has an account. Go back and sign in with it.' });
+      await deps.createMember(uid, name);
+      await deps.setEmail(uid, email);
+      deps.log('joined', { uid });
+      return json(200, { ok: true, email });
+    }
+
     if (body.action === 'sign_in') {
       const n = await deps.attempt(await ipKey(req), LIMITS.windowSec);
       if (n > LIMITS.signInPerIp) { deps.log('sign_in_limited', { n }); return json(429, { error: 'Too many tries just now. Wait a few minutes.' }); }
@@ -72,7 +92,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
       if (!email) return json(400, { error: 'Write your email like name@example.com.' });
       const uid = await deps.userByEmail(email);
       const member = uid ? await deps.memberOf(uid) : null;
-      if (!uid || !member) return json(404, { error: 'No account has that email yet. Join with the group code, then add your email on Home.' });
+      if (!uid || !member) return json(404, { error: 'No account has that email yet.', new_here: true });
       const token_hash = await deps.signInToken(email);
       deps.log('sign_in', { uid, merged: !!member.merged_into });
       return json(200, { ok: true, token_hash });

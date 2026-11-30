@@ -1,6 +1,6 @@
 # The Press: blueprint
 
-Last updated for version 0.9.2.
+Last updated for version 0.9.3.
 
 This describes what the golf scoring app does today, in plain words. It is read by the idea assistant so it can tell when an idea asks for something that already exists, or clashes with how the app works. It is updated every time an idea is built. It does not describe the Build board where members discuss ideas.
 
@@ -8,7 +8,7 @@ This describes what the golf scoring app does today, in plain words. It is read 
 
 The Press is a phone-first web app for one small group of friends (3 to 10 people). Its icon is a round seal around a golfer in a flat cap sighting down a rifle with a golf club for a scope; the look is a printed club scorecard (cream paper, black ink rules, classic serif type). Members open it in their phone browser. It opens instantly and updates itself the next time it is opened. Scores can be entered with no signal (see below); everything else needs a connection.
 
-Everyone joins with the group's code (or an invite link from the admin) and picks a display name. There are no passwords. After joining, a member can save their email on Home; from then on, typing that email on any phone signs them in to the same account (no code is sent). Without a saved email, each phone that joins gets its own account. Admins can see every account, merge a member's duplicate accounts into one, and make other members admins. There is one group; Paul is an admin and can make others admins.
+Everyone joins and signs in with just their email: there is no group code, no code sent by email and no password. Typing an email that has an account signs straight in to it on any phone; a new email asks for the name the group will see, and that person has joined (never as an admin). Admins can see every account, merge a member's duplicate accounts into one, and make other members admins. Paul is an admin.
 
 The app is the golf app (the Use side), with four tabs at the bottom: Feed, Play, Press and Home. Press opens the ledger (who owes whom). Feed only says "coming soon" when tapped: there is no feed yet. Home is your own page (handicap, stats, your rounds) with links to Rounds and Courses. There is no toggle at the top. The build board, where the group discusses ideas for the app, is reached only from a small "Help build this app" link at the bottom of the Home; it is not described here.
 

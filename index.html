@@ -58,11 +58,10 @@ main{max-width:640px;margin:0 auto;padding:10px 10px 16px;overflow-x:clip} /* sw
 nav.tabs{position:sticky;bottom:0;z-index:20;flex:none;display:flex;background:var(--bg);border-top:1px solid var(--rule);padding-bottom:env(safe-area-inset-bottom)}
 nav.tabs button{flex:1;white-space:nowrap;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 0 7px;font-size:12px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--muted)}
 nav.tabs button.on{color:var(--green)}
-nav.tabs button.soon{opacity:.72;cursor:default}
-/* the bottom bar: Paul's drawings, no badges. Active lifts a little; the others sit back; Feed is faded until it exists */
+nav.tabs button.soon{cursor:default;color:#A9A496}
+/* the bottom bar: Paul's drawings, no badges. Active lifts a little; the others sit back; the Feed label is faded until it exists; the drawings always show at full strength */
 nav.tabs img.emb{width:44px;height:34px;object-fit:contain;display:block;margin-bottom:3px;transition:transform .15s,opacity .15s}
 nav.tabs button{color:#6E6A5E}nav.tabs button.on{color:var(--green)}
-nav.tabs button:not(.on):not(.soon) img.emb{opacity:.82}
 nav.tabs button.on img.emb{transform:translateY(-1.5px) scale(1.08)}
 
 nav.tabs button.on::after{content:"";display:block;width:18px;height:2px;background:var(--green);margin-top:3px}
@@ -441,7 +440,7 @@ const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
 });
 const app = document.getElementById('app');
-const APP_VERSION = '0.8.6';
+const APP_VERSION = '0.8.7';
 // feed: cached list; threads: cached idea pages; open: comment threads expanded; LK: like counts and whether I liked
 const SORTS = { new: 'New', popular: 'Popular', top: 'Top all time' };
 // Saved settings use the 'press.' prefix. Copy anything saved under the old name ('bdg.') once, so nothing is lost.

@@ -50,6 +50,43 @@
     return all;
   };
 
+  // ---------------------------------------------------------------- dual-par ("slash") holes and changes for one round
+  // A slash hole can play one stroke longer (a 4/5 is par 4, alt_par 5). A round keeps its own choices: hole_pars
+  // { "18": 5 } (a slash hole with no entry is "don't know" and shows as 4/5) and hole_si { "18": 9, ... } for a moved
+  // stroke index. The course itself never changes. The database (round_layout, set_round_hole) gives the same answers.
+  G.parText = (h) => (h.unresolved && h.alt_par ? `${h.par}/${h.alt_par}` : String(h.par));
+  G.roundHoles = (holes, round) => holes.map((h) => {
+    const o = round?.hole_pars?.[h.number] ?? round?.hole_pars?.[String(h.number)];
+    const si = round?.hole_si?.[h.number] ?? round?.hole_si?.[String(h.number)];
+    return { ...h, base_par: h.par, base_si: h.stroke_index, par: o ?? h.par, stroke_index: si ?? h.stroke_index,
+      unresolved: !!h.alt_par && (o === undefined || o === null), changed: o !== undefined && o !== null && o !== h.par && o !== h.alt_par };
+  });
+  // Move one hole to a new stroke index: the holes between its old and new place shift by one, so every hole keeps its own
+  // number. holes: [{ number, stroke_index }] (as played today). Returns { holeNumber: strokeIndex } for every hole.
+  G.moveStrokeIndex = (holes, number, newSi) => {
+    const byRank = [...holes].sort((a, b) => a.stroke_index - b.stroke_index), vals = byRank.map((h) => h.stroke_index);
+    const pos = vals.indexOf(Number(newSi));
+    if (pos < 0 || !holes.some((h) => h.number === number)) return null;
+    const order = byRank.map((h) => h.number).filter((n) => n !== number);
+    order.splice(pos, 0, number);
+    return Object.fromEntries(order.map((n, i) => [n, vals[i]]));
+  };
+  // The rating, slope and par a round is played to. When every slash hole plays long and the tees have the long layout's
+  // rating, that is used. Any other difference in par is estimated: 0.2 of rating and 1 of slope per stroke of par.
+  G.LAYOUT_RATING_PER_PAR = 0.2; G.LAYOUT_SLOPE_PER_PAR = 1;
+  G.roundLayout = (tee, holes, holePars) => {
+    const eff = (h) => { const o = holePars?.[h.number] ?? holePars?.[String(h.number)]; return o === undefined || o === null ? h.par : Number(o); };
+    const slash = holes.filter((h) => h.alt_par);
+    const useAlt = slash.length > 0 && slash.every((h) => eff(h) === h.alt_par) && tee.alt_course_rating != null && tee.alt_slope != null;
+    const basePar = (h) => (useAlt && h.alt_par ? h.alt_par : h.par);
+    const altPar = Number(tee.par_total) + slash.reduce((a, h) => a + (h.alt_par - h.par), 0);
+    const d = holes.reduce((a, h) => a + eff(h) - basePar(h), 0);
+    const rating = (useAlt ? Number(tee.alt_course_rating) : Number(tee.course_rating)) + G.LAYOUT_RATING_PER_PAR * d;
+    const slope = (useAlt ? Number(tee.alt_slope) : Number(tee.slope)) + G.LAYOUT_SLOPE_PER_PAR * d;
+    return { course_rating: Math.round(rating * 10) / 10, slope: Math.max(55, Math.min(155, slope)), par_total: (useAlt ? altPar : Number(tee.par_total)) + d,
+      estimated: d !== 0, long_layout: useAlt };
+  };
+
   // Green in regulation: a manual override wins; otherwise strokes to the green known: on in (par - 2) or fewer;
   // otherwise strokes minus putts. Unknown (null) when neither is recorded.
   G.gir = (s, par) => {
@@ -62,16 +99,17 @@
 
   // One player's round: gross, holes scored, to par, and the optional stats (only counting holes where they were recorded).
   G.playerSummary = (scores, holes) => {
-    const out = { gross: 0, holes: 0, par: 0, putts: 0, puttHoles: 0, fairways: 0, fairwayHoles: 0, gir: 0, girHoles: 0, penalties: 0 };
+    const out = { gross: 0, holes: 0, par: 0, parGross: 0, putts: 0, puttHoles: 0, fairways: 0, fairwayHoles: 0, gir: 0, girHoles: 0, penalties: 0 };
     for (const h of holes) {
       const s = scores[h.number]; if (!s || !s.strokes) continue;
-      out.gross += s.strokes; out.holes++; out.par += h.par;
+      out.gross += s.strokes; out.holes++;
+      if (!h.unresolved) { out.par += h.par; out.parGross += s.strokes; } // a 4/5 nobody has picked yet counts for the total, not for par
       if (s.putts !== null && s.putts !== undefined) { out.putts += s.putts; out.puttHoles++; }
       if (h.par > 3 && s.tee_result) { out.fairwayHoles++; if (s.tee_result === 'fairway') out.fairways++; }
       const g = G.gir(s, h.par); if (g !== null) { out.girHoles++; if (g) out.gir++; }
       if (s.penalties) out.penalties += s.penalties;
     }
-    out.toPar = out.gross - out.par;
+    out.toPar = out.parGross - out.par;
     out.complete = out.holes === holes.length;
     return out;
   };

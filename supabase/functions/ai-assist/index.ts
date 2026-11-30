@@ -112,7 +112,7 @@ const deps: Deps = {
   async loadNotesContext(userId, roundId) {
     const { data: rp } = await db.from('round_players').select('member_id').eq('round_id', roundId).eq('member_id', userId).maybeSingle();
     if (!rp) return null;
-    const { data: round } = await db.from('rounds').select('id,status,holes_played,start_hole,course_id,tee_id,course:courses(name),tee:tees(name)').eq('id', roundId).maybeSingle();
+    const { data: round } = await db.from('rounds').select('id,status,holes_played,start_hole,course_id,tee_id,hole_pars,hole_si,course:courses(name),tee:tees(name)').eq('id', roundId).maybeSingle();
     if (!round) return null;
     const [h, y, sc] = await Promise.all([
       db.from('holes').select('number,par,stroke_index').eq('course_id', round.course_id).order('number'),
@@ -131,7 +131,7 @@ const deps: Deps = {
       course_name: nameOf(round.course), tee_name: nameOf(round.tee), status: round.status,
       // deno-lint-ignore no-explicit-any
       holes: ((h.data || []) as any[]).filter((r) => inPlay.includes(r.number)).sort((a, b) => inPlay.indexOf(a.number) - inPlay.indexOf(b.number))
-        .map((r) => ({ number: r.number, par: r.par, stroke_index: r.stroke_index, yards: yards.get(r.number) ?? null })),
+        .map((r) => ({ number: r.number, par: Number(round.hole_pars?.[r.number] ?? r.par), stroke_index: Number(round.hole_si?.[r.number] ?? r.stroke_index), yards: yards.get(r.number) ?? null })), // this round's own pars (a 4/5, or a hole playing differently today)
       mine,
     };
   },

@@ -247,3 +247,49 @@ test('score differential: (113 / slope) x (gross - rating), as GHIN posts it', (
   assert.equal(G.differential(90, 70.8, 137), 15.8); // Eastward Ho!, Oct 9 (GHIN: 15.8)
   assert.equal(G.differential(90, null, 137), null); assert.equal(G.differential(0, 70, 130), null);
 });
+
+// ---------------------------------------------------------------- dual-par ("slash") holes and changes for one round
+const EH = [7, 9, 11, 17, 3, 1, 15, 13, 5, 14, 2, 8, 12, 16, 18, 4, 10, 6]; // Eastward Ho! stroke indexes
+const ehHoles = () => [4, 4, 4, 3, 5, 4, 3, 4, 4, 3, 5, 4, 4, 4, 3, 4, 5, 4].map((par, i) => ({ number: i + 1, par, stroke_index: EH[i], ...(i === 17 ? { alt_par: 5 } : {}) }));
+
+test('slash holes: shown as 4/5 until chosen; a choice or a change is the round\'s own', () => {
+  const r0 = G.roundHoles(ehHoles(), { hole_pars: {}, hole_si: {} });
+  assert.equal(r0[17].unresolved, true); assert.equal(G.parText(r0[17]), '4/5'); assert.equal(G.parText(r0[0]), '4');
+  const r1 = G.roundHoles(ehHoles(), { hole_pars: { 18: 5, 7: 4 }, hole_si: {} });
+  assert.equal(r1[17].par, 5); assert.equal(r1[17].unresolved, false); assert.equal(r1[17].changed, false); assert.equal(G.parText(r1[17]), '5');
+  assert.equal(r1[6].par, 4); assert.equal(r1[6].changed, true); assert.equal(r1[6].base_par, 3);
+  const r2 = G.roundHoles(ehHoles(), { hole_pars: { '18': 4 } }); // keys come back from the database as text
+  assert.equal(r2[17].par, 4); assert.equal(r2[17].unresolved, false);
+});
+
+test('moving a stroke index: the holes in between shift by one, everyone else stays, every number used once', () => {
+  const hs = ehHoles();
+  // hole 18 is 6th hardest; make it 9th: the holes that were 7, 8 and 9 become 6, 7 and 8
+  const m = G.moveStrokeIndex(hs, 18, 9);
+  assert.equal(m[18], 9); assert.equal(m[1], 6); assert.equal(m[12], 7); assert.equal(m[2], 8); // were 7, 8, 9
+  assert.equal(m[6], 1); assert.equal(m[17], 10); assert.equal(m[15], 18); // outside the range: unchanged
+  assert.deepEqual(Object.values(m).sort((a, b) => a - b), Array.from({ length: 18 }, (_, i) => i + 1));
+  // the other way: hole 15 (18th) to 1st: everything else moves down one
+  const up = G.moveStrokeIndex(hs, 15, 1);
+  assert.equal(up[15], 1); assert.equal(up[6], 2); assert.equal(up[4], 18); assert.equal(up[14], 17);
+  assert.equal(G.moveStrokeIndex(hs, 18, 6)[18], 6); // to where it already is: nothing moves
+  assert.equal(G.moveStrokeIndex(hs, 18, 19), null); assert.equal(G.moveStrokeIndex(hs, 19, 3), null);
+  // a 9-hole card with odd indexes keeps its own numbers
+  const nine = [1, 3, 5, 7, 9, 11, 13, 15, 17].map((si, i) => ({ number: i + 1, stroke_index: si }));
+  const n9 = G.moveStrokeIndex(nine, 9, 5);
+  assert.deepEqual(Object.values(n9).sort((a, b) => a - b), [1, 3, 5, 7, 9, 11, 13, 15, 17]); assert.equal(n9[9], 5); assert.equal(n9[3], 7);
+});
+
+test('the layout a round is played to: the recorded long layout when every slash hole plays long, else an estimate', () => {
+  const hs = ehHoles(), blue = { course_rating: 70.8, slope: 137, par_total: 71, alt_course_rating: 71.0, alt_slope: 138 }, gold = { course_rating: 69.3, slope: 133, par_total: 71 };
+  assert.deepEqual(G.roundLayout(blue, hs, {}), { course_rating: 70.8, slope: 137, par_total: 71, estimated: false, long_layout: false }); // don't know: the usual card
+  assert.deepEqual(G.roundLayout(blue, hs, { 18: 4 }), { course_rating: 70.8, slope: 137, par_total: 71, estimated: false, long_layout: false });
+  assert.deepEqual(G.roundLayout(blue, hs, { 18: 5 }), { course_rating: 71.0, slope: 138, par_total: 72, estimated: false, long_layout: true }); // recorded
+  assert.deepEqual(G.roundLayout(gold, hs, { 18: 5 }), { course_rating: 69.5, slope: 134, par_total: 72, estimated: true, long_layout: false }); // not recorded: estimated
+  assert.deepEqual(G.roundLayout(blue, hs, { 18: 5, 7: 4 }), { course_rating: 71.2, slope: 139, par_total: 73, estimated: true, long_layout: true }); // long layout plus a change
+  assert.deepEqual(G.roundLayout(blue, hs, { 5: 4, 11: 4 }), { course_rating: 70.4, slope: 135, par_total: 69, estimated: true, long_layout: false });
+  // and what it does to a course handicap: index 17.9 on Blue, par 71: 17.9 x 137/113 + (70.8 - 71) = 21.5 -> 22; at par 72: 17.9 x 138/113 + (71 - 72) = 20.9 -> 21
+  assert.equal(G.courseHandicap(17.9, G.roundLayout(blue, hs, {})), 22);
+  assert.equal(G.courseHandicap(17.9, G.roundLayout(blue, hs, { 18: 5 })), 21);
+  assert.equal(G.roundLayout({ course_rating: 60, slope: 155, par_total: 71 }, hs, { 7: 5 }).slope, 155); // slope stays 55 to 155
+});

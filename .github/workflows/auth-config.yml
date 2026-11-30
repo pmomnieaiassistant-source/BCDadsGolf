@@ -1,7 +1,7 @@
 name: Auth email settings
 
 # Sets the Supabase sign-in emails to send a 6-digit code (not a link), so members can sign in on any phone with their
-# email. Changes ONLY the email templates and subjects listed below; every other auth setting is left alone.
+# email. Changes ONLY the code length and the email templates and subjects listed below; every other auth setting is left alone.
 # Start it from a Claude Code session AFTER Paul has approved. Leave dry_run on to only show the current settings.
 
 on:
@@ -44,6 +44,7 @@ jobs:
         run: |
           jq -n --rawfile signin supabase/templates/sign_in.html --rawfile save supabase/templates/save_email.html '{
             external_email_enabled: true,
+            mailer_otp_length: 6,
             mailer_subjects_magic_link: "Your sign-in code for The Press",
             mailer_templates_magic_link_content: $signin,
             mailer_subjects_email_change: "Confirm your email for The Press",
@@ -53,7 +54,7 @@ jobs:
           }' > patch.json
           curl -sf -X PATCH -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "content-type: application/json" \
             --data @patch.json "https://api.supabase.com/v1/projects/$PROJECT_REF/config/auth" > after.json
-          jq '{external_email_enabled,
+          jq '{external_email_enabled, mailer_otp_length,
                sign_in_email_has_code: (.mailer_templates_magic_link_content | contains(".Token")),
                save_email_has_code: (.mailer_templates_email_change_content | contains(".Token"))}' after.json
           rm -f patch.json after.json

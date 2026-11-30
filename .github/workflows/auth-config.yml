@@ -52,8 +52,9 @@ jobs:
             mailer_subjects_confirmation: "Confirm your email for The Press",
             mailer_templates_confirmation_content: $save
           }' > patch.json
-          curl -sf -X PATCH -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "content-type: application/json" \
-            --data @patch.json "https://api.supabase.com/v1/projects/$PROJECT_REF/config/auth" > after.json
+          code=$(curl -s -o after.json -w '%{http_code}' -X PATCH -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "content-type: application/json" \
+            --data @patch.json "https://api.supabase.com/v1/projects/$PROJECT_REF/config/auth")
+          if [ "$code" -ge 300 ]; then echo "Supabase said HTTP $code:"; jq -r '.message // .error // .' after.json | head -c 600; echo; rm -f patch.json after.json; exit 1; fi
           jq '{external_email_enabled, mailer_otp_length,
                sign_in_email_has_code: (.mailer_templates_magic_link_content | contains(".Token")),
                save_email_has_code: (.mailer_templates_email_change_content | contains(".Token"))}' after.json

@@ -120,7 +120,7 @@
     nassau: { on: false, pct: 100, value: 0, a: null, b: null },
     match: { on: false, pct: 100, value: 0, a: null, b: null },
   });
-  const ST = { course: null, tee: null, holes: 18, start: 1, date: null, players: [], stats: {}, games: null, search: '' };
+  const ST = { course: null, tee: null, holes: 18, start: 1, date: null, players: [], games: null, search: '' };
   const STEP_NAMES = ['Course', 'Players', 'Games', 'Review'];
   const stCourse = () => (U.courses || []).find((x) => x.id === ST.course);
   const stTee = () => stCourse()?.tees.find((t) => t.id === ST.tee);
@@ -179,8 +179,7 @@
   function step2() {
     const order = stPlayers(), rest = U.members.filter((m) => !ST.players.includes(m.id));
     return `<div class="rowhead"><span class="field-l">In tee order</span><span class="muted sm">Index → plays off</span></div>
-      <div class="ruled">${order.map((m, i) => `<div class="prow"><span class="pos">${i + 1}</span><div class="grow"><b class="nm">${esc(m.name)}</b>
-          <label class="tiny"><input type="checkbox" data-st="stats:${m.id}" ${ST.stats[m.id] ? 'checked' : ''}> Track putts, fairways, greens</label></div>
+      <div class="ruled">${order.map((m, i) => `<div class="prow"><span class="pos">${i + 1}</span><div class="grow"><b class="nm">${esc(m.name)}</b></div>
           <div class="hc"><span class="muted sm">${fmtIndex(m.handicap_index)} →</span><b>${fmtCH(stCH(m))}</b></div>
           ${i > 0 ? `<button class="icb" data-st="up:${m.id}" aria-label="Move ${esc(m.name)} up">${icon('up', 18)}</button>` : '<span class="icb"></span>'}
           <button class="icb" data-st="rm:${m.id}" aria-label="Remove ${esc(m.name)}">${icon('x', 18)}</button></div>`).join('') || '<p class="muted">Add at least one player.</p>'}</div>
@@ -237,7 +236,6 @@
     else if (k === 'tee') ST.tee = id;
     else if (k === 'holes') { const [h, s] = id.split('-'); ST.holes = +h; ST.start = +s; }
     else if (k === 'date') { ST.date = el.value || today(); return; }
-    else if (k === 'stats') { ST.stats[id] = el.checked; return; }
     else if (k === 'add') { if (ST.players.length < 8) ST.players.push(id); }
     else if (k === 'rm') ST.players = ST.players.filter((x) => x !== id);
     else if (k === 'up') { const i = ST.players.indexOf(id); if (i > 0) [ST.players[i - 1], ST.players[i]] = [ST.players[i], ST.players[i - 1]]; }
@@ -250,10 +248,11 @@
   async function startGo(btn) {
     const err = $('#sterr');
     btn.disabled = true; btn.dataset.busy = '1';
+    // putts, fairways and greens are tracked for you, never for the other players (Paul's call, 0.10.3)
     let id = null;
     try {
       id = await rpc('start_round', { p_course: ST.course, p_tee: ST.tee, p_holes: ST.holes, p_start_hole: ST.start, p_played_on: ST.date,
-        p_players: ST.players.map((m) => ({ member_id: m, tracks_stats: !!ST.stats[m] })) });
+        p_players: ST.players.map((m) => ({ member_id: m, tracks_stats: m === me() })) });
     } catch (e) { err.textContent = e.message; btn.disabled = false; delete btn.dataset.busy; return; }
     // the round exists now; add the games (a game that fails can be added again under Standings)
     const failed = [];
@@ -264,7 +263,7 @@
       try { await rpc('add_game', { p_round: id, p_kind: k, p_players: gamePlayers(k), p_settings: set }); }
       catch (e) { failed.push(`${G.GAMES[k].name}: ${e.message}`); }
     }
-    Object.assign(ST, { course: null, tee: null, holes: 18, start: 1, date: null, players: [], stats: {}, games: null, search: '' });
+    Object.assign(ST, { course: null, tee: null, holes: 18, start: 1, date: null, players: [], games: null, search: '' });
     if (failed.length) toast('Round started. Not added: ' + failed.join('; '));
     go('#/use/round/' + id);
   }

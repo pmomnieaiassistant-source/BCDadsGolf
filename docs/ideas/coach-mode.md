@@ -25,12 +25,20 @@ Coach will turn on later. What Paul described:
 - **Course notes:** the member can enter notes about a course up front (course strategy, the starting line off a tee, where to miss, and so on), and those show up in Coach mode while playing.
 - Built from the Notes data and the course notes together.
 
+- **Guidance while playing (Paul, 30 Nov 2026):** Coach can also give situational advice, not only read back notes. For example: "120 out and the pin is up front: you're better off going a little long." It can also hold shot tips, such as "if you're in the bunker, here's your bunker shot", and the member's own **swing thoughts**.
+
 Ideas that fit Coach (from the strategy chat, nothing built):
 - A written hole-by-hole summary of each round, as detailed as the notes were.
 - Coaching analysis across rounds: code counts the patterns, the assistant explains them and states its basis ("based on the 14 holes where you noted distance"). Needs many rounds; the 12 GHIN rounds with fairways and greens are a baseline. Example finding: "big holes happen when you go for the green from over 180, so lay up".
 - A personal yardage chart from notes like "8 iron, aimed 140, went 132".
 - "Last time on this hole" before teeing off. Needs imported rounds linked to library course holes (today GHIN rounds are text course names).
 - **Ghost mode** (not built; Paul mentioned it): scores first ("you're 2 up on your Oct 10 round"), notes layered on top. A ghost of someone else uses scores only unless they share notes.
+
+## Open questions for Coach (when it is time)
+
+- Where does the guidance come from: written by Paul (and other members) as their own playbook entries, suggested by the assistant from the notes and approved by the member, or general golf advice the assistant writes? A mix is likely; the member's own words should win.
+- What triggers it: the hole on screen (course notes), the distance and pin position when the member says them ("120 out, pin up front"), the lie ("in the bunker"), or a button to ask for it.
+- Is guidance personal (this member's swing thoughts and yardages) or shared by the group (course strategy)?
 
 ## Cautions
 

@@ -44,7 +44,7 @@
   const TABS = [['feed', 'Feed', 'fox'], ['play', 'Play', 'flag'], ['ledger', 'Ledger', 'clubs'], ['clubhouse', 'Home', 'house']];
   const TAB_OF = { play: 'play', ledger: 'ledger', tab: 'ledger', clubhouse: 'clubhouse', home: 'clubhouse', me: 'clubhouse', courses: 'clubhouse' };
   // The bottom bar's pictures: Paul's own drawings, each on its own with no badge around it (white backgrounds cut away).
-  const LOGO = { fox: 'fox-cut.png', flag: 'flag-cut.png', clubs: 'scallop-cut.png', house: 'windmill-cut.png' };
+  const LOGO = { fox: 'fox-cut.png', flag: 'flag-cut.png', clubs: 'scallop-cut.png', house: 'lighthouse-cut.png' };
   const emblem = (name) => `<img class="emb" src="icons/${LOGO[name]}" alt="" aria-hidden="true">`;
   function nav(tab) {
     const t = TAB_OF[tab] || 'play';

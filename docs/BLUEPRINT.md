@@ -1,6 +1,6 @@
 # The Press: blueprint
 
-Last updated for version 0.8.8.
+Last updated for version 0.9.0.
 
 This describes what the golf scoring app does today, in plain words. It is read by the idea assistant so it can tell when an idea asks for something that already exists, or clashes with how the app works. It is updated every time an idea is built. It does not describe the Build board where members discuss ideas.
 
@@ -8,19 +8,19 @@ This describes what the golf scoring app does today, in plain words. It is read 
 
 The Press is a phone-first web app for one small group of friends (3 to 10 people). Its icon is a round seal around a golfer in a flat cap sighting down a rifle with a golf club for a scope; the look is a printed club scorecard (cream paper, black ink rules, classic serif type). Members open it in their phone browser. It opens instantly and updates itself the next time it is opened. Scores can be entered with no signal (see below); everything else needs a connection.
 
-Everyone joins with the group's code (or an invite link from the admin) and picks a display name. There are no emails or passwords. There is one group and one admin (Paul).
+Everyone joins with the group's code (or an invite link from the admin) and picks a display name. There are no passwords. A member can save an email on Home (a 6-digit code confirms it); after that, signing in with that email and a code opens the same account on any phone. Without a saved email, each phone that joins gets its own account. There is one group and one admin (Paul).
 
-The app is the golf app (the Use side), with four tabs at the bottom: Feed, Play, Press and Home. Press opens the ledger (who owes whom). Feed only says "coming soon" when tapped: there is no feed yet. Home opens the Clubhouse, your own page (handicap, stats, your rounds) with links to Rounds and Courses. There is no toggle at the top. The build board, where the group discusses ideas for the app, is reached only from a small "Help build this app" link at the bottom of the Clubhouse; it is not described here.
+The app is the golf app (the Use side), with four tabs at the bottom: Feed, Play, Press and Home. Press opens the ledger (who owes whom). Feed only says "coming soon" when tapped: there is no feed yet. Home is your own page (handicap, stats, your rounds) with links to Rounds and Courses. There is no toggle at the top. The build board, where the group discusses ideas for the app, is reached only from a small "Help build this app" link at the bottom of the Home; it is not described here.
 
-## Clubhouse: your handicap index and stats
+## Home: your handicap index and stats
 
-- Under the member's name on the Clubhouse is just their handicap index as a number (the one they entered, or else the index from their latest imported round; "Add your handicap" if neither). Tapping it opens a small "Update your handicap" window: the new index and the date it applies from ("As of", set to today; it can be changed to an earlier date, never a later one). Saving updates the number.
+- Under the member's name on Home is just their handicap index as a number (the one they entered, or else the index from their latest imported round; "Add your handicap" if neither). Tapping it opens a small "Update your handicap" window: the new index and the date it applies from ("As of", set to today; it can be changed to an earlier date, never a later one). Saving updates the number.
 - An index is written like 14.2, or +1.5 for a plus handicap (stored as -1.5). Allowed range: +10 to 54. It can be cleared: that player plays off scratch. Nobody can change someone else's index. Every update is kept with its date. There is no GHIN connection; the index is typed by hand.
-- The Clubhouse also shows the member's finished rounds (gross and to par) and simple stats: rounds played, average and best 18-hole gross, fairways hit %, greens in regulation %, and putts per 18. Fairways, greens and putts count only holes where they were recorded.
+- Home also shows the member's latest rounds and simple stats across every round they have (played in the app and imported): rounds, average and best 18-hole gross, fairways hit %, greens in regulation %, and putts per 18. Fairways, greens and putts count only holes where they were recorded.
 
 ## Rounds (your round history)
 
-- Opened from "All rounds" next to Your rounds on the Clubhouse. One page listing every round the member has, newest first: rounds played in the app and past rounds imported from outside (so far, one member's GHIN history, loaded by the app's maintainers; members cannot add or edit past rounds in the app yet).
+- Opened from "All rounds" next to Your rounds on Home. One page listing every round the member has, newest first: rounds played in the app and past rounds imported from outside (so far, one member's GHIN history, loaded by the app's maintainers; members cannot add or edit past rounds in the app yet).
 - At the top: the handicap index, then numbers across all of them: rounds, average and best 18-hole score, average and best 9-hole score, putts per 18, fairways %, greens %, and best differential. Averages and best differential count only rounds where every hole was played; fairways, greens and putts count only holes where they were recorded.
 - Each past round shows the course, date, front 9, back 9 or 18 holes (or "14 of 18 holes" for a part round), tees, the differential and the score with its to-par. Tapping it opens its hole-by-hole card (par, score, and putts, fairways and greens where recorded), with the rating, slope and the index going in. A round posted as a total only says so. Imported GHIN scores are adjusted gross, as posted. App rounds open their round's Standings.
 

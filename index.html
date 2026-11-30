@@ -71,6 +71,7 @@ nav.tabs button:not(.on){padding-bottom:12px}
 .club-hcp{display:inline-block;margin:2px 0 0;padding:2px 12px;font-family:var(--display);font-size:22px;font-weight:600;color:var(--ink);background:none;border:0;border-bottom:1px dotted var(--line);border-radius:0}
 .club-hcp:active{opacity:.6}.sec-link{display:flex;align-items:baseline;justify-content:space-between}.sec-link a{font-family:var(--text);font-style:normal;font-size:14px;color:var(--muted);text-decoration:none}
 .hcp-form label{display:block;font-weight:700;margin:10px 0 2px}
+.row2{display:flex;gap:10px}.row2>div{flex:1;min-width:0}.imp-grid .ci{width:30px;padding:7px 0;text-align:center}.imp-grid .sctab.edit td{padding:3px 1px}.imp-grid .fwb{height:32px;font-size:16px;color:var(--ink)}.imp-sum{display:flex;align-items:baseline;gap:10px}.imp-sum b{font-family:var(--display);font-size:28px}
 .acct{display:flex;align-items:center;gap:12px}.acct>div{flex:1;display:flex;flex-direction:column;gap:2px}.warn-soft{border-left:4px solid var(--gold)}
 .admin-link{text-align:center;margin:18px 0 0;font-size:14px}.admin-link a{color:var(--muted)}
 .acct-row{display:flex;flex-direction:column;gap:3px}.acct-row.merged{opacity:.55}.acct-row .adm-tog{align-self:flex-start;padding:4px 0}.acct-row .sm-btn{margin-top:6px;align-self:flex-start;padding:8px 12px;font-size:13px}.hcp-form input[type=date]{min-height:44px}.club-sub{margin:2px 0 10px;font-size:14px;color:var(--muted)}.club-sub b{color:var(--ink)}
@@ -444,7 +445,7 @@ const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
 });
 const app = document.getElementById('app');
-const APP_VERSION = '0.9.3';
+const APP_VERSION = '0.10.0';
 // Join and sign in with just an email (no group code, no code by email, no password): Paul's call for a small group.
 const EMAIL_SIGNIN = true;
 // feed: cached list; threads: cached idea pages; open: comment threads expanded; LK: like counts and whether I liked

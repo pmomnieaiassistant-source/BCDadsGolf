@@ -240,3 +240,10 @@ test('past rounds (imported): holes, to par and stats', () => {
   const tot = G.pastSummary({ side: 'all', holes: 18, holes_played: 18, gross: 99, pars: null, scores: null });
   assert.equal(tot.par, null); assert.equal(tot.toPar, null); assert.equal(tot.holes.length, 18); assert.equal(tot.puttHoles, 0);
 });
+
+test('score differential: (113 / slope) x (gross - rating), as GHIN posts it', () => {
+  assert.equal(G.differential(44, 35.1, 118), 8.5);  // Brookline front nine, Nov 18 (GHIN: 8.5)
+  assert.equal(G.differential(96, 71.0, 138), 20.5); // Eastward Ho!, May 8 (GHIN: 20.5)
+  assert.equal(G.differential(90, 70.8, 137), 15.8); // Eastward Ho!, Oct 9 (GHIN: 15.8)
+  assert.equal(G.differential(90, null, 137), null); assert.equal(G.differential(0, 70, 130), null);
+});

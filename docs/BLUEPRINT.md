@@ -1,6 +1,6 @@
 # The Press: blueprint
 
-Last updated for version 0.9.3.
+Last updated for version 0.10.0.
 
 This describes what the golf scoring app does today, in plain words. It is read by the idea assistant so it can tell when an idea asks for something that already exists, or clashes with how the app works. It is updated every time an idea is built. It does not describe the Build board where members discuss ideas.
 
@@ -22,6 +22,7 @@ The app is the golf app (the Use side), with four tabs at the bottom: Feed, Play
 
 - Opened from "All rounds" next to Your rounds on Home. One page listing every round the member has, newest first: rounds played in the app and past rounds imported from outside (so far, one member's GHIN history, loaded by the app's maintainers; members cannot add or edit past rounds in the app yet).
 - At the top: the handicap index, then numbers across all of them: rounds, average and best 18-hole score, average and best 9-hole score, putts per 18, fairways %, greens %, and best differential. Averages and best differential count only rounds where every hole was played; fairways, greens and putts count only holes where they were recorded.
+- **Import a round** (button on the Rounds page): add a round played somewhere else, two ways. **Photo of the scorecard**: photograph a filled-in card (up to 2 photos); the assistant reads the course, date, tees, rating and slope if printed, each hole's par and stroke index, and every player's hole scores (and fairways, if the card has a fairway row). The member picks whose scores are theirs (their name or initials is picked for them), checks every value, and saves; the photo is deleted after reading, and it counts against the same scan limits as course scans. **Type it in**: date, course (a course from the library fills in its pars, and the rating and slope of the tees typed), tees, rating and slope (optional), 18 holes or front or back 9, then hole by hole (par, score, and optional putts and fairway hit or missed, not on par 3s; a hole left empty was not played) or just the total. A running total shows the score, to par and the differential ((113 / slope) x (score - rating), the 9-hole rating for 9 holes). The saved round keeps the member's current index as "index going in". Scores are as entered (no net double bogey adjustment). A member can remove a round they imported; GHIN rounds cannot be removed.
 - Each past round shows the course, date, front 9, back 9 or 18 holes (or "14 of 18 holes" for a part round), tees, the differential and the score with its to-par. Tapping it opens its hole-by-hole card (par, score, and putts, fairways and greens where recorded), with the rating, slope and the index going in. A round posted as a total only says so. Imported GHIN scores are adjusted gross, as posted. App rounds open their round's Standings.
 
 ## Courses

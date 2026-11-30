@@ -43,3 +43,44 @@ test('past rounds: loaded once for the admin, members read them, nobody writes f
   await fails(as(db, ADMIN, () => q(db, 'delete from public.past_rounds')), /permission denied/);
   assert.equal((await q(db, 'select count(*)::int n from public.past_rounds'))[0].n, 37);
 });
+
+test('import a round: members add their own past rounds, typed or scanned; the database works out gross and differential', { skip }, async () => {
+  const db = await freshDb();
+  const add = (who, p) => as(db, who, () => q(db, 'select public.add_past_round($1::jsonb) as id', [JSON.stringify(p)])).then((r) => r[0].id);
+  const nine = { source: 'manual', played_on: '2026-11-18', course_name: ' Brookline Golf Course ', tee_name: 'Blue', course_rating: 35.1, slope: 118, side: 'front',
+    pars: [4, 4, 3, 4, 3, 5, 4, 4, 4], stroke_index: [6, 5, 9, 8, 7, 4, 2, 1, 3], scores: [6, 5, 3, 4, 4, 6, 6, 5, 5], putts: [2, 2, 1, 2, 2, 2, 2, 2, 2], fairways: [true, false, null, true, null, true, false, true, true], gross: 99 };
+  await q(db, 'update public.members set handicap_index = 17.9 where id = $1', [DAD]);
+  const id = await add(DAD, nine);
+  let [r] = await q(db, 'select * from public.past_rounds where id = $1', [id]);
+  assert.equal(r.member_id, DAD); assert.equal(r.course_name, 'Brookline Golf Course'); assert.equal(r.holes, 9); assert.equal(r.holes_played, 9);
+  assert.equal(r.gross, 44, 'gross is the sum of the hole scores, not the typed total');
+  assert.equal(r.differential, '8.5'); assert.equal(r.index_before, '17.9'); assert.equal(r.source, 'manual');
+  assert.deepEqual(r.fairways, [true, false, null, true, null, true, false, true, true]);
+  // total only, 18 holes, scanned; no slope means no differential
+  const t = await add(DAD, { source: 'scan', played_on: '2026-10-01', course_name: 'Eastward Ho!', side: 'all', gross: 96, pars: [4] });
+  [r] = await q(db, 'select * from public.past_rounds where id = $1', [t]);
+  assert.equal(r.gross, 96); assert.equal(r.holes_played, 18); assert.equal(r.pars, null); assert.equal(r.differential, null);
+  // a part round: only the holes played count; no differential
+  const part = await add(DAD, { ...nine, scores: [6, 5, 3, 4, null, null, null, null, null], putts: null, fairways: null });
+  [r] = await q(db, 'select * from public.past_rounds where id = $1', [part]);
+  assert.equal(r.holes_played, 4); assert.equal(r.gross, 18); assert.equal(r.differential, null);
+  // checks
+  await fails(add(DAD, { ...nine, played_on: '2099-01-01' }), /future/);
+  await fails(add(DAD, { ...nine, course_name: '' }), /course name/);
+  await fails(add(DAD, { ...nine, side: 'middle' }), /front 9/);
+  await fails(add(DAD, { ...nine, scores: [6, 5, 3] }), /one score box per hole/);
+  await fails(add(DAD, { ...nine, scores: [25, 5, 3, 4, 4, 6, 6, 5, 5] }), /1 to 20/);
+  await fails(add(DAD, { ...nine, slope: 30 }), /slope/);
+  await fails(add(DAD, { ...nine, source: 'ghin' }), /typed in or scanned/);
+  await fails(add(DAD, { ...nine, scores: null, gross: null }), /total score/);
+  await fails(add(STRANGER, nine), /Only members/);
+  await fails(as(db, null, () => q(db, 'select public.add_past_round($1::jsonb)', [JSON.stringify(nine)]), 'anon'), /permission denied/i);
+  // removing: only your own imported rounds, never GHIN ones
+  await db.exec(MIG); // Paul's GHIN rounds (admin)
+  const ghin = (await q(db, `select id from public.past_rounds where source = 'ghin' limit 1`))[0].id;
+  await fails(as(db, ADMIN, () => q(db, 'select public.remove_past_round($1)', [ghin])), /Only a round you imported/);
+  await fails(as(db, ADMIN, () => q(db, 'select public.remove_past_round($1)', [id])), /Only a round you imported/); // Dave's
+  await as(db, DAD, () => q(db, 'select public.remove_past_round($1)', [id]));
+  assert.equal((await q(db, 'select count(*)::int n from public.past_rounds where id = $1', [id]))[0].n, 0);
+  assert.equal((await q(db, `select count(*)::int n from public.past_rounds where source = 'ghin'`))[0].n, 37);
+});

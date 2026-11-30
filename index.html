@@ -444,7 +444,9 @@ const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
 });
 const app = document.getElementById('app');
-const APP_VERSION = '0.9.0';
+const APP_VERSION = '0.9.1';
+// Email sign-in is hidden until the sign-in emails can send a code (Supabase's free mailer only sends links). Paul's call, 0.9.1.
+const EMAIL_SIGNIN = false;
 // feed: cached list; threads: cached idea pages; open: comment threads expanded; LK: like counts and whether I liked
 const SORTS = { new: 'New', popular: 'Popular', top: 'Top all time' };
 // Saved settings use the 'press.' prefix. Copy anything saved under the old name ('bdg.') once, so nothing is lost.
@@ -570,7 +572,7 @@ async function askAI(ideaId, { manual = false, force = false } = {}) {
 // ---------- the Use side lives in use.js; it gets the helpers it needs from here
 let useInit = false;
 function useApp() {
-  if (!useInit) { useInit = true; window.UseApp.init({ sb, S, esc, icon, toast, toastFail, go, $, shell, sheet, avatar, ago, haptic, uid, route, render }); }
+  if (!useInit) { useInit = true; window.UseApp.init({ sb, S, EMAIL_SIGNIN, esc, icon, toast, toastFail, go, $, shell, sheet, avatar, ago, haptic, uid, route, render }); }
   return window.UseApp;
 }
 
@@ -605,9 +607,9 @@ function joinScreen(msg, { code = false } = {}) {
     <p class="err" id="jerr">${esc(msg || (storageOk() ? '' : NO_STORAGE))}</p>
     <button class="btn" id="join">Join</button>
     ${INVITE ? `<p style="text-align:center"><button class="lk" id="swap">${viaInvite ? 'I have a group code instead' : 'I have an invite link'}</button></p>` : ''}
-    <p style="text-align:center"><button class="lk" id="emailin">Already a member? Sign in with your email</button></p>
+    ${EMAIL_SIGNIN ? '<p style="text-align:center"><button class="lk" id="emailin">Already a member? Sign in with your email</button></p>' : ''}
     <p class="foot">The Press v${APP_VERSION}</p></div></main>`;
-  document.getElementById('emailin').onclick = () => emailSignIn();
+  if (EMAIL_SIGNIN) document.getElementById('emailin').onclick = () => emailSignIn();
   const swap = document.getElementById('swap');
   if (swap) swap.onclick = () => joinScreen('', { code: viaInvite });
   const nameEl = document.getElementById('jname');
@@ -675,9 +677,9 @@ function emailSignIn(prefill = '') {
 function mergedScreen() {
   document.body.className = '';
   app.innerHTML = `<main><div class="join"><h2>This account was merged</h2>
-    <p class="muted">Everything on it now lives on your main account. Sign in with that account's email to carry on.</p>
-    <button class="btn" id="msign">Sign in with your email</button></div></main>`;
-  document.getElementById('msign').onclick = async () => { await sb.auth.signOut(); emailSignIn(); };
+    <p class="muted">${EMAIL_SIGNIN ? "Everything on it now lives on your main account. Sign in with that account's email to carry on." : 'Everything on it now lives on your main account. Use The Press on the phone that has that account.'}</p>
+    ${EMAIL_SIGNIN ? '<button class="btn" id="msign">Sign in with your email</button>' : ''}</div></main>`;
+  if (EMAIL_SIGNIN) document.getElementById('msign').onclick = async () => { await sb.auth.signOut(); emailSignIn(); };
 }
 
 // ---------- shell: header, page, bottom tabs or comment bar

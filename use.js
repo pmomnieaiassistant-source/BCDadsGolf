@@ -1033,6 +1033,7 @@
   // ---------------------------------------------------------------- your account: save an email so any phone can sign in
   const myEmail = () => (B.S.user && !B.S.user.is_anonymous && B.S.user.email) || '';
   function accountCard() {
+    if (!B.EMAIL_SIGNIN) return ''; // hidden for now (see EMAIL_SIGNIN in index.html)
     const em = myEmail();
     return em
       ? `<div class="card acct"><div><b>Signed in as</b><span class="muted sm">${esc(em)}. Use it to sign in on any phone.</span></div><button class="lk" data-u="acct-signout">Sign out</button></div>`

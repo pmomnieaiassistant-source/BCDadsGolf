@@ -66,11 +66,14 @@ nav.tabs button.on img.emb{transform:translateY(-1.5px) scale(1.08)}
 
 nav.tabs button.on::after{content:"";display:block;width:18px;height:2px;background:var(--green);margin-top:3px}
 nav.tabs button:not(.on){padding-bottom:12px}
-/* the Clubhouse page break: the marksman on an ink rule that runs from his muzzle to a flagstick */
+/* the Home page break: the marksman on an ink rule that runs from his muzzle to a flagstick */
 .club-head{text-align:center;padding:6px 0 2px}.club-name{font-family:var(--display);font-style:italic;font-weight:500;font-size:30px;margin:2px 0 0}
 .club-hcp{display:inline-block;margin:2px 0 0;padding:2px 12px;font-family:var(--display);font-size:22px;font-weight:600;color:var(--ink);background:none;border:0;border-bottom:1px dotted var(--line);border-radius:0}
 .club-hcp:active{opacity:.6}.sec-link{display:flex;align-items:baseline;justify-content:space-between}.sec-link a{font-family:var(--text);font-style:normal;font-size:14px;color:var(--muted);text-decoration:none}
-.hcp-form label{display:block;font-weight:700;margin:10px 0 2px}.hcp-form input[type=date]{min-height:44px}.club-sub{margin:2px 0 10px;font-size:14px;color:var(--muted)}.club-sub b{color:var(--ink)}
+.hcp-form label{display:block;font-weight:700;margin:10px 0 2px}
+.acct{display:flex;align-items:center;gap:12px}.acct>div{flex:1;display:flex;flex-direction:column;gap:2px}.warn-soft{border-left:4px solid var(--gold)}
+.admin-link{text-align:center;margin:18px 0 0;font-size:14px}.admin-link a{color:var(--muted)}
+.acct-row{display:flex;flex-direction:column;gap:3px}.acct-row.merged{opacity:.55}.acct-row .sm-btn{margin-top:6px;align-self:flex-start;padding:8px 12px;font-size:13px}.hcp-form input[type=date]{min-height:44px}.club-sub{margin:2px 0 10px;font-size:14px;color:var(--muted)}.club-sub b{color:var(--ink)}
 .pround{margin-bottom:8px}.pround>summary{list-style:none;margin-bottom:0;font-weight:400}.pround>summary::-webkit-details-marker{display:none}
 .pround[open]>summary{border-bottom-left-radius:0;border-bottom-right-radius:0}
 .pround-body{background:var(--card);box-shadow:var(--shadow);border-top:1px dashed var(--line);border-radius:0 0 var(--r) var(--r);padding:8px 10px 10px}
@@ -441,7 +444,7 @@ const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
 });
 const app = document.getElementById('app');
-const APP_VERSION = '0.8.8';
+const APP_VERSION = '0.9.0';
 // feed: cached list; threads: cached idea pages; open: comment threads expanded; LK: like counts and whether I liked
 const SORTS = { new: 'New', popular: 'Popular', top: 'Top all time' };
 // Saved settings use the 'press.' prefix. Copy anything saved under the old name ('bdg.') once, so nothing is lost.
@@ -577,6 +580,7 @@ async function boot() {
   if (session) {
     S.user = session.user;
     const { data, error } = await sb.from('members').select('*').eq('id', S.user.id).maybeSingle();
+    if (data && data.merged_into) return mergedScreen();
     if (data) { S.me = data; if (INVITE) dropInvite(); return render(); }
     // A failed lookup is not the same as "not joined": say so instead of asking for the code again.
     if (error) {
@@ -601,7 +605,9 @@ function joinScreen(msg, { code = false } = {}) {
     <p class="err" id="jerr">${esc(msg || (storageOk() ? '' : NO_STORAGE))}</p>
     <button class="btn" id="join">Join</button>
     ${INVITE ? `<p style="text-align:center"><button class="lk" id="swap">${viaInvite ? 'I have a group code instead' : 'I have an invite link'}</button></p>` : ''}
+    <p style="text-align:center"><button class="lk" id="emailin">Already a member? Sign in with your email</button></p>
     <p class="foot">The Press v${APP_VERSION}</p></div></main>`;
+  document.getElementById('emailin').onclick = () => emailSignIn();
   const swap = document.getElementById('swap');
   if (swap) swap.onclick = () => joinScreen('', { code: viaInvite });
   const nameEl = document.getElementById('jname');
@@ -629,15 +635,60 @@ function joinScreen(msg, { code = false } = {}) {
   };
 }
 
+// ---------- signing in with an email: a 6-digit code, no password. Works only for accounts that saved an email (on Home).
+function emailSignIn(prefill = '') {
+  document.body.className = '';
+  app.innerHTML = `<main><div class="join">
+    <h2>Sign in</h2>
+    <p class="muted" style="margin:0">Use the email you saved on your account. We'll send a 6-digit code.</p>
+    <label for="em">Email</label><input id="em" type="email" autocomplete="email" autocapitalize="off" value="${esc(prefill)}">
+    <div id="codebox" hidden><label for="ecode">Code from the email</label><input id="ecode" inputmode="numeric" autocomplete="one-time-code" maxlength="8"></div>
+    <p class="err" id="eerr"></p>
+    <button class="btn" id="ego">Send me a code</button>
+    <p style="text-align:center"><button class="lk" id="eback">Back</button></p>
+    <p class="foot">The Press v${APP_VERSION}</p></div></main>`;
+  const em = document.getElementById('em'), code = document.getElementById('ecode'), err = document.getElementById('eerr'), go_ = document.getElementById('ego');
+  document.getElementById('eback').onclick = () => joinScreen();
+  let sent = false;
+  const act = async () => {
+    err.textContent = ''; go_.disabled = true;
+    try {
+      const email = em.value.trim().toLowerCase();
+      if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Write your email like name@example.com.');
+      if (!sent) {
+        const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+        if (error) throw new Error(/signups? not allowed|not found|user/i.test(error.message) ? 'No account has that email yet. Join with the group code, then save your email on Home.' : /rate|seconds|too many/i.test(error.message) ? 'Too many codes asked for just now. Wait a few minutes and try again.' : error.message);
+        sent = true; document.getElementById('codebox').hidden = false; em.readOnly = true; go_.textContent = 'Sign in'; code.focus();
+      } else {
+        const { error } = await sb.auth.verifyOtp({ email, token: code.value.trim(), type: 'email' });
+        if (error) throw new Error(/expired|invalid/i.test(error.message) ? 'That code did not work. Check it, or go Back and ask for a new one.' : error.message);
+        return boot();
+      }
+    } catch (e) { err.textContent = e.message; }
+    go_.disabled = false;
+  };
+  go_.onclick = act;
+  [em, code].forEach((i) => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') act(); }));
+}
+
+// An account the admin merged into another one: this phone should sign in with the email of the kept account.
+function mergedScreen() {
+  document.body.className = '';
+  app.innerHTML = `<main><div class="join"><h2>This account was merged</h2>
+    <p class="muted">Everything on it now lives on your main account. Sign in with that account's email to carry on.</p>
+    <button class="btn" id="msign">Sign in with your email</button></div></main>`;
+  document.getElementById('msign').onclick = async () => { await sb.auth.signOut(); emailSignIn(); };
+}
+
 // ---------- shell: header, page, bottom tabs or comment bar
 function shell(r, inner, { thread = null, back = null } = {}) {
   document.body.className = thread ? 'composing' : (r.mode === 'create' ? 'tabs' : '');
   const left = thread
     ? `<button class="back" data-go="${backHash()}" aria-label="Back">${icon('back', 26)}<span>${r.tab === 'features' ? 'Features' : 'Ideas'}</span></button>`
     : back ? `<button class="back" data-go="${back.hash}" aria-label="Back">${icon('back', 26)}<span>${esc(back.label)}</span></button>`
-    : r.mode === 'create' ? `<button class="back" data-go="#/use/clubhouse" aria-label="Back to the Clubhouse">${icon('back', 26)}<span>Clubhouse</span></button>`
+    : r.mode === 'create' ? `<button class="back" data-go="#/use/home" aria-label="Back to Home">${icon('back', 26)}<span>Home</span></button>`
     : `<h1>The Press</h1>`;
-  // No Use/Build toggle: the build board is reached only from "Help build this app" at the bottom of the Clubhouse.
+  // No Use/Build toggle: the build board is reached only from "Help build this app" at the bottom of Home.
   app.innerHTML = `<header class="top">${left}${r.mode === 'create' && !thread ? '<span class="hdr-note">Help build The Press</span>' : ''}</header>
     <main>${storageOk() ? '' : `<div class="card err">${esc(NO_STORAGE)}</div>`}${inner}
     ${thread ? '' : `<p class="foot">The Press v${APP_VERSION}</p>`}</main>

@@ -1,4 +1,4 @@
-// The Press: the Use side (play a round, the ledger, the clubhouse with your page and the courses). Loaded by index.html, which hands over its helpers (UseApp.init).
+// The Press: the Use side (play a round, the ledger, Home with your page and the courses). Loaded by index.html, which hands over its helpers (UseApp.init).
 // The golf rules live in golf.js (window.Golf); the database checks everything again, so nothing here is trusted on its own.
 // Everything a member typed is escaped (esc) before it goes into the page.
 (function () {
@@ -29,7 +29,7 @@
 
   async function loadMembers(force) {
     if (U.members && !force) return U.members;
-    U.members = ok(await sb.from('members').select('id,name,handicap_index,is_admin').order('name'));
+    U.members = ok(await sb.from('members').select('*').order('name')).filter((m) => !m.merged_into); // merged accounts are hidden
     return U.members;
   }
   async function loadCourses(force) {
@@ -40,9 +40,10 @@
   }
 
   // ---------------------------------------------------------------- layout
-  // The bottom bar: Feed (not built yet: says coming soon), Play, Press (the ledger), Home (the Clubhouse page). Courses live inside the Clubhouse.
-  const TABS = [['feed', 'Feed', 'fox'], ['play', 'Play', 'flag'], ['ledger', 'Press', 'clubs'], ['clubhouse', 'Home', 'house']];
-  const TAB_OF = { play: 'play', ledger: 'ledger', tab: 'ledger', clubhouse: 'clubhouse', home: 'clubhouse', me: 'clubhouse', courses: 'clubhouse' };
+  // The bottom bar: Feed (not built yet: says coming soon), Play, Press (the ledger), Home (your page). Courses live inside Home.
+  const TABS = [['feed', 'Feed', 'fox'], ['play', 'Play', 'flag'], ['ledger', 'Press', 'clubs'], ['home', 'Home', 'house']];
+  const TAB_OF = { play: 'play', ledger: 'ledger', tab: 'ledger', home: 'home', clubhouse: 'home', me: 'home', courses: 'home' };
+  const HOME = ['home', 'clubhouse', 'me']; // #/use/clubhouse and #/use/me are older addresses for Home
   // The bottom bar's pictures: Paul's own drawings, each on its own with no badge around it (white backgrounds cut away).
   const LOGO = { fox: 'fox-cut.png', flag: 'flag-cut.png', clubs: 'scallop-cut.png', house: 'lighthouse-cut.png' };
   const emblem = (name) => `<img class="emb" src="icons/${LOGO[name]}" alt="" aria-hidden="true">`;
@@ -76,8 +77,9 @@
       if (p[0] === 'courses' && p[1]) return await courseView(r, p[1]);
       if (p[0] === 'courses') return await coursesView(r);
       if (p[0] === 'ledger' || p[0] === 'tab') return await tabView(r); // #/use/tab is the old address
-      if (p[0] === 'clubhouse' && p[1] === 'rounds') return await roundsView(r);
-      if (['clubhouse', 'home', 'me'].includes(p[0])) return await meView(r); // #/use/home and #/use/me are older addresses
+      if (HOME.includes(p[0]) && p[1] === 'rounds') return await roundsView(r);
+      if (HOME.includes(p[0]) && p[1] === 'accounts') return await accountsView(r);
+      if (HOME.includes(p[0])) return await meView(r);
       return await playView(r);
     } catch (e) {
       console.error(e);
@@ -181,7 +183,7 @@
           <div class="hc"><span class="muted sm">${fmtIndex(m.handicap_index)} →</span><b>${fmtCH(stCH(m))}</b></div>
           ${i > 0 ? `<button class="icb" data-st="up:${m.id}" aria-label="Move ${esc(m.name)} up">${icon('up', 18)}</button>` : '<span class="icb"></span>'}
           <button class="icb" data-st="rm:${m.id}" aria-label="Remove ${esc(m.name)}">${icon('x', 18)}</button></div>`).join('') || '<p class="muted">Add at least one player.</p>'}</div>
-      <p class="muted sm">The tee order also sets who is Wolf on each hole. No index means playing off scratch until it is added in the Clubhouse.</p>
+      <p class="muted sm">The tee order also sets who is Wolf on each hole. No index means playing off scratch until it is added on Home.</p>
       ${rest.length && order.length < 8 ? `<div class="field-l">Add from the group</div><div class="addp">${rest.map((m) => `<button class="pill" data-st="add:${m.id}">+ ${esc(m.name)} <small>${fmtIndex(m.handicap_index)}</small></button>`).join('')}</div>` : ''}
       ${nextBtn('Next · Games', 3, order.length > 0)}`;
   }
@@ -943,18 +945,15 @@
   const shownIndex = (m, past) => (m.handicap_index !== null && m.handicap_index !== undefined ? m.handicap_index : past[0]?.index_before ?? null);
 
   async function meView(r) {
-    page(r, 'clubhouse', loading());
+    page(r, 'home', loading());
     await loadMembers(true);
     const [rows, past] = await Promise.all([myAppRounds(), myPastRounds()]);
-    if (!['clubhouse', 'home', 'me'].includes(B.route().u?.[0]) || B.route().u?.[1]) return;
-    const full = rows.filter((r) => r.sm.complete && r.x.round.holes_played === 18);
-    const tot = rows.reduce((a, r) => { for (const k of ['putts', 'puttHoles', 'fairways', 'fairwayHoles', 'gir', 'girHoles']) a[k] = (a[k] || 0) + r.sm[k]; return a; }, {});
-    const avg = full.length ? (full.reduce((a, r) => a + r.sm.gross, 0) / full.length).toFixed(1) : null;
-    const best = full.length ? Math.min(...full.map((r) => r.sm.gross)) : null;
+    if (!HOME.includes(B.route().u?.[0]) || B.route().u?.[1]) return;
+    const items = roundItems(rows, past), st = roundStats(items);
     const m = U.members.find((x) => x.id === me()) || B.S.me;
     // The page break: the marksman fires a golf ball. It streaks from his muzzle (a tapered trail with speed lines) to the
     // right edge; no target (Paul's call, 0.8.4).
-    $('#uv').innerHTML = `<div class="club-head"><span class="kicker">The Clubhouse</span><h2 class="club-name">${esc(m.name)}</h2>
+    $('#uv').innerHTML = `<div class="club-head"><span class="kicker">Home</span><h2 class="club-name">${esc(m.name)}</h2>
         <button class="club-hcp" data-u="hcp-edit" aria-label="Your handicap index. Tap to update it">${shownIndex(m, past) === null ? 'Add your handicap' : fmtIndex(shownIndex(m, past))}</button></div>
       <div class="markbreak" aria-hidden="true"><img src="icons/marksman-cut.png" alt="" width="250" height="120">
         <svg class="mb-trail" viewBox="0 0 100 12" preserveAspectRatio="none"><defs><linearGradient id="mb-streak" x1="0" x2="1"><stop offset="0" stop-color="#C49A4E" stop-opacity="0"/><stop offset=".55" stop-color="#C49A4E" stop-opacity=".55"/><stop offset="1" stop-color="#8A6A2A" stop-opacity=".95"/></linearGradient></defs>
@@ -962,13 +961,13 @@
           <path d="M42 3.4C60 2.9 76 2.3 92 1.4M52 9C66 9.4 80 9.9 92 10.6" fill="none" stroke="#8A6A2A" stroke-width=".5" stroke-linecap="round" stroke-opacity=".55" vector-effect="non-scaling-stroke"/></svg>
         <svg class="mb-ball" viewBox="0 0 12 12"><circle cx="6" cy="6" r="5.2" fill="#FBFAF4" stroke="#6E6A5E" stroke-width=".7"/><g fill="#CDC5B1"><circle cx="4.6" cy="4.6" r=".75"/><circle cx="7.2" cy="4.2" r=".75"/><circle cx="6" cy="6.6" r=".75"/><circle cx="8.3" cy="6.9" r=".65"/><circle cx="3.8" cy="7.2" r=".65"/></g><path d="M2.4 3.2C3.4 2 4.8 1.4 6.2 1.4" fill="none" stroke="#fff" stroke-width=".7" stroke-linecap="round"/></svg></div>
       <button class="rcard" data-go="#/use/courses"><div class="rc-main"><b>Courses</b><span class="muted sm">Find a course, add one, or scan a scorecard</span></div>${icon('right', 20)}</button>
+      ${accountCard()}
       <h3 class="sec">Your numbers</h3>
-      <div class="statgrid"><div><b>${rows.length}</b><span>rounds</span></div><div><b>${avg ?? '–'}</b><span>average (18)</span></div><div><b>${best ?? '–'}</b><span>best (18)</span></div>
-        <div><b>${tot.fairwayHoles ? G.pct(tot.fairways, tot.fairwayHoles) + '%' : '–'}</b><span>fairways</span></div><div><b>${tot.girHoles ? G.pct(tot.gir, tot.girHoles) + '%' : '–'}</b><span>greens</span></div>
-        <div><b>${tot.puttHoles ? (tot.putts / tot.puttHoles * 18).toFixed(1) : '–'}</b><span>putts per 18</span></div></div>
-      <p class="muted sm" style="margin:4px">Fairways, greens and putts count only holes where you tracked them.</p>
-      <h3 class="sec sec-link">Your rounds <a href="#/use/clubhouse/rounds" data-go="#/use/clubhouse/rounds">All rounds ›</a></h3>${rows.map(({ x, sm }) => `<button class="rcard" data-go="#/use/round/${x.round_id}/standings"><div class="rc-main"><b>${esc(x.round.course?.name || 'Course')}</b>
-        <span class="muted sm">${esc(dateText(x.round.played_on))} · ${x.round.holes_played} holes</span></div><div class="big-n sm-n">${sm.gross || '–'}<small>${sm.holes ? G.toParText(sm.toPar) : ''}</small></div></button>`).join('') || '<p class="muted empty-s">No finished rounds yet.</p>'}
+      <div class="statgrid"><div><b>${items.length}</b><span>rounds</span></div><div><b>${st.s18.avg}</b><span>average (18)</span></div><div><b>${st.s18.best}</b><span>best (18)</span></div>
+        <div><b>${st.fairways}</b><span>fairways</span></div><div><b>${st.greens}</b><span>greens</span></div><div><b>${st.putts18}</b><span>putts per 18</span></div></div>
+      <p class="muted sm" style="margin:4px">Every round you have, from GHIN and from the app. Fairways, greens and putts count only holes where they were recorded.</p>
+      <h3 class="sec sec-link">Your rounds <a href="#/use/home/rounds" data-go="#/use/home/rounds">All rounds ›</a></h3>${items.slice(0, 5).map(roundRow).join('') || '<p class="muted empty-s">No rounds yet.</p>'}
+      ${B.S.me?.is_admin ? '<p class="admin-link"><a href="#/use/home/accounts" data-go="#/use/home/accounts">Accounts (admin)</a></p>' : ''}
       <p class="help-build"><a href="#/create/ideas" data-go="#/create/ideas">Help build this app</a></p>`;
   }
   // ---------------------------------------------------------------- Rounds: every round I have, from GHIN and from the app
@@ -989,39 +988,118 @@
     const bits = [sm.puttHoles ? `${sm.putts} putts${sm.puttHoles < H.length ? ` on ${sm.puttHoles} holes` : ''}` : '', sm.fairwayHoles ? `fairways ${sm.fairways} of ${sm.fairwayHoles}` : '', sm.girHoles ? `greens ${sm.gir} of ${sm.girHoles}` : ''].filter(Boolean);
     return `<div class="scroll-x">${tbl}</div>${bits.length ? `<p class="sm" style="margin:4px 2px 0">${esc(bits.join(' · '))}</p>` : ''}`;
   }
-  async function roundsView(r) {
-    page(r, 'clubhouse', loading(), { hash: '#/use/clubhouse', label: 'Clubhouse' });
-    await loadMembers(true);
-    const [app, past] = await Promise.all([myAppRounds(), myPastRounds()]);
-    if (B.route().u?.[0] !== 'clubhouse' || B.route().u?.[1] !== 'rounds') return;
-    const m = U.members.find((x) => x.id === me()) || B.S.me, idx = shownIndex(m, past);
-    const items = [
+  // Every round, app and imported, newest first; numbers across them.
+  function roundItems(app, past) {
+    return [
       ...past.map((p) => ({ date: p.played_on, p, sm: G.pastSummary(p), holes: p.holes, done: p.holes_played === p.holes })),
       ...app.map(({ x, sm }) => ({ date: x.round.played_on, x, sm, holes: x.round.holes_played, done: sm.complete })),
     ].sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0));
+  }
+  function roundStats(items) {
     const stat = (n) => { const g = items.filter((i) => i.done && i.holes === n).map((i) => i.sm.gross); return g.length ? { avg: (g.reduce((a, b) => a + b, 0) / g.length).toFixed(1), best: Math.min(...g) } : { avg: '–', best: '–' }; };
-    const s18 = stat(18), s9 = stat(9);
-    const diffs = past.filter((p) => p.differential !== null && p.holes_played === p.holes).map((p) => Number(p.differential)); // part rounds carry odd GHIN figures
-    const bestDiff = diffs.length ? Math.min(...diffs) : null;
-    const tot = items.reduce((a, i) => { for (const k of ['putts', 'puttHoles', 'fairways', 'fairwayHoles', 'gir', 'girHoles']) a[k] += i.sm[k]; return a; }, { putts: 0, puttHoles: 0, fairways: 0, fairwayHoles: 0, gir: 0, girHoles: 0 });
-    const right = (sm) => `<div class="big-n sm-n">${sm.gross || '–'}<small>${sm.toPar !== null && sm.toPar !== undefined && (sm.complete ?? true) ? G.toParText(sm.toPar) : ''}</small></div>`;
-    const row = (i) => i.p
-      ? `<details class="pround"><summary class="rcard"><div class="rc-main"><b>${esc(i.p.course_name)}</b>
-          <span class="muted sm">${esc(longDate(i.p.played_on))} · ${sideText(i.p.side, i.p.holes, i.p.holes_played)}${i.p.tee_name ? ` · ${esc(i.p.tee_name)} tees` : ''}</span>
-          <span class="muted sm">${i.p.differential !== null ? `Differential ${esc(String(Number(i.p.differential).toFixed(1)))}` : ''}${i.p.source === 'ghin' ? `${i.p.differential !== null ? ' · ' : ''}from GHIN` : ''}</span></div>${right(i.sm)}</summary>
-          <div class="pround-body">${pastCardHTML(i.p, i.sm)}
-          <p class="muted sm" style="margin:6px 2px 0">${[i.p.course_rating ? `Rating ${i.p.course_rating}` : '', i.p.slope ? `slope ${i.p.slope}` : '', i.p.index_before !== null ? `index going in ${fmtIndex(i.p.index_before)}` : ''].filter(Boolean).join(' · ')}</p></div></details>`
-      : `<button class="rcard" data-go="#/use/round/${i.x.round_id}/standings"><div class="rc-main"><b>${esc(i.x.round.course?.name || 'Course')}</b>
-          <span class="muted sm">${esc(longDate(i.x.round.played_on))} · ${i.x.round.holes_played === 9 ? (i.x.round.start_hole === 10 ? 'Back 9' : 'Front 9') : '18 holes'}${i.x.round.tee?.name ? ` · ${esc(i.x.round.tee.name)} tees` : ''}</span>
-          <span class="muted sm">Played in The Press</span></div>${right(i.sm)}</button>`;
-    $('#uv').innerHTML = `<div class="club-head"><span class="kicker">The Clubhouse</span><h2 class="club-name">Rounds</h2>
+    const diffs = items.filter((i) => i.p && i.p.differential !== null && i.done).map((i) => Number(i.p.differential)); // part rounds carry odd GHIN figures
+    const t = items.reduce((a, i) => { for (const k of ['putts', 'puttHoles', 'fairways', 'fairwayHoles', 'gir', 'girHoles']) a[k] += i.sm[k]; return a; }, { putts: 0, puttHoles: 0, fairways: 0, fairwayHoles: 0, gir: 0, girHoles: 0 });
+    return { s18: stat(18), s9: stat(9), bestDiff: diffs.length ? Math.min(...diffs).toFixed(1) : '–',
+      fairways: t.fairwayHoles ? G.pct(t.fairways, t.fairwayHoles) + '%' : '–', greens: t.girHoles ? G.pct(t.gir, t.girHoles) + '%' : '–',
+      putts18: t.puttHoles ? (t.putts / t.puttHoles * 18).toFixed(1) : '–' };
+  }
+  const roundRight = (sm) => `<div class="big-n sm-n">${sm.gross || '–'}<small>${sm.toPar !== null && sm.toPar !== undefined && (sm.complete ?? true) ? G.toParText(sm.toPar) : ''}</small></div>`;
+  const roundRow = (i) => i.p
+    ? `<details class="pround"><summary class="rcard"><div class="rc-main"><b>${esc(i.p.course_name)}</b>
+        <span class="muted sm">${esc(longDate(i.p.played_on))} · ${sideText(i.p.side, i.p.holes, i.p.holes_played)}${i.p.tee_name ? ` · ${esc(i.p.tee_name)} tees` : ''}</span>
+        <span class="muted sm">${i.p.differential !== null ? `Differential ${esc(String(Number(i.p.differential).toFixed(1)))}` : ''}${i.p.source === 'ghin' ? `${i.p.differential !== null ? ' · ' : ''}from GHIN` : ''}</span></div>${roundRight(i.sm)}</summary>
+        <div class="pround-body">${pastCardHTML(i.p, i.sm)}
+        <p class="muted sm" style="margin:6px 2px 0">${[i.p.course_rating ? `Rating ${i.p.course_rating}` : '', i.p.slope ? `slope ${i.p.slope}` : '', i.p.index_before !== null ? `index going in ${fmtIndex(i.p.index_before)}` : ''].filter(Boolean).join(' · ')}</p></div></details>`
+    : `<button class="rcard" data-go="#/use/round/${i.x.round_id}/standings"><div class="rc-main"><b>${esc(i.x.round.course?.name || 'Course')}</b>
+        <span class="muted sm">${esc(longDate(i.x.round.played_on))} · ${i.x.round.holes_played === 9 ? (i.x.round.start_hole === 10 ? 'Back 9' : 'Front 9') : '18 holes'}${i.x.round.tee?.name ? ` · ${esc(i.x.round.tee.name)} tees` : ''}</span>
+        <span class="muted sm">Played in The Press</span></div>${roundRight(i.sm)}</button>`;
+  async function roundsView(r) {
+    page(r, 'home', loading(), { hash: '#/use/home', label: 'Home' });
+    await loadMembers(true);
+    const [app, past] = await Promise.all([myAppRounds(), myPastRounds()]);
+    if (!HOME.includes(B.route().u?.[0]) || B.route().u?.[1] !== 'rounds') return;
+    const m = U.members.find((x) => x.id === me()) || B.S.me, idx = shownIndex(m, past);
+    const items = roundItems(app, past), st = roundStats(items);
+    $('#uv').innerHTML = `<div class="club-head"><span class="kicker">Home</span><h2 class="club-name">Rounds</h2>
         <p class="club-sub">${idx === null ? 'No handicap index yet' : `Handicap index <b>${fmtIndex(idx)}</b>`}</p></div>
-      <div class="statgrid"><div><b>${items.length}</b><span>rounds</span></div><div><b>${s18.avg}</b><span>average (18)</span></div><div><b>${s18.best}</b><span>best (18)</span></div>
-        <div><b>${s9.avg}</b><span>average (9)</span></div><div><b>${s9.best}</b><span>best (9)</span></div><div><b>${tot.puttHoles ? (tot.putts / tot.puttHoles * 18).toFixed(1) : '–'}</b><span>putts per 18</span></div>
-        <div><b>${tot.fairwayHoles ? G.pct(tot.fairways, tot.fairwayHoles) + '%' : '–'}</b><span>fairways</span></div><div><b>${tot.girHoles ? G.pct(tot.gir, tot.girHoles) + '%' : '–'}</b><span>greens</span></div>
-        <div><b>${bestDiff === null ? '–' : bestDiff.toFixed(1)}</b><span>best differential</span></div></div>
+      <div class="statgrid"><div><b>${items.length}</b><span>rounds</span></div><div><b>${st.s18.avg}</b><span>average (18)</span></div><div><b>${st.s18.best}</b><span>best (18)</span></div>
+        <div><b>${st.s9.avg}</b><span>average (9)</span></div><div><b>${st.s9.best}</b><span>best (9)</span></div><div><b>${st.putts18}</b><span>putts per 18</span></div>
+        <div><b>${st.fairways}</b><span>fairways</span></div><div><b>${st.greens}</b><span>greens</span></div>
+        <div><b>${st.bestDiff}</b><span>best differential</span></div></div>
       <p class="muted sm" style="margin:4px">Averages and the best differential count rounds where every hole was played. Fairways, greens and putts count only holes where they were recorded.${past.some((p) => p.source === 'ghin') ? ' GHIN scores are adjusted gross, as posted.' : ''}</p>
-      <h3 class="sec">Every round</h3>${items.map(row).join('') || '<p class="muted empty-s">No rounds yet.</p>'}`;
+      <h3 class="sec">Every round</h3>${items.map(roundRow).join('') || '<p class="muted empty-s">No rounds yet.</p>'}`;
+  }
+
+  // ---------------------------------------------------------------- your account: save an email so any phone can sign in
+  const myEmail = () => (B.S.user && !B.S.user.is_anonymous && B.S.user.email) || '';
+  function accountCard() {
+    const em = myEmail();
+    return em
+      ? `<div class="card acct"><div><b>Signed in as</b><span class="muted sm">${esc(em)}. Use it to sign in on any phone.</span></div><button class="lk" data-u="acct-signout">Sign out</button></div>`
+      : `<div class="card acct warn-soft"><div><b>Save your account</b><span class="muted sm">Add your email so you can sign in on any phone and keep one account. No password: we send a code.</span></div><button class="btn" data-u="acct-email">Add email</button></div>`;
+  }
+  function emailSaveSheet() {
+    const sh = B.sheet(`<div class="sh-head"><button class="cancel" data-x>Cancel</button><h2>Save your account</h2><button class="btn" id="esave">Send code</button></div>
+      <div class="form hcp-form"><label for="semail">Your email</label><input class="opt-in" id="semail" type="email" autocomplete="email" autocapitalize="off" placeholder="name@example.com">
+        <div id="scodebox" hidden><label for="scode">Code from the email</label><input class="opt-in" id="scode" inputmode="numeric" autocomplete="one-time-code" maxlength="8"></div>
+        <p class="muted sm">We'll email you a 6-digit code. After that, this email signs you in to this same account on any phone.</p><p class="err" id="serr"></p></div>`);
+    $('[data-x]', sh.el).onclick = sh.close;
+    const em = $('#semail', sh.el), code = $('#scode', sh.el), err = $('#serr', sh.el), btn = $('#esave', sh.el);
+    let sent = false;
+    const act = async () => {
+      err.textContent = ''; btn.disabled = true;
+      try {
+        const email = em.value.trim().toLowerCase();
+        if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Write your email like name@example.com.');
+        if (!sent) {
+          const { error } = await sb.auth.updateUser({ email });
+          if (error) throw new Error(/already|registered|exists/i.test(error.message) ? 'Another account already uses that email. Ask Paul to merge your accounts.' : /rate|seconds|too many/i.test(error.message) ? 'Too many codes asked for just now. Wait a few minutes and try again.' : error.message);
+          sent = true; $('#scodebox', sh.el).hidden = false; em.readOnly = true; btn.textContent = 'Save'; code.focus();
+        } else {
+          const { data, error } = await sb.auth.verifyOtp({ email, token: code.value.trim(), type: 'email_change' });
+          if (error) throw new Error(/expired|invalid/i.test(error.message) ? 'That code did not work. Check it and try again.' : error.message);
+          if (data?.user) B.S.user = data.user;
+          sh.close(); toast('Saved. Sign in with this email on any phone.'); B.render(); return;
+        }
+      } catch (e) { err.textContent = e.message; }
+      btn.disabled = false;
+    };
+    btn.onclick = act;
+    [em, code].forEach((i) => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') act(); }));
+    setTimeout(() => em.focus(), 280);
+  }
+  async function signOut() {
+    if (!confirm('Sign out on this phone? Sign back in with your email.')) return;
+    await sb.auth.signOut(); location.hash = ''; location.reload();
+  }
+
+  // ---------------------------------------------------------------- Accounts (admin only): every member account, and merging duplicates
+  async function accountsView(r) {
+    page(r, 'home', loading(), { hash: '#/use/home', label: 'Home' });
+    const rows = await rpc('admin_accounts', {});
+    if (!HOME.includes(B.route().u?.[0]) || B.route().u?.[1] !== 'accounts') return;
+    const byId = Object.fromEntries(rows.map((a) => [a.id, a]));
+    const when = (t) => (t ? longDate(String(t).slice(0, 10)) : 'never');
+    // Only accounts with this phone's name (first word, any case) can be merged here, so another member is never folded in by mistake.
+    const first = (n) => String(n || '').trim().split(/\s+/)[0].toLowerCase(), mine = first(byId[me()]?.name || B.S.me?.name);
+    const sameName = (n) => first(n) === mine || String(n || '').toLowerCase().split(/\s+/).includes(mine);
+    $('#uv').innerHTML = `<div class="club-head"><span class="kicker">Home</span><h2 class="club-name">Accounts</h2>
+        <p class="club-sub">Every account that has joined. People who joined on more than one phone have more than one.</p></div>
+      ${rows.map((a) => `<div class="card acct-row${a.merged_into ? ' merged' : ''}">
+        <div class="acct-top"><b>${esc(a.name)}</b>${a.is_admin ? ' <span class="chip">admin</span>' : ''}${a.id === me() ? ' <span class="chip built">this phone</span>' : ''}</div>
+        <span class="muted sm">Joined ${esc(when(a.joined_at))} · last seen ${esc(when(a.last_seen))} · ${a.has_email ? 'email saved' : 'no email'}</span>
+        <span class="muted sm">${a.app_rounds} rounds in the app · ${a.past_rounds} GHIN rounds · ${a.posts} posts</span>
+        ${a.merged_into ? `<span class="sm">Merged into ${esc(byId[a.merged_into]?.name || 'another account')}</span>`
+          : a.id === me() || !sameName(a.name) ? '' : `<button class="btn ghost sm-btn" data-u="merge:${a.id}">Merge into this phone's account</button>`}
+      </div>`).join('')}
+      <p class="muted sm" style="margin:4px">Merging moves everything the old account owns to the account on this phone: posts, likes, ledger entries, GHIN rounds and handicap history. Nothing is deleted. Only accounts with your name can be merged, and an account that has played rounds in the app is not merged here.</p>`;
+  }
+  async function mergeAccount(id, btn) {
+    const a = (await rpc('admin_accounts', {})).find((x) => x.id === id); if (!a) return;
+    if (!confirm(`Merge "${a.name}" (joined ${String(a.joined_at).slice(0, 10)}) into the account on this phone? Its posts, ledger entries, GHIN rounds and handicap history move here. This cannot be undone from the app.`)) return;
+    btn.disabled = true;
+    try { const res = await rpc('admin_merge_accounts', { p_from: id, p_into: me() }); toast(`Merged: ${res.moved} things moved${res.skipped ? `, ${res.skipped} already here` : ''}`); await loadMembers(true); B.render(); }
+    catch (e) { toastFail(e); btn.disabled = false; }
   }
 
   // The small window to update your handicap: the new index and the date it applies from (today unless changed).
@@ -1087,6 +1165,9 @@
     if (['paid', 'void', 'settle-with'].includes(k)) return tabAct(v, a);
     if (k === 'tab-add') return tabAddSheet();
     if (k === 'hcp-edit') return handicapSheet();
+    if (k === 'acct-email') return emailSaveSheet();
+    if (k === 'acct-signout') return signOut();
+    if (k === 'merge') return mergeAccount(v.split(':')[1], a);
   });
   document.addEventListener('change', (e) => {
     if (B?.route().mode !== 'use') return;

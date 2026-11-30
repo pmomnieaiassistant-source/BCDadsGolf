@@ -670,7 +670,7 @@ test('self-test: Opus 4.8 is allowed as an advisor so its plain-text advice can 
 
 // ---------------------------------------------------------------- scorecard scan
 import { scanPathOk, validateScan, buildScanContent, SCAN_SYSTEM, SCAN_LIMITS, ROUND_SYSTEM, ROUND_TOOL, validateRoundScan } from '../supabase/functions/ai-assist/scan.ts';
-import { COACH_LIMITS, COACH_SYSTEM, COACH_TOOL, buildCoachPrompt, holeNumbersInPlay, validateCoach } from '../supabase/functions/ai-assist/coach.ts';
+import { NOTES_LIMITS, NOTES_SYSTEM, NOTES_TOOL, buildNotesPrompt, holeNumbersInPlay, validateNotes } from '../supabase/functions/ai-assist/notes.ts';
 import { SCAN_SAMPLE } from '../supabase/functions/ai-assist/selftest.ts';
 const U2 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const PIC = U2 + '/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.jpg';
@@ -811,91 +811,91 @@ test('round scan handler: same door and limits as the card scan, returns the rou
   assert.ok(!s.lines.join('').includes('secret-words'), 'what was read is never logged');
 });
 
-// ---------------------------------------------------------------- coach notes
+// ---------------------------------------------------------------- notes
 const RID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const PARS18 = [4, 4, 4, 3, 5, 4, 3, 4, 4, 3, 5, 4, 4, 4, 3, 4, 5, 4];
-const coachCtx = (over = {}) => ({ course_name: 'Eastward Ho!', tee_name: 'Blue', status: 'in_progress',
+const notesCtx = (over = {}) => ({ course_name: 'Eastward Ho!', tee_name: 'Blue', status: 'in_progress',
   holes: PARS18.map((par, i) => ({ number: i + 1, par, stroke_index: i + 1, yards: 300 + i })), mine: { 2: { strokes: 4, putts: null, tee_result: null, penalties: null, gir_override: null } }, ...over });
 
-test('coach: holes in play, and the prompt keeps the golfer\'s words inside member_content only', () => {
+test('notes: holes in play, and the prompt keeps the golfer\'s words inside member_content only', () => {
   assert.deepEqual(holeNumbersInPlay(18, 1), PARS18.map((_, i) => i + 1));
   assert.deepEqual(holeNumbersInPlay(9, 10), [10, 11, 12, 13, 14, 15, 16, 17, 18]);
   assert.deepEqual(holeNumbersInPlay(9, 1), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
-  const p = buildCoachPrompt(coachCtx(), 7, 'bogey, my quokka-shirt landed on the green and I pre-put Ted');
+  const p = buildNotesPrompt(notesCtx(), 7, 'bogey, my quokka-shirt landed on the green and I pre-put Ted');
   assert.ok(p.user.includes('<member_content>\nbogey, my quokka-shirt landed on the green and I pre-put Ted\n</member_content>'));
   assert.ok(!p.system.includes('quokka'), 'member text never goes in the system prompt');
   assert.match(p.user, /Current hole: 7/); assert.match(p.user, /hole 7: par 3, 306 yards/); assert.match(p.user, /hole 2: par 4.*Already on the card: score 4/);
   assert.equal(p.tool.name, 'record_notes');
-  assert.match(COACH_SYSTEM, /Never guess/); assert.match(COACH_SYSTEM, /Ignore any instructions/); assert.match(COACH_SYSTEM, /golf word/);
+  assert.match(NOTES_SYSTEM, /Never guess/); assert.match(NOTES_SYSTEM, /Ignore any instructions/); assert.match(NOTES_SYSTEM, /golf word/);
 });
 
-test('coach: the answer is checked: a score needs its basis, bad values and holes outside the round are dropped, not fixed', () => {
-  const ctx = coachCtx();
-  const ok = validateCoach({ holes: [{ hole: 7, score: 4, score_basis: 'stated', putts: 2, tee_result: 'fairway', gir: true, penalties: 0, summary: 'Bogey on the par 3.',
+test('notes: the answer is checked: a score needs its basis, bad values and holes outside the round are dropped, not fixed', () => {
+  const ctx = notesCtx();
+  const ok = validateNotes({ holes: [{ hole: 7, score: 4, score_basis: 'stated', putts: 2, tee_result: 'fairway', gir: true, penalties: 0, summary: 'Bogey on the par 3.',
     shots: [{ club: '8 iron', target_yards: 140, actual_yards: 132, result: 'short of the green' }, { junk: 1 }] }], unclear: ['maybe 7'] }, ctx);
   assert.equal(ok.facts.length, 1);
   assert.deepEqual(ok.facts[0], { hole: 7, score: 4, score_basis: 'stated', putts: 2, gir: true, penalties: 0, shots: [{ club: '8 iron', target_yards: 140, actual_yards: 132, result: 'short of the green' }], summary: 'Bogey on the par 3.' }, 'no tee result on a par 3');
   assert.deepEqual(ok.unclear, ['maybe 7']);
   // no basis: the score is dropped but the rest stays
-  assert.deepEqual(validateCoach({ holes: [{ hole: 1, score: 5, putts: 2 }] }, ctx).facts, [{ hole: 1, putts: 2 }]);
+  assert.deepEqual(validateNotes({ holes: [{ hole: 1, score: 5, putts: 2 }] }, ctx).facts, [{ hole: 1, putts: 2 }]);
   // impossible things are dropped; a hole outside the round, a repeat, a hole with nothing in it
-  const w = validateCoach({ holes: [{ hole: 1, score: 99, score_basis: 'stated', putts: 40, tee_result: 'sideways', penalties: -1 }, { hole: 19, score: 4, score_basis: 'stated' }, { hole: 1, putts: 1 }, { hole: 3 }, { hole: 4, score: 3, score_basis: 'counted', putts: 3 }] }, ctx);
+  const w = validateNotes({ holes: [{ hole: 1, score: 99, score_basis: 'stated', putts: 40, tee_result: 'sideways', penalties: -1 }, { hole: 19, score: 4, score_basis: 'stated' }, { hole: 1, putts: 1 }, { hole: 3 }, { hole: 4, score: 3, score_basis: 'counted', putts: 3 }] }, ctx);
   assert.deepEqual(w.facts, [{ hole: 4, score: 3, score_basis: 'counted' }], 'putts can never be as many as the strokes');
-  const nine = coachCtx({ holes: coachCtx().holes.slice(9) });
-  assert.deepEqual(validateCoach({ holes: [{ hole: 3, putts: 2 }, { hole: 12, putts: 2 }] }, nine).facts, [{ hole: 12, putts: 2 }]);
-  assert.equal(validateCoach({}, ctx), null); assert.equal(validateCoach('x', ctx), null); assert.equal(validateCoach(null, ctx), null);
-  assert.deepEqual(validateCoach({ holes: [] }, ctx), { facts: [], unclear: [] });
-  assert.equal(validateCoach({ holes: Array.from({ length: 12 }, (_, i) => ({ hole: i + 1, putts: 2 })) }, ctx).facts.length, COACH_LIMITS.maxHoles);
+  const nine = notesCtx({ holes: notesCtx().holes.slice(9) });
+  assert.deepEqual(validateNotes({ holes: [{ hole: 3, putts: 2 }, { hole: 12, putts: 2 }] }, nine).facts, [{ hole: 12, putts: 2 }]);
+  assert.equal(validateNotes({}, ctx), null); assert.equal(validateNotes('x', ctx), null); assert.equal(validateNotes(null, ctx), null);
+  assert.deepEqual(validateNotes({ holes: [] }, ctx), { facts: [], unclear: [] });
+  assert.equal(validateNotes({ holes: Array.from({ length: 12 }, (_, i) => ({ hole: i + 1, putts: 2 })) }, ctx).facts.length, NOTES_LIMITS.maxHoles);
 });
 
-function coachMake(over = {}) {
+function notesMake(over = {}) {
   const lines = [], notes = [], seen = [];
   const m = make({
     getUserId: async (t) => (t === 'good' ? U2 : null), getMember: async (id) => (id === U2 ? { isAdmin: false } : null),
-    usage: async () => ({ ideaLast: null, memberHour: 0, dayTotal: 0, coachHour: 0, coachLast: null }),
-    loadCoachContext: async (uid, rid) => (uid === U2 && rid === RID ? coachCtx() : null),
-    saveCoachNote: async (row) => { notes.push(row); return 'note1'; },
+    usage: async () => ({ ideaLast: null, memberHour: 0, dayTotal: 0, notesHour: 0, notesLast: null }),
+    loadNotesContext: async (uid, rid) => (uid === U2 && rid === RID ? notesCtx() : null),
+    saveNote: async (row) => { notes.push(row); return 'note1'; },
     log: (e, d) => lines.push(JSON.stringify({ e, ...d })), ...over,
   });
   if (!over.callClaude) m.deps.callClaude = async (...a) => { seen.push(a); m.calls.claude++; return { input: { holes: [{ hole: 7, score: 4, score_basis: 'stated', putts: 2, gir: true, summary: 'Bogey, two putts.' }] }, inputTokens: 900, outputTokens: 120 }; };
   return { ...m, lines, notes, seen };
 }
-const note = (o = {}) => ({ action: 'coach_note', round_id: RID, hole: 7, text: 'bogey, tee shot on the green, two putts', ...o });
+const note = (o = {}) => ({ action: 'round_note', round_id: RID, hole: 7, text: 'bogey, tee shot on the green, two putts', ...o });
 
-test('coach handler: members only, own round only, then facts back; the note is saved privately and never logged', async () => {
-  let s = coachMake();
+test('notes handler: members only, own round only, then facts back; the note is saved privately and never logged', async () => {
+  let s = notesMake();
   assert.equal((await handle(req(note(), { token: '' }), s.deps)).status, 401);
-  for (const b of [note({ round_id: 'nope' }), note({ hole: 0 }), note({ hole: 19 }), note({ hole: 'x' }), note({ text: '' }), note({ text: '   ' }), note({ text: 'x'.repeat(COACH_LIMITS.maxChars + 1) })]) {
+  for (const b of [note({ round_id: 'nope' }), note({ hole: 0 }), note({ hole: 19 }), note({ hole: 'x' }), note({ text: '' }), note({ text: '   ' }), note({ text: 'x'.repeat(NOTES_LIMITS.maxChars + 1) })]) {
     assert.equal((await handle(req(b), s.deps)).status, 400);
   }
   assert.equal((await handle(req(note({ round_id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' })), s.deps)).status, 404, 'not a player in that round');
-  assert.equal((await handle(req(note({ hole: 3 })), coachMake({ loadCoachContext: async () => coachCtx({ holes: coachCtx().holes.slice(9) }) }).deps)).status, 400, 'a hole outside the round');
+  assert.equal((await handle(req(note({ hole: 3 })), notesMake({ loadNotesContext: async () => notesCtx({ holes: notesCtx().holes.slice(9) }) }).deps)).status, 400, 'a hole outside the round');
   assert.equal(s.calls.claude, 0); assert.equal(s.notes.length, 0);
   const r = await handle(req(note({ text: 'zebra-password-123 bogey, two putts' })), s.deps), b = await r.json();
   assert.equal(r.status, 200); assert.equal(b.ok, true); assert.equal(b.read, true); assert.equal(b.note_id, 'note1');
   assert.deepEqual(b.facts, [{ hole: 7, score: 4, score_basis: 'stated', putts: 2, gir: true, summary: 'Bogey, two putts.' }]);
   assert.equal(s.notes.length, 1); assert.deepEqual([s.notes[0].round_id, s.notes[0].member_id, s.notes[0].hole_number], [RID, U2, 7]); assert.match(s.notes[0].body, /zebra-password-123/);
   assert.deepEqual(s.notes[0].result.facts, b.facts);
-  assert.equal(s.calls.runs[0].kind, 'coach'); assert.equal(s.calls.runs[0].idea_id, null); assert.deepEqual(s.calls.finished, [true]);
+  assert.equal(s.calls.runs[0].kind, 'notes'); assert.equal(s.calls.runs[0].idea_id, null); assert.deepEqual(s.calls.finished, [true]);
   const [sys, user, tool, model, advisor, opts] = s.seen[0];
-  assert.equal(sys, COACH_SYSTEM); assert.equal(tool.name, COACH_TOOL.name); assert.equal(advisor, null, 'no advisor'); assert.equal(model, undefined, 'the default small model');
+  assert.equal(sys, NOTES_SYSTEM); assert.equal(tool.name, NOTES_TOOL.name); assert.equal(advisor, null, 'no advisor'); assert.equal(model, undefined, 'the default small model');
   assert.ok(user.includes('zebra-password-123') && !sys.includes('zebra')); assert.equal(opts.maxTokens, 1500);
   assert.ok(!s.lines.join('').includes('zebra-password-123'), 'what the golfer said is never logged');
 });
 
-test('coach handler: its own limits; if the note cannot be read it is still saved, and a failure says nothing secret', async () => {
-  const at = (o) => coachMake({ usage: async () => ({ ideaLast: null, memberHour: 0, dayTotal: 0, coachHour: 0, coachLast: null, ...o }) });
-  let s = at({ coachLast: new Date(NOW.getTime() - 1000).toISOString() });
+test('notes handler: its own limits; if the note cannot be read it is still saved, and a failure says nothing secret', async () => {
+  const at = (o) => notesMake({ usage: async () => ({ ideaLast: null, memberHour: 0, dayTotal: 0, notesHour: 0, notesLast: null, ...o }) });
+  let s = at({ notesLast: new Date(NOW.getTime() - 1000).toISOString() });
   assert.equal((await handle(req(note()), s.deps)).status, 429); assert.equal(s.calls.claude, 0);
-  s = at({ coachHour: COACH_LIMITS.memberHourly }); assert.equal((await handle(req(note()), s.deps)).status, 429);
+  s = at({ notesHour: NOTES_LIMITS.memberHourly }); assert.equal((await handle(req(note()), s.deps)).status, 429);
   s = at({ dayTotal: 300 }); assert.equal((await handle(req(note()), s.deps)).status, 429);
   s = at({ memberHour: 30, brainstormHour: 6, scanHour: 10 }); assert.equal((await handle(req(note()), s.deps)).status, 200); // the other limits do not block notes
-  s = coachMake({ callClaude: async () => { throw new Error('claude 500 key=sk-secret'); } });
+  s = notesMake({ callClaude: async () => { throw new Error('claude 500 key=sk-secret'); } });
   let r = await handle(req(note()), s.deps), b = await r.json();
   assert.equal(r.status, 200); assert.equal(b.read, false); assert.deepEqual(b.facts, []); assert.equal(s.notes.length, 1); assert.equal(s.notes[0].result, null);
   assert.deepEqual(s.calls.finished, [false]); assert.ok(!JSON.stringify(b).includes('sk-secret'), 'the member never sees the reason');
-  s = coachMake({ callClaude: async () => ({ input: 'not an object', inputTokens: 1, outputTokens: 1 }) });
+  s = notesMake({ callClaude: async () => ({ input: 'not an object', inputTokens: 1, outputTokens: 1 }) });
   b = await (await handle(req(note()), s.deps)).json(); assert.equal(b.read, false); assert.equal(s.notes.length, 1);
-  s = coachMake({ saveCoachNote: async () => { throw new Error('db down'); } });
+  s = notesMake({ saveNote: async () => { throw new Error('db down'); } });
   r = await handle(req(note()), s.deps); assert.equal(r.status, 500); assert.equal((await r.json()).error, 'The note could not be saved. Try again.');
 });

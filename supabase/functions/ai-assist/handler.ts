@@ -3,8 +3,8 @@
 import { BRAINSTORM_ADVISOR_GUIDE, BRAINSTORM_WEB_GUIDE, LIMITS, buildBrainstormPrompt, buildPrompt, cleanIn, existingQuestions, participantIds, planWrites, validateAnalysis, validateBrainstorm } from './logic.ts';
 import type { Bundle, Plan } from './logic.ts';
 import { handleSelfTest } from './selftest.ts';
-import { COACH_LIMITS, buildCoachPrompt, validateCoach } from './coach.ts';
-import type { CoachContext } from './coach.ts';
+import { NOTES_LIMITS, buildNotesPrompt, validateNotes } from './notes.ts';
+import type { NotesContext } from './notes.ts';
 import { ROUND_SYSTEM, ROUND_TOOL, SCAN_LIMITS, SCAN_SYSTEM, SCAN_TOOL, buildRoundContent, buildScanContent, mediaTypeOf, scanPathOk, validateRoundScan, validateScan } from './scan.ts';
 
 export type Limits = { cooldownSec: number; memberHourly: number; dailyCap: number };
@@ -21,18 +21,18 @@ export type Deps = {
   log?: (event: string, data: Record<string, unknown>) => void; // ids, counts, timings and safe reasons only: never member text or keys
   loadBlueprint?: () => Promise<string | null>; // the app blueprint from GitHub; never required, a failure just means no blueprint this time
   latestHumanCommentAt: (ideaId: string) => Promise<string | null>;
-  usage: (ideaId: string | null, memberId: string, sinceHour: string, sinceDay: string) => Promise<{ ideaLast: string | null; memberHour: number; dayTotal: number; brainstormHour?: number; brainstormLast?: string | null; scanHour?: number; scanLast?: string | null; coachHour?: number; coachLast?: string | null }>;
+  usage: (ideaId: string | null, memberId: string, sinceHour: string, sinceDay: string) => Promise<{ ideaLast: string | null; memberHour: number; dayTotal: number; brainstormHour?: number; brainstormLast?: string | null; scanHour?: number; scanLast?: string | null; notesHour?: number; notesLast?: string | null }>;
   loadBoard?: () => Promise<{ title: string; status: string; summary?: string | null }[]>; // the ideas on the board, for brainstorming
   loadFeatures?: () => Promise<{ name: string; description: string; version?: string | null }[]>; // what is built, for brainstorming
   webSearch?: boolean; // brainstorm may search the web (AI_WEB_SEARCH=off turns it off)
-  recordRun: (row: { idea_id: string | null; kind?: 'idea' | 'brainstorm' | 'scan' | 'coach'; member_id: string; ok: boolean | null; input_tokens: number | null; output_tokens: number | null }) => Promise<string | null>;
+  recordRun: (row: { idea_id: string | null; kind?: 'idea' | 'brainstorm' | 'scan' | 'notes'; member_id: string; ok: boolean | null; input_tokens: number | null; output_tokens: number | null }) => Promise<string | null>;
   finishRun: (runId: string | null, ok: boolean, inputTokens: number | null, outputTokens: number | null) => Promise<void>;
   callClaude: (system: string, user: string | unknown[], tool: unknown, model?: string, advisor?: string | null, opts?: { advisorGuide?: string; maxTokens?: number; webSearch?: boolean; webGuide?: string }) => Promise<{ input: unknown; inputTokens: number | null; outputTokens: number | null; advisor?: string | null; advisorCalls?: number; advisorErrors?: string[]; advisorModelSeen?: string | null; advisorInputTokens?: number; advisorOutputTokens?: number; webSearches?: number; webErrors?: string[]; degraded?: string[]; fellBack?: boolean; fallbackReason?: string | null }>;
   save: (ideaId: string, plan: Plan) => Promise<void>;
   loadPhoto?: (path: string) => Promise<{ data: string; mediaType: string; bytes: number } | null>; // a scorecard photo from storage, as base64
   loadScanSample?: () => Promise<{ data: string; mediaType: string } | null>; // the self-test's made-up scorecard
-  loadCoachContext?: (userId: string, roundId: string) => Promise<CoachContext | null>; // the round's holes and this member's own entries; null if they are not a player in it
-  saveCoachNote?: (row: { round_id: string; member_id: string; hole_number: number; body: string; result: unknown | null }) => Promise<string | null>; // the member's private note
+  loadNotesContext?: (userId: string, roundId: string) => Promise<NotesContext | null>; // the round's holes and this member's own entries; null if they are not a player in it
+  saveNote?: (row: { round_id: string; member_id: string; hole_number: number; body: string; result: unknown | null }) => Promise<string | null>; // the member's private note
   scanModel?: string; // the model that reads scorecards (AI_SCAN_MODEL; a stronger reader than the default)
 };
 
@@ -80,8 +80,8 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   // A played round: a filled-in card read into a draft for "Import a round" (same limits as scan_card).
   if (body && body.action === 'scan_round') return scanFlow(deps, userId, body.paths, log, 'round');
 
-  // Coach note: a dictated note about the hole they are on, turned into scorecard facts (see coachFlow below).
-  if (body && body.action === 'coach_note') return coachFlow(deps, userId, body, log);
+  // Note: a dictated note about the hole they are on, turned into scorecard facts (see notesFlow below).
+  if (body && body.action === 'round_note') return notesFlow(deps, userId, body, log);
 
   // 2. What are they asking about?
   if (badBody || !body || typeof body !== 'object') return json(400, { error: 'Bad request.' });
@@ -253,31 +253,31 @@ async function scanFlow(deps: Deps, userId: string, pathsIn: unknown, log: (e: s
   return json(200, { ok: true, draft });
 }
 
-// ---------------------------------------------------------------- coach notes
-async function coachFlow(deps: Deps, userId: string, b: { round_id?: unknown; hole?: unknown; text?: unknown }, log: (e: string, d: Record<string, unknown>) => void): Promise<Response> {
+// ---------------------------------------------------------------- notes
+async function notesFlow(deps: Deps, userId: string, b: { round_id?: unknown; hole?: unknown; text?: unknown }, log: (e: string, d: Record<string, unknown>) => void): Promise<Response> {
   const roundId = typeof b.round_id === 'string' && UUID.test(b.round_id) ? b.round_id : '';
   const hole = typeof b.hole === 'number' && Number.isInteger(b.hole) && b.hole >= 1 && b.hole <= 18 ? b.hole : 0;
   const text = typeof b.text === 'string' ? b.text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim() : '';
-  if (!roundId || !hole || !text || text.length > COACH_LIMITS.maxChars || !deps.loadCoachContext || !deps.saveCoachNote) {
-    log('bad_request', { member_id: userId, which: 'coach' });
+  if (!roundId || !hole || !text || text.length > NOTES_LIMITS.maxChars || !deps.loadNotesContext || !deps.saveNote) {
+    log('bad_request', { member_id: userId, which: 'notes' });
     return json(400, { error: 'Bad note.' });
   }
-  const ctx = await deps.loadCoachContext(userId, roundId).catch(() => null);
+  const ctx = await deps.loadNotesContext(userId, roundId).catch(() => null);
   if (!ctx) return json(404, { error: 'That round was not found.' });
   if (!ctx.holes.some((h) => h.number === hole)) return json(400, { error: 'That hole is not in this round.' });
 
   const now = deps.now();
   const u = await deps.usage(null, userId, new Date(now.getTime() - 3600_000).toISOString(), new Date(now.getTime() - 86_400_000).toISOString());
-  if (u.coachLast && now.getTime() - new Date(u.coachLast).getTime() < COACH_LIMITS.cooldownSec * 1000) {
-    log('limit', { member_id: userId, which: 'coach_cooldown' });
-    return json(429, { error: 'One moment.', retry_after: COACH_LIMITS.cooldownSec });
+  if (u.notesLast && now.getTime() - new Date(u.notesLast).getTime() < NOTES_LIMITS.cooldownSec * 1000) {
+    log('limit', { member_id: userId, which: 'notes_cooldown' });
+    return json(429, { error: 'One moment.', retry_after: NOTES_LIMITS.cooldownSec });
   }
-  if ((u.coachHour ?? 0) >= COACH_LIMITS.memberHourly) { log('limit', { member_id: userId, which: 'coach_hour' }); return json(429, { error: 'That is a lot of notes this hour. They are saved on your phone: try again a bit later.', retry_after: 300 }); }
+  if ((u.notesHour ?? 0) >= NOTES_LIMITS.memberHourly) { log('limit', { member_id: userId, which: 'notes_hour' }); return json(429, { error: 'That is a lot of notes this hour. They are saved on your phone: try again a bit later.', retry_after: 300 }); }
   if (u.dayTotal >= deps.limits.dailyCap) { log('limit', { member_id: userId, which: 'day' }); return json(429, { error: 'The assistant has reached its limit for today.', retry_after: 3600 }); }
 
-  const runId = await deps.recordRun({ idea_id: null, kind: 'coach', member_id: userId, ok: null, input_tokens: null, output_tokens: null });
-  const prompt = buildCoachPrompt(ctx, hole, text.replace(/</g, '‹').replace(/>/g, '›').slice(0, COACH_LIMITS.maxChars));
-  log('coach_start', { member_id: userId, hole, chars: text.length });
+  const runId = await deps.recordRun({ idea_id: null, kind: 'notes', member_id: userId, ok: null, input_tokens: null, output_tokens: null });
+  const prompt = buildNotesPrompt(ctx, hole, text.replace(/</g, '‹').replace(/>/g, '›').slice(0, NOTES_LIMITS.maxChars));
+  log('notes_start', { member_id: userId, hole, chars: text.length });
   const t0 = now.getTime();
   let read: { facts: unknown[]; unclear: string[] } | null = null;
   let tokens: [number | null, number | null] = [null, null];
@@ -285,17 +285,17 @@ async function coachFlow(deps: Deps, userId: string, b: { round_id?: unknown; ho
     // No advisor and no web: this is reading one short note. The default (small, fast) model is plenty.
     const result = await deps.callClaude(prompt.system, prompt.user, prompt.tool, undefined, null, { maxTokens: 1500 });
     tokens = [result.inputTokens, result.outputTokens];
-    log('claude_ok', { member_id: userId, which: 'coach', ms: deps.now().getTime() - t0, input_tokens: result.inputTokens, output_tokens: result.outputTokens });
-    read = validateCoach(result.input, ctx);
-    if (!read) log('bad_answer', { member_id: userId, which: 'coach' });
+    log('claude_ok', { member_id: userId, which: 'notes', ms: deps.now().getTime() - t0, input_tokens: result.inputTokens, output_tokens: result.outputTokens });
+    read = validateNotes(result.input, ctx);
+    if (!read) log('bad_answer', { member_id: userId, which: 'notes' });
   } catch (e) {
-    log('claude_error', { member_id: userId, which: 'coach', reason: safeReason(e), ms: deps.now().getTime() - t0 });
+    log('claude_error', { member_id: userId, which: 'notes', reason: safeReason(e), ms: deps.now().getTime() - t0 });
   }
   await deps.finishRun(runId, !!read, tokens[0], tokens[1]).catch(() => {});
   // The note is kept either way (privately): even if it could not be read now, it is there for later.
   let noteId: string | null = null;
-  try { noteId = await deps.saveCoachNote({ round_id: roundId, member_id: userId, hole_number: hole, body: text, result: read }); }
-  catch (e) { log('save_error', { member_id: userId, which: 'coach', reason: safeReason(e) }); return json(500, { error: 'The note could not be saved. Try again.' }); }
-  log('coach_done', { member_id: userId, read: !!read, facts: read ? read.facts.length : 0 });
+  try { noteId = await deps.saveNote({ round_id: roundId, member_id: userId, hole_number: hole, body: text, result: read }); }
+  catch (e) { log('save_error', { member_id: userId, which: 'notes', reason: safeReason(e) }); return json(500, { error: 'The note could not be saved. Try again.' }); }
+  log('notes_done', { member_id: userId, read: !!read, facts: read ? read.facts.length : 0 });
   return json(200, { ok: true, note_id: noteId, read: !!read, facts: read ? read.facts : [], unclear: read ? read.unclear : [] });
 }

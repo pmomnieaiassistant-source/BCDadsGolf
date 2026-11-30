@@ -8,7 +8,7 @@ import type { Bundle } from './logic.ts';
 import { BLUEPRINT_URL, makeBlueprintLoader } from './blueprint.ts';
 const SCAN_SAMPLE_URL = BLUEPRINT_URL.replace('BLUEPRINT.md', 'selftest-scorecard.png');
 import { makeClaude } from './claude.ts';
-import { holeNumbersInPlay } from './coach.ts';
+import { holeNumbersInPlay } from './notes.ts';
 
 const env = (k: string, d = ''): string => Deno.env.get(k) ?? d;
 const num = (k: string, d: number): number => { const n = Number(env(k)); return Number.isFinite(n) && n > 0 ? n : d; };
@@ -102,14 +102,14 @@ const deps: Deps = {
     const bLast = await db.from('ai_runs').select('created_at').eq('member_id', memberId).or('kind.eq.brainstorm,and(kind.is.null,idea_id.is.null)').order('created_at', { ascending: false }).limit(1);
     const sHour = await kindHour(db.from('ai_runs').select('id', { count: 'exact', head: true }).eq('kind', 'scan'));
     const sLast = await db.from('ai_runs').select('created_at').eq('member_id', memberId).eq('kind', 'scan').order('created_at', { ascending: false }).limit(1);
-    const cHour = await kindHour(db.from('ai_runs').select('id', { count: 'exact', head: true }).eq('kind', 'coach'));
-    const cLast = await db.from('ai_runs').select('created_at').eq('member_id', memberId).eq('kind', 'coach').order('created_at', { ascending: false }).limit(1);
+    const cHour = await kindHour(db.from('ai_runs').select('id', { count: 'exact', head: true }).eq('kind', 'notes'));
+    const cLast = await db.from('ai_runs').select('created_at').eq('member_id', memberId).eq('kind', 'notes').order('created_at', { ascending: false }).limit(1);
     const first = (r: any) => (r.data && r.data[0] ? r.data[0].created_at : null);
-    return { coachHour: cHour.count || 0, coachLast: first(cLast), ideaLast: first(last), memberHour: hour.count || 0, dayTotal: day.count || 0, brainstormHour: bHour.count || 0, brainstormLast: first(bLast), scanHour: sHour.count || 0, scanLast: first(sLast) };
+    return { notesHour: cHour.count || 0, notesLast: first(cLast), ideaLast: first(last), memberHour: hour.count || 0, dayTotal: day.count || 0, brainstormHour: bHour.count || 0, brainstormLast: first(bLast), scanHour: sHour.count || 0, scanLast: first(sLast) };
   },
 
-  // Coach notes: the round's holes and this member's own entries (only for a player in the round), and saving the private note.
-  async loadCoachContext(userId, roundId) {
+  // Notes: the round's holes and this member's own entries (only for a player in the round), and saving the private note.
+  async loadNotesContext(userId, roundId) {
     const { data: rp } = await db.from('round_players').select('member_id').eq('round_id', roundId).eq('member_id', userId).maybeSingle();
     if (!rp) return null;
     const { data: round } = await db.from('rounds').select('id,status,holes_played,start_hole,course_id,tee_id,course:courses(name),tee:tees(name)').eq('id', roundId).maybeSingle();
@@ -136,8 +136,8 @@ const deps: Deps = {
     };
   },
 
-  async saveCoachNote(row) {
-    const { data, error } = await db.from('coach_notes').insert(row).select('id').single();
+  async saveNote(row) {
+    const { data, error } = await db.from('round_notes').insert(row).select('id').single();
     if (error) throw error;
     return data ? data.id : null;
   },

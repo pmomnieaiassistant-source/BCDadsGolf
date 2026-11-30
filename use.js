@@ -69,6 +69,7 @@
   async function render(r) {
     const p = r.u || [];
     if (!(p[0] === 'round' && p[1] === U.liveId)) stopLive();
+    if (!(p[0] === 'round' && p[1])) { document.getElementById('coachfab')?.remove(); document.getElementById('coachundo')?.classList.remove('show'); U.coachUndo = null; }
     try {
       if (p[0] === 'start') return await startView(r);
       if (p[0] === 'round' && p[1]) return await roundView(r, p[1], p[2] || '');
@@ -300,7 +301,7 @@
       if (op.del) delete m[op.row.hole_number]; else m[op.row.hole_number] = op.row;
     }
   }
-  function enqueue(op) { const q = qLoad().filter((x) => qKey(x.row) !== qKey(op.row)); q.push(op); qSave(q); flush(); }
+  function enqueue(op) { op.at = op.at || Date.now(); const q = qLoad().filter((x) => qKey(x.row) !== qKey(op.row)); q.push(op); qSave(q); flush(); coachMarker(); }
   const offlineErr = (e) => !navigator.onLine || /fetch|network|load failed|timed? ?out/i.test(e?.message || '') || e?.name === 'TypeError';
   async function flush() {
     if (U.flushing) return; U.flushing = true;
@@ -318,10 +319,11 @@
         q = qLoad().filter((x) => !(qKey(x.row) === qKey(op.row) && JSON.stringify(x) === JSON.stringify(op)));
         qSave(q);
       }
-    } finally { U.flushing = false; }
+    } finally { U.flushing = false; coachMarker(); }
   }
-  window.addEventListener('online', flush);
-  setInterval(() => { if (qLoad().length && navigator.onLine) flush(); }, 20000);
+  window.addEventListener('online', () => { flush(); coachFlush(); });
+  setInterval(() => { if (qLoad().length && navigator.onLine) flush(); if (cqLoad().length && navigator.onLine) coachFlush(); }, 20000);
+  setInterval(coachMarker, 3000);
 
   // Live: other phones' scores appear as they are entered (realtime, with a slow poll as a fallback).
   function startLive(id) {
@@ -361,6 +363,7 @@
       U.hole[id] = c.round.status === 'complete' ? 0 : Math.max(0, open);
     }
     redraw();
+    coachApplyPending(id);
   }
   function redraw() {
     const c = U.cur, el = $('#uv'); if (!c || !el) return;
@@ -371,6 +374,7 @@
       <div class="segs tabs3" style="--n:3">${tab('hole', 'Hole')}${tab('card', 'Card')}${tab('standings', 'Standings')}</div>`;
     const body = U.view === 'card' ? cardHTML(c) : U.view === 'standings' ? standingsHTML(c) : holeHTML(c);
     el.innerHTML = head + body;
+    coachFab();
   }
 
   // One player's score so far: to par and through how many holes.
@@ -458,6 +462,13 @@
     const row = { round_id: c.round.id, member_id: mid, hole_number: n, strokes: cur?.strokes ?? h.par, putts: cur?.putts ?? null, tee_result: cur?.tee_result ?? null,
       strokes_to_green: cur?.strokes_to_green ?? null, penalties: cur?.penalties ?? null, gir_override: cur?.gir_override ?? null, ...patch };
     row.strokes = Math.max(1, Math.min(20, row.strokes));
+    if (!cur && mid === me()) { // stats from a coach note that came before this hole had a score
+      const st = stashTake(c.round.id, n);
+      if (st) {
+        for (const k of ['putts', 'tee_result', 'penalties']) if (st[k] != null && !(k in patch)) row[k] = st[k];
+        if (st.gir != null && !('gir_override' in patch)) row.gir_override = G.gir({ strokes: row.strokes, putts: row.putts }, h.par) === st.gir ? null : st.gir;
+      }
+    }
     (c.scores[mid] = c.scores[mid] || {})[n] = row;
     B.haptic(); enqueue({ row }); redraw();
   }
@@ -478,6 +489,151 @@
     if (k === 'gir') { // automatic, then Yes, then No, then back to automatic
       const o = s?.gir_override; return setScore(mid, h.number, { gir_override: o === null || o === undefined ? true : o === true ? false : null });
     }
+  }
+
+  // ---------------------------------------------------------------- Coach notes
+  // A pencil button at the bottom right of every round screen opens a note sheet and starts listening (or you tap the keyboard's
+  // microphone). Save sends the note to the assistant, which reads it as golf, and the facts it finds (score, putts, tee shot, green,
+  // penalties) go onto YOUR card for that hole with an Undo line. Notes are for the hole on screen unless the golfer says otherwise.
+  const CQKEY = 'press.coachq', CSKEY = 'press.coachstash', CAKEY = 'press.coachapply', STUCK_MS = 15000;
+  const jget = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || d); } catch (_) { return JSON.parse(d); } };
+  const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
+  const cqLoad = () => jget(CQKEY, '[]'), cqSave = (q) => jset(CQKEY, q);
+  const stashPut = (rid, n, st) => { const all = jget(CSKEY, '{}'); (all[rid] = all[rid] || {})[n] = { ...(all[rid][n] || {}), ...st }; jset(CSKEY, all); };
+  const stashTake = (rid, n) => { const all = jget(CSKEY, '{}'); const st = all[rid]?.[n]; if (!st) return null; delete all[rid][n]; jset(CSKEY, all); return st; };
+  const scoreWord = (score, par) => { const d = score - par; return score === 1 ? 'hole in one' : d <= -3 ? 'albatross' : d === -2 ? 'eagle' : d === -1 ? 'birdie' : d === 0 ? 'par' : d === 1 ? 'bogey' : d === 2 ? 'double bogey' : `+${d}`; };
+
+  const onRound = (id) => B.route().u?.[0] === 'round' && B.route().u?.[1] === id && U.cur?.round.id === id; // that round's screen is showing
+  function coachFab() {
+    const c = U.cur, el = document.getElementById('coachfab');
+    const show = c && B.route().u?.[0] === 'round' && c.round.status === 'in_progress' && c.players.some((p) => p.member_id === me());
+    document.body.classList.toggle('coach-on', !!show); // leaves room at the bottom of the page so the pencil never covers the last row
+    if (!show) { el?.remove(); return; }
+    if (!el) document.body.insertAdjacentHTML('beforeend', `<button id="coachfab" class="coach-fab" data-u="coach-open" aria-label="Coach notes">${icon('edit', 24)}<i class="dot"></i></button>`);
+    coachMarker();
+  }
+  // A tiny dot on the pencil when scores or notes have been waiting for signal for a while. No message, nothing moves.
+  function coachMarker() {
+    const el = document.getElementById('coachfab'); if (!el) return;
+    const ops = [...qLoad(), ...cqLoad()], oldest = ops.reduce((a, x) => Math.min(a, x.at || 0), Infinity);
+    const stuck = ops.length > 0 && Date.now() - oldest >= STUCK_MS;
+    el.classList.toggle('stuck', stuck);
+    el.setAttribute('aria-label', stuck ? 'Coach notes. Some scores or notes have not been sent yet; they are saved on this phone.' : 'Coach notes');
+  }
+
+  function coachOpen() {
+    const c = U.cur; if (!c) return;
+    const hole = c.holes[Math.min(U.hole[c.round.id] || 0, c.holes.length - 1)].number;
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const sh = B.sheet(`<div class="sh-head"><button class="cancel" data-x>Cancel</button><h2>Coach notes</h2><button class="btn" id="cnsave">Save</button></div>
+      <p class="coach-for">Unless you say otherwise, these notes are for <b>hole ${hole}</b>. To talk about another hole, say so: "on hole 3 I actually three-putted".</p>
+      <div class="coach-box"><textarea id="cntext" rows="6" maxlength="2000" aria-label="Your note" placeholder="Talk or type. For example: bogey, drove it right, 8 iron from 140 landed short, two putts."></textarea>
+        ${SR ? `<button class="mic" id="cnmic" type="button" aria-pressed="false" aria-label="Start talking">${icon('mic', 22)}</button>` : ''}</div>
+      <p class="muted sm" id="cnhint">${SR ? '' : 'Tap the microphone on your keyboard to talk.'}</p>`);
+    const ta = $('#cntext', sh.el), mic = $('#cnmic', sh.el), hint = $('#cnhint', sh.el);
+    if (U.coachDraft?.round === c.round.id) ta.value = U.coachDraft.text;
+    let rec = null, saved = false;
+    const listening = (on) => { mic?.classList.toggle('on', on); mic?.setAttribute('aria-pressed', on); mic?.setAttribute('aria-label', on ? 'Stop talking' : 'Start talking'); hint.textContent = on ? 'Listening... tap the microphone when you are done.' : (SR && !mic?.classList.contains('hidden') ? '' : 'Tap the microphone on your keyboard to talk.'); };
+    const stop = () => { try { rec?.stop(); } catch (_) {} rec = null; listening(false); };
+    const start = () => {
+      if (!SR) return false;
+      try {
+        rec = new SR(); rec.lang = 'en-US'; rec.continuous = true; rec.interimResults = true;
+        const base = ta.value ? ta.value.replace(/\s+$/, '') + ' ' : '';
+        rec.onresult = (e) => { let t = ''; for (let k = 0; k < e.results.length; k++) t += e.results[k][0].transcript; ta.value = (base + t).slice(0, 2000); };
+        rec.onerror = (e) => { if (/not-allowed|service-not-allowed|audio-capture|language-not-supported/.test(e.error || '')) mic?.classList.add('hidden'); rec = null; listening(false); ta.focus(); };
+        rec.onend = () => { rec = null; listening(false); };
+        rec.start(); listening(true); return true;
+      } catch (_) { rec = null; listening(false); return false; }
+    };
+    if (!start()) ta.focus(); // no listening here: the keyboard opens, and its microphone does the same job
+    if (mic) mic.onclick = () => (rec ? stop() : start());
+    $('[data-x]', sh.el).onclick = () => { saved = true; U.coachDraft = null; stop(); sh.close(); };
+    $('#cnsave', sh.el).onclick = () => {
+      const text = ta.value.trim(); saved = true; U.coachDraft = null; stop(); sh.close();
+      if (text) coachQueue({ round_id: c.round.id, hole, text });
+    };
+    // closed by tapping outside or swiping down: keep what was said for the next time
+    const watch = setInterval(() => { if (document.body.contains(sh.el)) return; clearInterval(watch); stop(); if (!saved && ta.value.trim()) U.coachDraft = { round: c.round.id, text: ta.value }; }, 400);
+  }
+
+  function coachQueue(n) {
+    const q = cqLoad(); q.push({ id: crypto.randomUUID(), at: Date.now(), ...n }); cqSave(q);
+    toast('Note saved'); coachFlush(); coachMarker();
+  }
+  let cFlushing = false;
+  async function coachFlush() {
+    if (cFlushing) return; cFlushing = true;
+    try {
+      let q = cqLoad();
+      while (q.length) {
+        const op = q[0]; let data = null, error = null;
+        try { ({ data, error } = await sb.functions.invoke('ai-assist', { body: { action: 'coach_note', round_id: op.round_id, hole: op.hole, text: op.text } })); } catch (e) { error = e; }
+        if (error) {
+          const status = error?.context?.status; let msg = ''; try { msg = (await error.context.json()).error; } catch (_) {}
+          if (![400, 403, 404].includes(status)) break; // no signal, too soon, or a hiccup: the note stays on the phone and goes later
+          toast(msg || 'A note could not be sent.'); // this note can never be read (for example its round is gone): let it go
+        } else if (data?.ok) coachApply(op, data);
+        q = cqLoad().filter((x) => x.id !== op.id); cqSave(q);
+      }
+    } finally { cFlushing = false; coachMarker(); }
+  }
+
+  // The facts from a note go onto my card for that hole (when its round is on screen; otherwise when it is next opened).
+  function coachApply(op, data) {
+    const facts = (data.facts || []).filter((f) => f && f.hole >= 1 && f.hole <= 18);
+    if (!facts.length) { toast(data.read === false ? 'Note saved. It could not be read just now.' : 'Note saved'); return; }
+    if (onRound(op.round_id)) coachApplyNow(op.round_id, facts);
+    else { const all = jget(CAKEY, '[]'); all.push({ round_id: op.round_id, facts }); jset(CAKEY, all); }
+  }
+  function coachApplyPending(id) {
+    const all = jget(CAKEY, '[]'), mine = all.filter((x) => x.round_id === id);
+    if (!mine.length) return;
+    jset(CAKEY, all.filter((x) => x.round_id !== id));
+    coachApplyNow(id, mine.flatMap((x) => x.facts));
+  }
+  function coachApplyNow(roundId, facts) {
+    const c = U.cur, mid = me(), lines = [], undo = [];
+    for (const f of facts) {
+      const h = c.holes.find((x) => x.number === f.hole); if (!h) continue;
+      const cur = c.scores[mid]?.[f.hole], before = cur ? { ...cur } : null;
+      const stats = {};
+      if (f.putts != null) stats.putts = f.putts;
+      if (f.tee_result && h.par > 3) stats.tee_result = f.tee_result;
+      if (f.penalties != null) stats.penalties = f.penalties;
+      const scored = f.score != null || !!cur;
+      if (scored) {
+        const patch = { ...stats };
+        if (f.score != null) patch.strokes = f.score;
+        if (f.gir != null) { // the green in regulation is worked out from the score and putts; only set it by hand when the note says something different
+          const auto = G.gir({ strokes: f.score ?? cur.strokes, putts: stats.putts ?? cur?.putts ?? null }, h.par);
+          patch.gir_override = auto === f.gir ? null : f.gir;
+        }
+        setScore(mid, f.hole, patch);
+      } else stashPut(roundId, f.hole, { ...stats, gir: f.gir ?? null });
+      const bits = [f.score != null ? `${scoreWord(f.score, h.par)} (${f.score})` : '', f.putts != null ? `${f.putts} putt${f.putts === 1 ? '' : 's'}` : '',
+        f.tee_result ? `tee shot ${f.tee_result === 'fairway' ? 'in the fairway' : 'missed ' + f.tee_result}` : '', f.gir != null ? (f.gir ? 'green in regulation' : 'missed the green') : '',
+        f.penalties ? `${f.penalties} penalt${f.penalties === 1 ? 'y' : 'ies'}` : ''].filter(Boolean);
+      if (!bits.length) continue;
+      lines.push(`<b>Hole ${f.hole}</b> ${esc(bits.join(' · '))}${scored ? '' : ' <span class="muted">(no score yet: these go on the card when you score it)</span>'}`);
+      undo.push({ hole: f.hole, before, stashed: !scored });
+    }
+    if (!lines.length) { toast('Note saved'); return; }
+    U.coachUndo = { roundId, undo };
+    let el = document.getElementById('coachundo');
+    if (!el) { document.body.insertAdjacentHTML('beforeend', '<div id="coachundo" class="coach-undo" role="status"></div>'); el = document.getElementById('coachundo'); }
+    el.innerHTML = `<div class="cu-lines">${lines.join('<br>')}</div><button class="lk" data-u="coach-undo">Undo</button>`;
+    el.classList.add('show'); clearTimeout(U.coachUndoTimer); U.coachUndoTimer = setTimeout(() => { el.classList.remove('show'); U.coachUndo = null; }, 12000);
+  }
+  function coachUndo() {
+    const u = U.coachUndo, c = U.cur, mid = me(); if (!u || !c || !onRound(u.roundId)) return;
+    for (const x of [...u.undo].reverse()) {
+      if (x.stashed) { stashTake(u.roundId, x.hole); continue; }
+      if (!x.before) { clearScore(mid, x.hole); continue; }
+      const b = x.before;
+      setScore(mid, x.hole, { strokes: b.strokes, putts: b.putts ?? null, tee_result: b.tee_result ?? null, strokes_to_green: b.strokes_to_green ?? null, penalties: b.penalties ?? null, gir_override: b.gir_override ?? null });
+    }
+    U.coachUndo = null; document.getElementById('coachundo')?.classList.remove('show'); toast('Note undone');
   }
 
   // The whole card: every player, every hole, out, in and total.
@@ -1318,6 +1474,8 @@
     if (['paid', 'void', 'settle-with'].includes(k)) return tabAct(v, a);
     if (k === 'tab-add') return tabAddSheet();
     if (k === 'hcp-edit') return handicapSheet();
+    if (k === 'coach-open') return coachOpen();
+    if (k === 'coach-undo') return coachUndo();
     if (k === 'imp-scan') return $('#impfile')?.click();
     if (k === 'imp-type') { U.imp = { ...impBlank(), step: 'edit' }; return drawImport(); }
     if (k === 'imp-cancel') { U.imp = impBlank(); return drawImport(); }

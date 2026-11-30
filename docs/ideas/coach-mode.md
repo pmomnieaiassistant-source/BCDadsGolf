@@ -1,6 +1,6 @@
 # Coach mode (parked idea, Paul, 30 Nov 2026)
 
-**Status: not started. Build only when Paul says so.** Written up from a strategy chat; nothing was implemented.
+**Status: phase 1 built in 0.11.0** (the pencil button, the note sheet with listening or keyboard dictation, the assistant filling the card with an Undo, private saved notes, the offline marker). Still to do, only when Paul says so: the written round summary, coaching analysis, "last time on this hole", ghost mode, and real audio recording if dictation is not enough.
 
 ## The idea
 

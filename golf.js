@@ -94,6 +94,9 @@
     }
     return out;
   };
+  // Score differential (World Handicap System): (113 / slope) x (adjusted gross - course rating), to one decimal. A 9-hole score
+  // uses the 9-hole rating. The database works out the same number when a round is imported (add_past_round).
+  G.differential = (gross, rating, slope) => (gross > 0 && rating > 0 && slope > 0 ? Math.round((113 / slope) * (gross - rating) * 10) / 10 : null);
   G.toParText = (n) => (n === 0 ? 'E' : n > 0 ? `+${n}` : `${n}`);
   G.pct = (a, b) => (b ? Math.round((100 * a) / b) : null);
 

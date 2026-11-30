@@ -77,6 +77,7 @@
       if (p[0] === 'courses' && p[1]) return await courseView(r, p[1]);
       if (p[0] === 'courses') return await coursesView(r);
       if (p[0] === 'ledger' || p[0] === 'tab') return await tabView(r); // #/use/tab is the old address
+      if (HOME.includes(p[0]) && p[1] === 'rounds' && p[2] === 'import') return await importView(r);
       if (HOME.includes(p[0]) && p[1] === 'rounds') return await roundsView(r);
       if (HOME.includes(p[0]) && p[1] === 'accounts') return await accountsView(r);
       if (HOME.includes(p[0])) return await meView(r);
@@ -1009,7 +1010,8 @@
         <span class="muted sm">${esc(longDate(i.p.played_on))} · ${sideText(i.p.side, i.p.holes, i.p.holes_played)}${i.p.tee_name ? ` · ${esc(i.p.tee_name)} tees` : ''}</span>
         <span class="muted sm">${i.p.differential !== null ? `Differential ${esc(String(Number(i.p.differential).toFixed(1)))}` : ''}${i.p.source === 'ghin' ? `${i.p.differential !== null ? ' · ' : ''}from GHIN` : ''}</span></div>${roundRight(i.sm)}</summary>
         <div class="pround-body">${pastCardHTML(i.p, i.sm)}
-        <p class="muted sm" style="margin:6px 2px 0">${[i.p.course_rating ? `Rating ${i.p.course_rating}` : '', i.p.slope ? `slope ${i.p.slope}` : '', i.p.index_before !== null ? `index going in ${fmtIndex(i.p.index_before)}` : ''].filter(Boolean).join(' · ')}</p></div></details>`
+        <p class="muted sm" style="margin:6px 2px 0">${[i.p.course_rating ? `Rating ${i.p.course_rating}` : '', i.p.slope ? `slope ${i.p.slope}` : '', i.p.index_before !== null ? `index going in ${fmtIndex(i.p.index_before)}` : '', i.p.source === 'manual' ? 'typed in' : i.p.source === 'scan' ? 'from a scorecard photo' : ''].filter(Boolean).join(' · ')}</p>
+        ${i.p.member_id === me() && (i.p.source === 'manual' || i.p.source === 'scan') ? `<button class="lk sm" data-u="rm-round:${i.p.id}">Remove this round</button>` : ''}</div></details>`
     : `<button class="rcard" data-go="#/use/round/${i.x.round_id}/standings"><div class="rc-main"><b>${esc(i.x.round.course?.name || 'Course')}</b>
         <span class="muted sm">${esc(longDate(i.x.round.played_on))} · ${i.x.round.holes_played === 9 ? (i.x.round.start_hole === 10 ? 'Back 9' : 'Front 9') : '18 holes'}${i.x.round.tee?.name ? ` · ${esc(i.x.round.tee.name)} tees` : ''}</span>
         <span class="muted sm">Played in The Press</span></div>${roundRight(i.sm)}</button>`;
@@ -1027,6 +1029,7 @@
         <div><b>${st.fairways}</b><span>fairways</span></div><div><b>${st.greens}</b><span>greens</span></div>
         <div><b>${st.bestDiff}</b><span>best differential</span></div></div>
       <p class="muted sm" style="margin:4px">Averages and the best differential count rounds where every hole was played. Fairways, greens and putts count only holes where they were recorded.${past.some((p) => p.source === 'ghin') ? ' GHIN scores are adjusted gross, as posted.' : ''}</p>
+      <button class="btn big" data-go="#/use/home/rounds/import">${icon('plus', 20)}Import a round</button>
       <h3 class="sec">Every round</h3>${items.map(roundRow).join('') || '<p class="muted empty-s">No rounds yet.</p>'}`;
   }
 
@@ -1106,6 +1109,152 @@
     catch (e) { toastFail(e); btn.disabled = false; }
   }
 
+  // ---------------------------------------------------------------- Import a round: typed in, or read from a photo of the card
+  // A draft lives in U.imp until Save. The database (add_past_round) works out the gross from the hole scores and the differential.
+  const impBlank = () => ({ step: 'choose', source: 'manual', played_on: todayISO(), course_name: '', tee_name: '', course_rating: '', slope: '',
+    side: 'all', detail: 'holes', pars: Array(18).fill(''), si: Array(18).fill(''), scores: Array(18).fill(''), putts: Array(18).fill(''), gross: '', notes: [], players: null, player: 0, scan: null });
+  const impHoles = (d) => (d.side === 'all' ? [...Array(18).keys()] : d.side === 'back' ? [9, 10, 11, 12, 13, 14, 15, 16, 17] : [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  const numOrNull = (v) => (v === '' || v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v));
+  function impSummary(d) {
+    const idx = impHoles(d);
+    if (d.detail === 'total') { const g = numOrNull(d.gross); return { gross: g, played: idx.length, par: null }; }
+    const sc = idx.map((i) => numOrNull(d.scores[i])).filter((x) => x !== null);
+    const pars = idx.map((i) => numOrNull(d.pars[i]));
+    return { gross: sc.length ? sc.reduce((a, b) => a + b, 0) : null, played: sc.length, par: pars.every((x) => x !== null) ? pars.reduce((a, b) => a + b, 0) : null };
+  }
+  async function importView(r) {
+    page(r, 'home', loading(), { hash: '#/use/home/rounds', label: 'Rounds' });
+    if (!U.imp) U.imp = impBlank();
+    if (!U.libCourses) U.libCourses = await sb.from('courses').select('id,name,holes').order('name').then((x) => x.data || []).catch(() => []);
+    if (B.route().u?.[2] !== 'import') return;
+    drawImport();
+  }
+  function drawImport() {
+    const d = U.imp, el = $('#uv'); if (!el) return;
+    if (d.step === 'choose') {
+      el.innerHTML = `<div class="club-head"><span class="kicker">Rounds</span><h2 class="club-name">Import a round</h2><p class="club-sub">A round you played somewhere else, for your history and numbers.</p></div>
+        <div class="card choice"><button class="ch" data-u="imp-scan">${icon('camera', 28)}<b>Photo of the scorecard</b><span class="muted sm">Take a photo of your filled-in card (front and back if needed). The assistant reads it; you check every number before it is saved.</span></button></div>
+        <div class="card choice"><button class="ch" data-u="imp-type">${icon('edit', 28)}<b>Type it in</b><span class="muted sm">Hole by hole, or just the total.</span></button></div>
+        <input type="file" id="impfile" accept="image/*" capture="environment" multiple class="hidden"><p class="err" id="imperr"></p>`;
+      return;
+    }
+    const idx = impHoles(d), sm = impSummary(d), groups = idx.length === 18 ? [idx.slice(0, 9), idx.slice(9)] : [idx];
+    const diff = sm.played === idx.length ? G.differential(sm.gross, numOrNull(d.course_rating), numOrNull(d.slope)) : null;
+    const box = (k, i, w = 'ci') => `<input class="${w}" inputmode="numeric" data-i="${k}:${i}" value="${esc(d[k][i])}" aria-label="${k} hole ${i + 1}">`;
+    const seg = (k, opts) => `<div class="pills">${opts.map(([v, l]) => `<button class="pill${d[k] === v ? ' on' : ''}" data-u="imp-set:${k}:${v}">${l}</button>`).join('')}</div>`;
+    el.innerHTML = `<div class="club-head"><span class="kicker">Rounds</span><h2 class="club-name">Import a round</h2></div>
+      ${d.scan ? `<div class="card ai-card">${icon('sparkle', 16)} Read from your photo. Check every number before saving.${d.notes.length ? `<ul class="sm">${d.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}</div>` : ''}
+      ${d.players && d.players.length > 1 ? `<div class="card form"><label>Whose scores?</label><div class="pills">${d.players.map((p, i) => `<button class="pill${d.player === i ? ' on' : ''}" data-u="imp-player:${i}">${esc(p.name)}</button>`).join('')}</div></div>` : ''}
+      <div class="card form hcp-form">
+        <label for="ipdate">Date played</label><input class="opt-in" id="ipdate" type="date" data-i="played_on" value="${esc(d.played_on)}" max="${todayISO()}">
+        <label for="ipcourse">Course</label><input class="opt-in" id="ipcourse" data-i="course_name" list="ipcourses" value="${esc(d.course_name)}" placeholder="e.g. Brookline Golf Course" autocomplete="off">
+        <datalist id="ipcourses">${(U.libCourses || []).map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist>
+        <label for="iptee">Tees</label><input class="opt-in" id="iptee" data-i="tee_name" value="${esc(d.tee_name)}" placeholder="e.g. Blue (optional)" autocomplete="off">
+        <div class="row2"><div><label for="iprating">Course rating</label><input class="opt-in" id="iprating" inputmode="decimal" data-i="course_rating" value="${esc(d.course_rating)}" placeholder="${d.side === 'all' ? '71.2' : '35.6'}"></div>
+          <div><label for="ipslope">Slope</label><input class="opt-in" id="ipslope" inputmode="numeric" data-i="slope" value="${esc(d.slope)}" placeholder="130"></div></div>
+        <p class="muted sm">Rating and slope are optional; with both, the differential is worked out.${d.side === 'all' ? '' : ' For 9 holes, use the 9-hole rating.'}</p>
+        <label>Holes</label>${seg('side', [['all', '18 holes'], ['front', 'Front 9'], ['back', 'Back 9']])}
+        <label>Scores</label>${seg('detail', [['holes', 'Hole by hole'], ['total', 'Just the total']])}
+      </div>
+      ${d.detail === 'total'
+        ? `<div class="card form hcp-form"><label for="ipgross">Total score</label><input class="opt-in" id="ipgross" inputmode="numeric" data-i="gross" value="${esc(d.gross)}" placeholder="${d.side === 'all' ? '92' : '45'}"></div>`
+        : `<div class="card scroll-x imp-grid">${groups.map((g) => `<table class="sctab edit"><tr><th>Hole</th>${g.map((i) => `<th>${i + 1}</th>`).join('')}</tr>
+          <tr><th>Par</th>${g.map((i) => `<td>${box('pars', i)}</td>`).join('')}</tr>
+          <tr><th>Score</th>${g.map((i) => `<td>${box('scores', i)}</td>`).join('')}</tr>
+          <tr><th>Putts</th>${g.map((i) => `<td>${box('putts', i)}</td>`).join('')}</tr></table>`).join('')}
+          <p class="muted sm">Leave a score empty for a hole you did not play. Putts are optional.</p></div>`}
+      <div class="card imp-sum" id="impsum">${impSumHTML(d)}</div>
+      <p class="err" id="imperr"></p>
+      <button class="btn big" data-u="imp-save">Save round</button>
+      <p style="text-align:center"><button class="lk" data-u="imp-cancel">Start again</button></p>`;
+  }
+  function impSumHTML(d) {
+    const idx = impHoles(d), sm = impSummary(d);
+    const diff = sm.played === idx.length ? G.differential(sm.gross, numOrNull(d.course_rating), numOrNull(d.slope)) : null;
+    return `<b>${sm.gross ?? '–'}</b><span class="muted sm">${sm.gross === null ? 'No score yet' : `${sm.played < idx.length ? `${sm.played} of ${idx.length} holes` : `${idx.length} holes`}${sm.par !== null && sm.played === idx.length ? ` · ${G.toParText(sm.gross - sm.par)}` : ''}${diff !== null ? ` · differential ${diff.toFixed(1)}` : ''}`}</span>`;
+  }
+  function impSet(k, v) {
+    const d = U.imp; d[k] = v;
+    if (k === 'detail' || k === 'side') drawImport();
+  }
+  async function impLibrary(name) {
+    // A course from the library: fill in its pars and stroke indexes, and the rating and slope if the tees match.
+    const c = (U.libCourses || []).find((x) => x.name.toLowerCase() === name.trim().toLowerCase()); if (!c) return;
+    const [holes, tees] = await Promise.all([sb.from('holes').select('number,par,stroke_index').eq('course_id', c.id).then((x) => x.data || []), sb.from('tees').select('name,course_rating,slope').eq('course_id', c.id).then((x) => x.data || [])]);
+    const d = U.imp;
+    holes.forEach((h) => { if (h.number >= 1 && h.number <= 18 && d.pars[h.number - 1] === '') { d.pars[h.number - 1] = h.par; d.si[h.number - 1] = h.stroke_index; } });
+    if (c.holes === 9 && d.side === 'all') d.side = 'front';
+    const t = tees.find((x) => x.name.toLowerCase() === d.tee_name.trim().toLowerCase()) || (tees.length === 1 ? tees[0] : null);
+    if (t && d.side === 'all' && c.holes === 18 && d.course_rating === '' && d.slope === '') { d.course_rating = t.course_rating; d.slope = t.slope; if (!d.tee_name) d.tee_name = t.name; }
+    drawImport();
+  }
+  async function impScanFiles(files) {
+    files = [...files].slice(0, 2); if (!files.length) return;
+    const err = $('#imperr'); if (err) err.textContent = '';
+    $('#uv').insertAdjacentHTML('afterbegin', `<div class="card ai-card" id="scanning"><span class="reading">${icon('sparkle', 18)} Reading your card<span class="dots"><i></i><i></i><i></i></span></span><p class="muted sm">This takes about half a minute.</p></div>`);
+    document.querySelectorAll('.choice').forEach((x) => x.classList.add('hidden'));
+    const paths = [];
+    try {
+      for (const f of files) {
+        const blob = await shrinkFor(f), path = `${me()}/${crypto.randomUUID()}.jpg`;
+        const up = await sb.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg' });
+        if (up.error) throw up.error;
+        paths.push(path);
+      }
+      const { data, error } = await sb.functions.invoke('ai-assist', { body: { action: 'scan_round', paths } });
+      if (error) { let m = ''; try { m = (await error.context.json()).error; } catch (_) {} throw new Error(m || 'The card could not be read right now. Try again, or type it in.'); }
+      if (!data?.ok) throw new Error(data?.unreadable ? `The photo could not be read (${data.unreadable}). Try again in good light, or type it in.` : 'The card could not be read.');
+      impFromScan(data.round);
+    } catch (e) {
+      $('#scanning')?.remove(); document.querySelectorAll('.choice').forEach((x) => x.classList.remove('hidden'));
+      const el = $('#imperr'); if (el) el.textContent = e.message; else toastFail(e);
+    } finally {
+      if (paths.length) sb.storage.from('photos').remove(paths).catch(() => {}); // the photo was only needed for reading
+    }
+  }
+  // The draft read from the photo: pick the player row that looks like me, and which holes were played.
+  function impFromScan(rd) {
+    const d = impBlank(); d.step = 'edit'; d.source = 'scan'; d.scan = true;
+    d.course_name = rd.course_name || ''; d.tee_name = rd.tee_name || ''; d.played_on = rd.date && rd.date <= todayISO() ? rd.date : todayISO();
+    d.course_rating = rd.course_rating ?? ''; d.slope = rd.slope ?? ''; d.notes = rd.notes || [];
+    (rd.holes || []).forEach((h) => { d.pars[h.number - 1] = h.par ?? ''; d.si[h.number - 1] = h.stroke_index ?? ''; });
+    d.players = rd.players || [];
+    const myName = String(B.S.me?.name || '').toLowerCase(), initials = myName.split(/\s+/).map((w) => w[0]).join('');
+    const pick = d.players.findIndex((p) => { const n = p.name.toLowerCase(); return n === myName || n === initials || myName.startsWith(n) || n.startsWith(myName.split(/\s+/)[0]); });
+    impUsePlayer(d, pick >= 0 ? pick : 0);
+    U.imp = d; drawImport(); window.scrollTo({ top: 0 });
+  }
+  function impUsePlayer(d, i) {
+    d.player = i; d.scores = Array(18).fill('');
+    const sc = d.players?.[i]?.scores || {};
+    Object.entries(sc).forEach(([h, v]) => { d.scores[Number(h) - 1] = v; });
+    const nums = Object.keys(sc).map(Number), cardHoles = Math.max(0, ...d.pars.map((p, k) => (p !== '' ? k + 1 : 0)), ...nums);
+    d.side = cardHoles <= 9 ? 'front' : nums.length && nums.every((n) => n <= 9) ? 'front' : nums.length && nums.every((n) => n >= 10) ? 'back' : 'all';
+  }
+  async function impSave(btn) {
+    const d = U.imp, idx = impHoles(d), err = $('#imperr'); err.textContent = '';
+    const pick = (arr) => idx.map((i) => numOrNull(arr[i]));
+    const body = { source: d.source, played_on: d.played_on, course_name: d.course_name.trim(), tee_name: d.tee_name.trim() || null, side: d.side,
+      course_rating: numOrNull(d.course_rating), slope: numOrNull(d.slope) };
+    if (!body.course_name) { err.textContent = 'Give the course name.'; return; }
+    if (d.detail === 'total') { body.gross = numOrNull(d.gross); if (!body.gross) { err.textContent = 'Give the total score.'; return; } }
+    else {
+      body.scores = pick(d.scores); if (!body.scores.some((x) => x !== null)) { err.textContent = 'Give at least one hole score, or choose Just the total.'; return; }
+      const pars = pick(d.pars), si = pick(d.si), putts = pick(d.putts);
+      if (pars.some((x) => x !== null)) body.pars = pars;
+      if (si.some((x) => x !== null)) body.stroke_index = si;
+      if (putts.some((x) => x !== null)) body.putts = putts;
+    }
+    btn.disabled = true;
+    try { await rpc('add_past_round', { p: body }); U.imp = null; toast('Round saved'); go('#/use/home/rounds'); }
+    catch (e) { err.textContent = e.message || 'Could not save it.'; btn.disabled = false; }
+  }
+  async function removeRound(id, btn) {
+    if (!confirm('Remove this round from your history? It cannot be brought back.')) return;
+    btn.disabled = true;
+    try { await rpc('remove_past_round', { p_id: id }); toast('Round removed'); B.render(); } catch (e) { toastFail(e); btn.disabled = false; }
+  }
+
   // The small window to update your handicap: the new index and the date it applies from (today unless changed).
   const todayISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
   function handicapSheet() {
@@ -1169,6 +1318,13 @@
     if (['paid', 'void', 'settle-with'].includes(k)) return tabAct(v, a);
     if (k === 'tab-add') return tabAddSheet();
     if (k === 'hcp-edit') return handicapSheet();
+    if (k === 'imp-scan') return $('#impfile')?.click();
+    if (k === 'imp-type') { U.imp = { ...impBlank(), step: 'edit' }; return drawImport(); }
+    if (k === 'imp-cancel') { U.imp = impBlank(); return drawImport(); }
+    if (k === 'imp-set') { const [, f, val] = v.split(':'); return impSet(f, val); }
+    if (k === 'imp-player') { impUsePlayer(U.imp, +v.split(':')[1]); return drawImport(); }
+    if (k === 'imp-save') return impSave(a);
+    if (k === 'rm-round') return removeRound(v.split(':')[1], a);
     if (k === 'acct-email') return emailSaveSheet();
     if (k === 'acct-signout') return signOut();
     if (k === 'merge') return mergeAccount(v.split(':')[1], a);
@@ -1177,10 +1333,19 @@
   document.addEventListener('change', (e) => {
     if (B?.route().mode !== 'use') return;
     if (e.target.id === 'scanfile') { const f = e.target.files; scanFiles(f); e.target.value = ''; return; }
+    if (e.target.id === 'impfile') { const f = e.target.files; impScanFiles(f); e.target.value = ''; return; }
+    if (e.target.dataset.i === 'course_name' && U.imp) { U.imp.course_name = e.target.value; impLibrary(e.target.value); return; }
     if (e.target.dataset.st) startAct(e.target.dataset.st, e.target);
   });
   document.addEventListener('input', (e) => {
     if (B?.route().mode !== 'use') return;
+    if (e.target.dataset.i && U.imp) { // the import form: keep the draft and the running total up to date, without redrawing
+      const [k, i] = e.target.dataset.i.split(':');
+      if (i !== undefined) U.imp[k][+i] = e.target.value.replace(/[^0-9]/g, '').slice(0, 2); else U.imp[k] = e.target.value;
+      if (i !== undefined && e.target.value !== U.imp[k][+i]) e.target.value = U.imp[k][+i];
+      const sum = $('#impsum'); if (sum) sum.innerHTML = impSumHTML(U.imp);
+      return;
+    }
     if (e.target.dataset.f && U.draft) draftInput(e.target);
     if (e.target.id === 'csearch') { U.csearch = e.target.value; drawCourseList(); }
     if (e.target.id === 'stsearch') { ST.search = e.target.value; ST.focusSearch = true; drawStart(); }

@@ -669,7 +669,7 @@ test('self-test: Opus 4.8 is allowed as an advisor so its plain-text advice can 
 });
 
 // ---------------------------------------------------------------- scorecard scan
-import { scanPathOk, validateScan, buildScanContent, SCAN_SYSTEM, SCAN_LIMITS } from '../supabase/functions/ai-assist/scan.ts';
+import { scanPathOk, validateScan, buildScanContent, SCAN_SYSTEM, SCAN_LIMITS, ROUND_SYSTEM, ROUND_TOOL, validateRoundScan } from '../supabase/functions/ai-assist/scan.ts';
 import { SCAN_SAMPLE } from '../supabase/functions/ai-assist/selftest.ts';
 const U2 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const PIC = U2 + '/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.jpg';
@@ -776,4 +776,34 @@ test('self-test scan: reads the made-up card and compares every value; reports m
   assert.equal(b.ok, false);
   assert.ok(b.result.wrong.some((w) => /hole 7 stroke index: read 7, card says 17/.test(w)), JSON.stringify(b.result.wrong));
   assert.ok(b.checks.find((c) => /yardages/.test(c.name)).ok, 'one bad yardage is within 95%');
+});
+
+test('round scan: a filled-in card becomes a draft of holes and each player\'s scores; bad values are dropped, not fixed', () => {
+  const ans = { readable: true, course_name: 'Brookline Golf Course', date: '2026-11-18', tee_name: 'Blue', course_rating: 35.1, slope: 118,
+    holes: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n, i) => ({ number: n, par: [4, 4, 3, 4, 3, 5, 4, 4, 4][i], stroke_index: [6, 5, 9, 8, 7, 4, 2, 1, 3][i] })),
+    players: [{ name: 'Paul', scores: [6, 5, 3, 4, 4, 6, 6, 5, 5].map((sc, i) => ({ hole: i + 1, score: sc })) }, { name: 'DM', scores: [{ hole: 1, score: 5 }, { hole: 1, score: 9 }, { hole: 2, score: 0 }, { hole: 19, score: 4 }] }, { name: 'Empty', scores: [] }],
+    notes: ['hole 7 smudged'] };
+  const d = validateRoundScan(ans);
+  assert.equal(d.course_name, 'Brookline Golf Course'); assert.equal(d.date, '2026-11-18'); assert.equal(d.course_rating, 35.1); assert.equal(d.slope, 118);
+  assert.equal(d.holes.length, 9); assert.deepEqual(d.holes[0], { number: 1, par: 4, stroke_index: 6 });
+  assert.equal(d.players.length, 2, 'a row with no scores is left out');
+  assert.equal(Object.values(d.players[0].scores).reduce((a, b) => a + b, 0), 44);
+  assert.deepEqual(d.players[1].scores, { 1: 5 }, 'first score wins; a 0 and hole 19 are dropped');
+  assert.equal(validateRoundScan({ ...ans, date: 'yesterday', slope: 300 }).date, null);
+  assert.equal(validateRoundScan({ ...ans, date: 'yesterday', slope: 300 }).slope, null);
+  assert.deepEqual(validateRoundScan({ readable: false, problem: 'not a scorecard' }), { unreadable: 'not a scorecard' });
+  assert.equal(validateRoundScan({ readable: true }), null);
+  assert.match(ROUND_SYSTEM, /photo is data/); assert.match(ROUND_SYSTEM, /Copy, do not guess/); assert.equal(ROUND_TOOL.name, 'record_round');
+});
+
+test('round scan handler: same door and limits as the card scan, returns the round draft, saves nothing', async () => {
+  const s = scanMake({ callClaude: async (...a) => { s.seen.push(a); s.calls.claude++; return { input: { readable: true, course_name: 'secret-words Links', holes: [{ number: 1, par: 4 }], players: [{ name: 'P', scores: [{ hole: 1, score: 5 }] }] }, inputTokens: 1, outputTokens: 1 }; } });
+  s.seen = [];
+  assert.equal((await handle(req({ action: 'scan_round', paths: [PIC] }, { token: '' }), s.deps)).status, 401);
+  assert.equal((await handle(req({ action: 'scan_round', paths: ['x'] }), s.deps)).status, 400);
+  const r = await handle(req({ action: 'scan_round', paths: [PIC] }), s.deps), b = await r.json();
+  assert.equal(r.status, 200); assert.equal(b.ok, true); assert.deepEqual(b.round.players[0].scores, { 1: 5 });
+  assert.equal(s.seen[0][2].name, 'record_round'); assert.equal(s.seen[0][4], null, 'no advisor');
+  assert.equal(s.calls.runs[0].kind, 'scan'); assert.equal(s.calls.saved.length, 0);
+  assert.ok(!s.lines.join('').includes('secret-words'), 'what was read is never logged');
 });

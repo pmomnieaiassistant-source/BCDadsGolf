@@ -3,7 +3,7 @@
 import { BRAINSTORM_ADVISOR_GUIDE, BRAINSTORM_WEB_GUIDE, LIMITS, buildBrainstormPrompt, buildPrompt, cleanIn, existingQuestions, participantIds, planWrites, validateAnalysis, validateBrainstorm } from './logic.ts';
 import type { Bundle, Plan } from './logic.ts';
 import { handleSelfTest } from './selftest.ts';
-import { SCAN_LIMITS, SCAN_SYSTEM, SCAN_TOOL, buildScanContent, mediaTypeOf, scanPathOk, validateScan } from './scan.ts';
+import { ROUND_SYSTEM, ROUND_TOOL, SCAN_LIMITS, SCAN_SYSTEM, SCAN_TOOL, buildRoundContent, buildScanContent, mediaTypeOf, scanPathOk, validateRoundScan, validateScan } from './scan.ts';
 
 export type Limits = { cooldownSec: number; memberHourly: number; dailyCap: number };
 
@@ -73,6 +73,8 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (body && body.action === 'brainstorm') return brainstormFlow(deps, userId, body.seen, log);
   // Scorecard scan: read a photo of a blank card into a draft the member then checks and edits (see scanFlow below).
   if (body && body.action === 'scan_card') return scanFlow(deps, userId, body.paths, log);
+  // A played round: a filled-in card read into a draft for "Import a round" (same limits as scan_card).
+  if (body && body.action === 'scan_round') return scanFlow(deps, userId, body.paths, log, 'round');
 
   // 2. What are they asking about?
   if (badBody || !body || typeof body !== 'object') return json(400, { error: 'Bad request.' });
@@ -191,7 +193,7 @@ async function brainstormFlow(deps: Deps, userId: string, seenIn: unknown, log: 
 // ---------------------------------------------------------------- scorecard scan
 // A member photographs a blank scorecard; the app uploads it to their own photo folder and asks for it to be read. What comes back is a
 // DRAFT for the confirm-and-edit screen: nothing is saved here, and the course is only created when the member confirms it (save_course).
-async function scanFlow(deps: Deps, userId: string, pathsIn: unknown, log: (e: string, d: Record<string, unknown>) => void): Promise<Response> {
+async function scanFlow(deps: Deps, userId: string, pathsIn: unknown, log: (e: string, d: Record<string, unknown>) => void, mode: 'card' | 'round' = 'card'): Promise<Response> {
   const paths = Array.isArray(pathsIn) ? pathsIn : [];
   if (!paths.length || paths.length > SCAN_LIMITS.maxPhotos || !paths.every((p) => scanPathOk(p, userId)) || !deps.loadPhoto) {
     log('bad_request', { member_id: userId, which: 'scan_paths' });
@@ -219,13 +221,23 @@ async function scanFlow(deps: Deps, userId: string, pathsIn: unknown, log: (e: s
   let result;
   try {
     // No advisor and no web search: this is transcription. The model is the stronger reader set for scans.
-    result = await deps.callClaude(SCAN_SYSTEM, buildScanContent(images), SCAN_TOOL, deps.scanModel, null, { maxTokens: 2500 });
+    result = mode === 'round'
+      ? await deps.callClaude(ROUND_SYSTEM, buildRoundContent(images), ROUND_TOOL, deps.scanModel, null, { maxTokens: 3000 })
+      : await deps.callClaude(SCAN_SYSTEM, buildScanContent(images), SCAN_TOOL, deps.scanModel, null, { maxTokens: 2500 });
   } catch (e) {
     log('claude_error', { member_id: userId, which: 'scan', reason: safeReason(e), ms: deps.now().getTime() - t0 });
     await deps.finishRun(runId, false, null, null).catch(() => {});
     return json(502, { error: 'The card could not be read right now. Try again, or type it in.' });
   }
-  log('claude_ok', { member_id: userId, which: 'scan', ms: deps.now().getTime() - t0, input_tokens: result.inputTokens, output_tokens: result.outputTokens, fell_back: result.fellBack ?? false });
+  log('claude_ok', { member_id: userId, which: mode === 'round' ? 'scan_round' : 'scan', ms: deps.now().getTime() - t0, input_tokens: result.inputTokens, output_tokens: result.outputTokens, fell_back: result.fellBack ?? false });
+  if (mode === 'round') {
+    const rd = validateRoundScan(result.input);
+    await deps.finishRun(runId, !!rd && !('unreadable' in rd), result.inputTokens, result.outputTokens).catch(() => {});
+    if (!rd) { log('bad_answer', { member_id: userId, which: 'scan_round' }); return json(502, { error: 'The card could not be read. Try a clearer photo, or type it in.' }); }
+    if ('unreadable' in rd) { log('scan_unreadable', { member_id: userId }); return json(200, { ok: false, unreadable: rd.unreadable }); }
+    log('scan_done', { member_id: userId, which: 'scan_round', holes: rd.holes.length, players: rd.players.length, notes: rd.notes.length });
+    return json(200, { ok: true, round: rd });
+  }
   const draft = validateScan(result.input);
   await deps.finishRun(runId, !!draft && !('unreadable' in draft), result.inputTokens, result.outputTokens).catch(() => {});
   if (!draft) { log('bad_answer', { member_id: userId, which: 'scan' }); return json(502, { error: 'The card could not be read. Try a clearer photo, or type it in.' }); }

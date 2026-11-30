@@ -332,6 +332,7 @@ textarea.field{min-height:120px;resize:none}
 .sctab th,.sctab td{padding:6px 5px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}
 .sctab th:first-child{text-align:left;position:sticky;left:0;background:var(--card);z-index:1;padding-right:8px}
 .sctab tr.par td,.sctab tr.si td{color:var(--muted)}.sctab .t{font-weight:800;background:var(--soft)}.sctab small{color:var(--muted);font-weight:500}
+.card.nine{border:1px solid var(--rule);box-shadow:inset 0 0 0 3px var(--card),inset 0 0 0 4px var(--rule);padding:14px 16px;margin-bottom:14px}.nine-h{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 6px}.nine-h b{font-family:var(--display);font-size:17px}
 .sctab.small{font-size:13px}.sctab.edit td{padding:3px 2px}
 .sc{display:inline-grid;place-items:center;min-width:24px;height:24px}.sc.birdie,.sc.eagle{border:2px solid var(--green2);border-radius:50%}.sc.bogey{border:2px solid #c98a5a}.sc.double{border:3px double #b3412f}
 .ci{width:38px;padding:7px 2px;text-align:center;border:1px solid var(--line);border-radius:8px;background:var(--bubble);outline:none}.ci.w{width:46px}
@@ -445,7 +446,7 @@ const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
 });
 const app = document.getElementById('app');
-const APP_VERSION = '0.10.1';
+const APP_VERSION = '0.10.2';
 // Join and sign in with just an email (no group code, no code by email, no password): Paul's call for a small group.
 const EMAIL_SIGNIN = true;
 // feed: cached list; threads: cached idea pages; open: comment threads expanded; LK: like counts and whether I liked

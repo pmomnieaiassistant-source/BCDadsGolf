@@ -690,14 +690,16 @@
     const yq = c.tees.length ? ok(await sb.from('hole_yards').select('*').in('tee_id', c.tees.map((t) => t.id))) : [];
     const yd = (t, n) => yq.find((y) => y.tee_id === t.id && y.number === n)?.yards ?? '';
     const groups = c.holes.length === 18 ? [c.holes.slice(0, 9), c.holes.slice(9)] : [c.holes];
-    const tbl = groups.map((g) => `<table class="sctab small"><tr><th>Hole</th>${g.map((h) => `<th>${h.number}</th>`).join('')}</tr>
+    // Each nine is its own outlined box with a heading and its par (front 9 and back 9 stand apart).
+    const nineHead = (g, gi, n) => (n > 1 ? `<div class="nine-h"><b>${gi ? 'Back 9' : 'Front 9'}</b><span class="muted sm">par ${g.reduce((a, h) => a + h.par, 0)}</span></div>` : '');
+    const tbl = groups.map((g, gi) => `<div class="card scroll-x nine">${nineHead(g, gi, groups.length)}<table class="sctab small"><tr><th>Hole</th>${g.map((h) => `<th>${h.number}</th>`).join('')}</tr>
       <tr class="par"><th>Par</th>${g.map((h) => `<td>${h.par}</td>`).join('')}</tr><tr class="si"><th>SI</th>${g.map((h) => `<td>${h.stroke_index}</td>`).join('')}</tr>
-      ${c.tees.map((t) => `<tr><th>${esc(t.name)}</th>${g.map((h) => `<td>${yd(t, h.number)}</td>`).join('')}</tr>`).join('')}</table>`).join('');
+      ${c.tees.map((t) => `<tr><th>${esc(t.name)}</th>${g.map((h) => `<td>${yd(t, h.number)}</td>`).join('')}</tr>`).join('')}</table></div>`).join('');
     const ACTION = { created: 'added it', edited: 'edited it', verified: 'marked it verified', corrected: 'made a correction' };
     $('#uv').innerHTML = `<h2 class="ttl">${esc(c.name)} ${c.verified ? `<span class="chip built">Verified</span>` : ''}</h2>
       <p class="muted" style="margin:-6px 4px 10px">${c.location ? esc(c.location) + ' · ' : ''}${c.holes.length} holes · par ${c.holes.reduce((a, h) => a + h.par, 0)}${played.count ? ` · played ${played.count} time${played.count > 1 ? 's' : ''}` : ''}</p>
       <div class="card">${c.tees.map((t) => `<div class="tee-row"><b>${esc(t.name)}</b><span class="muted">Rating ${t.course_rating} · Slope ${t.slope} · Par ${t.par_total}</span></div>`).join('')}</div>
-      <div class="card scroll-x">${tbl}</div>
+      ${tbl}
       ${c.verified ? '' : `<div class="card warn">Not verified yet. Check it against the card at the course, then <button class="lk" data-u="verify:${c.id}">mark it verified</button>.</div>`}
       <button class="btn big ghost" data-go="#/use/courses/${c.id}/edit">${played.count ? 'Report a correction' : 'Edit this course'}</button>
       <button class="btn big" data-u="play-here:${c.id}">Start a round here</button>
@@ -748,10 +750,10 @@
       <div class="card form"><label>Course name</label><input data-f="name" value="${esc(d.name)}" maxlength="80" autocomplete="off">
         <label>Town or area (optional)</label><input data-f="location" value="${esc(d.location)}" maxlength="80">
         ${d.id ? '' : `<label>Holes</label><div class="pills"><button class="pill ${n === 18 ? 'on' : ''}" data-u="holes:18">18</button><button class="pill ${n === 9 ? 'on' : ''}" data-u="holes:9">9</button></div>`}</div>
-      <div class="card scroll-x">${groups.map((g) => `<table class="sctab edit"><tr><th>Hole</th>${g.map((h) => `<th>${h.number}</th>`).join('')}</tr>
+      ${groups.map((g, gi) => `<div class="card scroll-x nine">${groups.length > 1 ? `<div class="nine-h"><b>${gi ? 'Back 9' : 'Front 9'}</b></div>` : ''}<table class="sctab edit"><tr><th>Hole</th>${g.map((h) => `<th>${h.number}</th>`).join('')}</tr>
         <tr><th>Par</th>${g.map((h) => `<td>${inp('par', h.number - 1, h.par)}</td>`).join('')}</tr>
-        <tr><th>SI</th>${g.map((h) => `<td>${inp('si', h.number - 1, h.stroke_index)}</td>`).join('')}</tr></table>`).join('')}
-        <p class="muted sm">SI is the stroke index (the "Handicap" or "HCP" row): 1 is the hardest hole.</p></div>
+        <tr><th>SI</th>${g.map((h) => `<td>${inp('si', h.number - 1, h.stroke_index)}</td>`).join('')}</tr></table></div>`).join('')}
+      <p class="muted sm" style="margin:0 4px 10px">SI is the stroke index (the "Handicap" or "HCP" row): 1 is the hardest hole.</p>
       <h3 class="sec">Tees</h3>
       ${d.tees.map((t, i) => `<div class="card form tee-ed"><div class="row"><input data-f="tname:${i}" value="${esc(t.name)}" placeholder="Name (e.g. Blue)" maxlength="30">
           ${d.tees.length > 1 ? `<button class="icb" data-u="tee-rm:${i}" aria-label="Remove these tees">${icon('trash', 18)}</button>` : ''}</div>

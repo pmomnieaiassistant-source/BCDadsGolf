@@ -58,13 +58,13 @@ main{max-width:640px;margin:0 auto;padding:10px 10px 16px;overflow-x:clip} /* sw
 nav.tabs{position:sticky;bottom:0;z-index:20;flex:none;display:flex;background:var(--bg);border-top:1px solid var(--rule);padding-bottom:env(safe-area-inset-bottom)}
 nav.tabs button{flex:1;white-space:nowrap;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 0 7px;font-size:12px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--muted)}
 nav.tabs button.on{color:var(--green)}
-nav.tabs button.soon{opacity:.38;cursor:default}
-/* the bottom bar: embroidered club patches. Active lifts a little; the others sit back; Tee Sheet is greyed until it exists */
-svg.emb.patch{width:38px;height:38px;display:block;margin-bottom:2px;filter:drop-shadow(0 1.5px 1.2px rgba(30,29,25,.38));transition:transform .15s,filter .15s}
+nav.tabs button.soon{opacity:.72;cursor:default}
+/* the bottom bar: Paul's drawings, no badges. Active lifts a little; the others sit back; Feed is faded until it exists */
+nav.tabs img.emb{width:44px;height:34px;object-fit:contain;display:block;margin-bottom:3px;transition:transform .15s,opacity .15s}
 nav.tabs button{color:#6E6A5E}nav.tabs button.on{color:var(--green)}
-nav.tabs button:not(.on):not(.soon) svg.emb{filter:drop-shadow(0 1px .8px rgba(30,29,25,.3)) saturate(.75);opacity:.88}
-nav.tabs button.on svg.emb{transform:translateY(-1.5px) scale(1.06);filter:drop-shadow(0 3px 2.5px rgba(30,29,25,.42))}
-nav.tabs button.soon svg.emb{filter:grayscale(1)}
+nav.tabs button:not(.on):not(.soon) img.emb{opacity:.82}
+nav.tabs button.on img.emb{transform:translateY(-1.5px) scale(1.08)}
+
 nav.tabs button.on::after{content:"";display:block;width:18px;height:2px;background:var(--green);margin-top:3px}
 nav.tabs button:not(.on){padding-bottom:12px}
 /* the Clubhouse page break: the marksman on an ink rule that runs from his muzzle to a flagstick */
@@ -441,7 +441,7 @@ const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
 });
 const app = document.getElementById('app');
-const APP_VERSION = '0.8.4';
+const APP_VERSION = '0.8.5';
 // feed: cached list; threads: cached idea pages; open: comment threads expanded; LK: like counts and whether I liked
 const SORTS = { new: 'New', popular: 'Popular', top: 'Top all time' };
 // Saved settings use the 'press.' prefix. Copy anything saved under the old name ('bdg.') once, so nothing is lost.

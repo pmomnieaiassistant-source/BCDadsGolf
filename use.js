@@ -40,41 +40,16 @@
   }
 
   // ---------------------------------------------------------------- layout
-  // The bottom bar: Tee Sheet (not built yet: greyed, says coming soon), Play, Ledger, Clubhouse. Courses live inside the Clubhouse.
-  const TABS = [['teesheet', 'Tee Sheet', 'sheet'], ['play', 'Play', 'flag'], ['ledger', 'Ledger', 'clubs'], ['clubhouse', 'Clubhouse', 'house']];
+  // The bottom bar: Feed (not built yet: says coming soon), Play, Ledger, Home (the Clubhouse page). Courses live inside the Clubhouse.
+  const TABS = [['feed', 'Feed', 'fox'], ['play', 'Play', 'flag'], ['ledger', 'Ledger', 'clubs'], ['clubhouse', 'Home', 'house']];
   const TAB_OF = { play: 'play', ledger: 'ledger', tab: 'ledger', clubhouse: 'clubhouse', home: 'clubhouse', me: 'clubhouse', courses: 'clubhouse' };
-  // The bottom bar's emblems: little embroidered patches, like the badges on a golf club's shirts and bags. Each has a coloured
-  // band with a stitched seam, a cream twill centre and thread-coloured marks (ball on a tee, pennant on a pin, crossed clubs,
-  // the clubhouse). The sheen, the raised stitching and the shadow give them a little depth. Shared gradients live in PATCH_DEFS.
-  const PATCH_DEFS = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-    <radialGradient id="pt-twill" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#FFFBF1"/><stop offset="1" stop-color="#E9DDC4"/></radialGradient>
-    <linearGradient id="pt-gloss" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></linearGradient>
-    <pattern id="pt-satin" width="2.2" height="2.2" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><line x1="0" y1="0" x2="0" y2="2.2" stroke="#fff" stroke-width=".55" stroke-opacity=".28"/></pattern>
-    <filter id="pt-raise" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy=".6" stdDeviation=".35" flood-color="#000" flood-opacity=".45"/></filter>
-    <clipPath id="pt-field"><circle cx="20" cy="20" r="15.4"/></clipPath>
-  </defs></svg>`.replace(/>\s+</g, '><');
-  const STITCH = 'fill="none" stroke-width=".55" stroke-dasharray="1.1 .8" stroke-linecap="round"';
-  // Drawn marks in the spirit of classic club logos: curves and movement rather than straight lines.
-  const PATCH_MARKS = {
-    // ball flying off the tee on a curving flight line
-    sheet: "<path d=\"M10.4 29.2c3.2-9.6 9.6-15.7 18.4-17.9-7.6 3.4-12.8 9.4-16.2 18.4Z\" fill=\"#C49A4E\"/><path d=\"M10.4 29.2c3.2-9.6 9.6-15.7 18.4-17.9-7.6 3.4-12.8 9.4-16.2 18.4Z\" fill=\"url(#pt-satin)\"/><path d=\"M12.6 25.3c2.6-5.8 6.7-9.8 12.2-12.1\" fill=\"none\" stroke=\"#FFF8E6\" stroke-width=\".45\" stroke-dasharray=\".9 .8\" stroke-linecap=\"round\" opacity=\".9\"/><circle cx=\"28.7\" cy=\"11.4\" r=\"3.4\" fill=\"#FBFAF4\" stroke=\"#8C8676\" stroke-width=\".45\"/><g fill=\"#CDC5B1\"><circle cx=\"27.6\" cy=\"10.4\" r=\".55\"/><circle cx=\"29.5\" cy=\"10.1\" r=\".55\"/><circle cx=\"28.6\" cy=\"12\" r=\".55\"/><circle cx=\"30.2\" cy=\"12.1\" r=\".5\"/></g><path d=\"M31.6 8.7c.9.4 1.5 1.1 1.8 2M32.4 13.8c.6-.4 1-1 1.2-1.7\" fill=\"none\" stroke=\"#8C8676\" stroke-width=\".45\" stroke-linecap=\"round\"/><path d=\"M7.6 31.8c1.4-1.5 3-2.1 4.6-1.7.6-1.1 2.2-1.6 3.4-.9.9.5 1.2 1.5.9 2.6Z\" fill=\"#5E8C3F\"/><path d=\"M9.9 27.2c1.3-.4 2.9-.4 4 .1l-1.2.7-.6 3.1-.5.6-.5-.6-.5-3.1Z\" fill=\"#F4E8CC\" stroke=\"#8A6A2A\" stroke-width=\".4\" stroke-linejoin=\"round\"/>",
-    // the group's flag in the dune grass
-    flag: '<image href="icons/flag-cut.png" x="8.6" y="6.4" width="22.4" height="26"/>',
-    // a gold coin with a golf ball on it, in a laurel wreath tied with a bow
-    clubs: "<path d=\"M18.6 30.2C11.2 28.6 7.6 21.8 9.8 13.6M21.4 30.2c7.4-1.6 11-8.4 8.8-16.6\" fill=\"none\" stroke=\"#3B5E27\" stroke-width=\".6\" stroke-linecap=\"round\"/><g fill=\"#4E7A35\" stroke=\"#2F4D20\" stroke-width=\".25\"><ellipse cx=\"14.64\" cy=\"29.46\" rx=\"2.15\" ry=\".85\" transform=\"rotate(-192 14.64 29.46)\"/><ellipse cx=\"13.59\" cy=\"27.08\" rx=\"2.08\" ry=\".85\" transform=\"rotate(-105 13.59 27.08)\"/><ellipse cx=\"11.23\" cy=\"26.59\" rx=\"2.01\" ry=\".85\" transform=\"rotate(-170 11.23 26.59)\"/><ellipse cx=\"11.17\" cy=\"24.05\" rx=\"1.94\" ry=\".85\" transform=\"rotate(-83 11.17 24.05)\"/><ellipse cx=\"9.15\" cy=\"22.72\" rx=\"1.87\" ry=\".85\" transform=\"rotate(-149 9.15 22.72)\"/><ellipse cx=\"9.96\" cy=\"20.25\" rx=\"1.80\" ry=\".85\" transform=\"rotate(-63 9.96 20.25)\"/><ellipse cx=\"8.47\" cy=\"18.15\" rx=\"1.73\" ry=\".85\" transform=\"rotate(-130 8.47 18.15)\"/><ellipse cx=\"10.01\" cy=\"15.82\" rx=\"1.66\" ry=\".85\" transform=\"rotate(-45 10.01 15.82)\"/><ellipse cx=\"9.23\" cy=\"13.08\" rx=\"1.59\" ry=\".85\" transform=\"rotate(-114 9.23 13.08)\"/><ellipse cx=\"25.36\" cy=\"29.46\" rx=\"2.15\" ry=\".85\" transform=\"rotate(12 25.36 29.46)\"/><ellipse cx=\"26.41\" cy=\"27.08\" rx=\"2.08\" ry=\".85\" transform=\"rotate(-75 26.41 27.08)\"/><ellipse cx=\"28.77\" cy=\"26.59\" rx=\"2.01\" ry=\".85\" transform=\"rotate(-10 28.77 26.59)\"/><ellipse cx=\"28.83\" cy=\"24.05\" rx=\"1.94\" ry=\".85\" transform=\"rotate(-97 28.83 24.05)\"/><ellipse cx=\"30.85\" cy=\"22.72\" rx=\"1.87\" ry=\".85\" transform=\"rotate(-31 30.85 22.72)\"/><ellipse cx=\"30.04\" cy=\"20.25\" rx=\"1.80\" ry=\".85\" transform=\"rotate(-117 30.04 20.25)\"/><ellipse cx=\"31.53\" cy=\"18.15\" rx=\"1.73\" ry=\".85\" transform=\"rotate(-50 31.53 18.15)\"/><ellipse cx=\"29.99\" cy=\"15.82\" rx=\"1.66\" ry=\".85\" transform=\"rotate(-135 29.99 15.82)\"/><ellipse cx=\"30.77\" cy=\"13.08\" rx=\"1.59\" ry=\".85\" transform=\"rotate(-66 30.77 13.08)\"/></g><circle cx=\"20\" cy=\"20\" r=\"6.6\" fill=\"#C49A4E\" stroke=\"#7E5F25\" stroke-width=\".5\"/><circle cx=\"20\" cy=\"20\" r=\"6.6\" fill=\"url(#pt-satin)\"/><circle cx=\"20\" cy=\"20\" r=\"5.5\" fill=\"none\" stroke=\"#FBE7B8\" stroke-width=\".45\" stroke-dasharray=\".8 .7\"/><circle cx=\"20\" cy=\"19.6\" r=\"2.7\" fill=\"#FBFAF4\" stroke=\"#8C8676\" stroke-width=\".35\"/><g fill=\"#CDC5B1\"><circle cx=\"19.2\" cy=\"18.9\" r=\".42\"/><circle cx=\"20.6\" cy=\"18.7\" r=\".42\"/><circle cx=\"20\" cy=\"20.1\" r=\".42\"/><circle cx=\"21.2\" cy=\"20.2\" r=\".38\"/><circle cx=\"18.9\" cy=\"20.3\" r=\".38\"/></g><path d=\"M20 29.1c-1.6-1.4-3.6-1.7-4.4-.8-.7.9.3 2.3 2 2.4 1 .1 1.8-.4 2.4-1.6Z\" fill=\"#B23A2E\"/><path d=\"M20 29.1c1.6-1.4 3.6-1.7 4.4-.8.7.9-.3 2.3-2 2.4-1 .1-1.8-.4-2.4-1.6Z\" fill=\"#B23A2E\"/><path d=\"M19.4 29.6c-.9 1.4-2.2 2.6-3.6 3.4l1.5.1.5 1.2c1.3-1.2 2.1-2.7 2.5-4.4ZM20.6 29.6c.9 1.4 2.2 2.6 3.6 3.4l-1.5.1-.5 1.2c-1.3-1.2-2.1-2.7-2.5-4.4Z\" fill=\"#8E2A21\"/><ellipse cx=\"20\" cy=\"29.4\" rx=\"1\" ry=\".9\" fill=\"#8E2A21\"/>",
-    // the group's windmill (Paul's own drawing, white background cut away)
-    house: '<image href="icons/windmill-cut.png" x="10.6" y="7.4" width="18.8" height="24"/>',
-  };
-  const PATCH_BAND = { sheet: '#1F3A6B', flag: '#2E5134', clubs: '#8A3A22', house: '#A8792E' };
-  const emblem = (name) => `<svg class="emb patch" viewBox="0 0 40 40" aria-hidden="true">
-    <circle cx="20" cy="20" r="19.2" fill="${PATCH_BAND[name]}"/><circle cx="20" cy="20" r="19.2" fill="url(#pt-gloss)"/>
-    <circle cx="20" cy="20" r="17.4" stroke="#F3E9D2" ${STITCH} stroke-width=".8"/>
-    <circle cx="20" cy="20" r="15.6" fill="url(#pt-twill)" stroke="#000" stroke-opacity=".25" stroke-width=".6"/>
-    <g clip-path="url(#pt-field)"><g filter="url(#pt-raise)">${PATCH_MARKS[name]}</g></g></svg>`.replace(/>\s+</g, '><');
+  // The bottom bar's pictures: Paul's own drawings, each on its own with no badge around it (white backgrounds cut away).
+  const LOGO = { fox: 'fox-cut.png', flag: 'flag-cut.png', clubs: 'scallop-cut.png', house: 'windmill-cut.png' };
+  const emblem = (name) => `<img class="emb" src="icons/${LOGO[name]}" alt="" aria-hidden="true">`;
   function nav(tab) {
     const t = TAB_OF[tab] || 'play';
-    return `<nav class="tabs">${PATCH_DEFS}${TABS.map(([k, label, ic]) => k === 'teesheet'
-      ? `<button class="soon" data-u="teesheet-soon" aria-disabled="true" aria-label="Tee Sheet, coming soon">${emblem(ic)}${label}</button>`
+    return `<nav class="tabs">${TABS.map(([k, label, ic]) => k === 'feed'
+      ? `<button class="soon" data-u="feed-soon" aria-disabled="true" aria-label="Feed, coming soon">${emblem(ic)}${label}</button>`
       : `<button data-go="#/use${k === 'play' ? '' : '/' + k}" class="${t === k ? 'on' : ''}" ${t === k ? 'aria-current="page"' : ''}>${emblem(ic)}${label}</button>`).join('')}</nav>`;
   }
   function page(r, tab, inner, back) {
@@ -1073,7 +1048,7 @@
     if (a.dataset.st) { if (a.tagName === 'SELECT' || a.tagName === 'INPUT') return; return startAct(a.dataset.st, a); }
     const v = a.dataset.u, k = v.split(':')[0];
     if (k === 'reload') return B.render();
-    if (k === 'teesheet-soon') return toast('The tee sheet is coming soon');
+    if (k === 'feed-soon') return toast('The feed is coming soon');
     if (k === 'start-go') return startGo(a);
     if (['hole', 'par', 'inc', 'dec', 'clr', 'st', 'fw', 'gir'].includes(k)) return holeAct(v);
     if (k === 'wolf') return wolfAct(v);

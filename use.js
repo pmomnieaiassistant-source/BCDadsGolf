@@ -1031,42 +1031,36 @@
   }
 
   // ---------------------------------------------------------------- your account: save an email so any phone can sign in
-  const myEmail = () => (B.S.user && !B.S.user.is_anonymous && B.S.user.email) || '';
+  const myEmail = () => (B.S.user && B.S.user.email) || '';
   function accountCard() {
-    if (!B.EMAIL_SIGNIN) return ''; // hidden for now (see EMAIL_SIGNIN in index.html)
+    if (!B.EMAIL_SIGNIN) return ''; // switched off with EMAIL_SIGNIN in index.html
     const em = myEmail();
     return em
-      ? `<div class="card acct"><div><b>Signed in as</b><span class="muted sm">${esc(em)}. Use it to sign in on any phone.</span></div><button class="lk" data-u="acct-signout">Sign out</button></div>`
-      : `<div class="card acct warn-soft"><div><b>Save your account</b><span class="muted sm">Add your email so you can sign in on any phone and keep one account. No password: we send a code.</span></div><button class="btn" data-u="acct-email">Add email</button></div>`;
+      ? `<div class="card acct"><div><b>Signed in as</b><span class="muted sm">${esc(em)}. Type it to sign in on any phone.</span></div><button class="lk" data-u="acct-signout">Sign out</button></div>`
+      : `<div class="card acct warn-soft"><div><b>Save your account</b><span class="muted sm">Add your email, then type it to sign in on any phone and keep one account. No password.</span></div><button class="btn" data-u="acct-email">Add email</button></div>`;
   }
   function emailSaveSheet() {
-    const sh = B.sheet(`<div class="sh-head"><button class="cancel" data-x>Cancel</button><h2>Save your account</h2><button class="btn" id="esave">Send code</button></div>
+    const sh = B.sheet(`<div class="sh-head"><button class="cancel" data-x>Cancel</button><h2>Save your account</h2><button class="btn" id="esave">Save</button></div>
       <div class="form hcp-form"><label for="semail">Your email</label><input class="opt-in" id="semail" type="email" autocomplete="email" autocapitalize="off" placeholder="name@example.com">
-        <div id="scodebox" hidden><label for="scode">Code from the email</label><input class="opt-in" id="scode" inputmode="numeric" autocomplete="one-time-code" maxlength="8"></div>
-        <p class="muted sm">We'll email you a 6-digit code. After that, this email signs you in to this same account on any phone.</p><p class="err" id="serr"></p></div>`);
+        <p class="muted sm">After this, typing this email on any phone signs you in to this same account. Nothing is sent to it.</p><p class="err" id="serr"></p></div>`);
     $('[data-x]', sh.el).onclick = sh.close;
-    const em = $('#semail', sh.el), code = $('#scode', sh.el), err = $('#serr', sh.el), btn = $('#esave', sh.el);
-    let sent = false;
+    const em = $('#semail', sh.el), err = $('#serr', sh.el), btn = $('#esave', sh.el);
     const act = async () => {
       err.textContent = ''; btn.disabled = true;
       try {
         const email = em.value.trim().toLowerCase();
         if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Write your email like name@example.com.');
-        if (!sent) {
-          const { error } = await sb.auth.updateUser({ email });
-          if (error) throw new Error(/already|registered|exists/i.test(error.message) ? 'Another account already uses that email. Ask Paul to merge your accounts.' : /rate|seconds|too many/i.test(error.message) ? 'Too many codes asked for just now. Wait a few minutes and try again.' : error.message);
-          sent = true; $('#scodebox', sh.el).hidden = false; em.readOnly = true; btn.textContent = 'Save'; code.focus();
-        } else {
-          const { data, error } = await sb.auth.verifyOtp({ email, token: code.value.trim(), type: 'email_change' });
-          if (error) throw new Error(/expired|invalid/i.test(error.message) ? 'That code did not work. Check it and try again.' : error.message);
-          if (data?.user) B.S.user = data.user;
-          sh.close(); toast('Saved. Sign in with this email on any phone.'); B.render(); return;
-        }
+        const { error } = await sb.functions.invoke('account', { body: { action: 'save_email', email } });
+        if (error) { let m = ''; try { m = (await error.context.json()).error; } catch (_) {} throw new Error(m || 'Could not save it. Try again.'); }
+        const { data } = await sb.auth.refreshSession(); // picks up the saved email
+        B.S.user = data?.user || { ...B.S.user, email };
+        if (!B.S.user.email) B.S.user = { ...B.S.user, email };
+        sh.close(); toast('Saved. Type this email to sign in on any phone.'); B.render(); return;
       } catch (e) { err.textContent = e.message; }
       btn.disabled = false;
     };
     btn.onclick = act;
-    [em, code].forEach((i) => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') act(); }));
+    em.addEventListener('keydown', (e) => { if (e.key === 'Enter') act(); });
     setTimeout(() => em.focus(), 280);
   }
   async function signOut() {
@@ -1090,6 +1084,7 @@
         <div class="acct-top"><b>${esc(a.name)}</b>${a.is_admin ? ' <span class="chip">admin</span>' : ''}${a.id === me() ? ' <span class="chip built">this phone</span>' : ''}</div>
         <span class="muted sm">Joined ${esc(when(a.joined_at))} · last seen ${esc(when(a.last_seen))} · ${a.has_email ? 'email saved' : 'no email'}</span>
         <span class="muted sm">${a.app_rounds} rounds in the app · ${a.past_rounds} GHIN rounds · ${a.posts} posts</span>
+        ${a.merged_into ? '' : `<button class="lk sm adm-tog" data-u="admin:${a.id}:${a.is_admin ? 0 : 1}">${a.is_admin ? 'Remove admin' : 'Make admin'}</button>`}
         ${a.merged_into ? `<span class="sm">Merged into ${esc(byId[a.merged_into]?.name || 'another account')}</span>`
           : a.id === me() || !sameName(a.name) ? '' : `<button class="btn ghost sm-btn" data-u="merge:${a.id}">Merge into this phone's account</button>`}
       </div>`).join('')}
@@ -1100,6 +1095,14 @@
     if (!confirm(`Merge "${a.name}" (joined ${String(a.joined_at).slice(0, 10)}) into the account on this phone? Its posts, ledger entries, GHIN rounds and handicap history move here. This cannot be undone from the app.`)) return;
     btn.disabled = true;
     try { const res = await rpc('admin_merge_accounts', { p_from: id, p_into: me() }); toast(`Merged: ${res.moved} things moved${res.skipped ? `, ${res.skipped} already here` : ''}`); await loadMembers(true); B.render(); }
+    catch (e) { toastFail(e); btn.disabled = false; }
+  }
+
+  async function setAdmin(id, on, btn) {
+    const a = U.members.find((x) => x.id === id);
+    if (!confirm(on ? `Make ${a?.name || 'this account'} an admin? Admins can see Accounts, merge accounts and choose admins.` : `Take admin away from ${a?.name || 'this account'}?`)) return;
+    btn.disabled = true;
+    try { await rpc('admin_set_admin', { p_member: id, p_admin: on }); if (id === me()) B.S.me.is_admin = on; toast(on ? 'Now an admin' : 'No longer an admin'); B.render(); }
     catch (e) { toastFail(e); btn.disabled = false; }
   }
 
@@ -1169,6 +1172,7 @@
     if (k === 'acct-email') return emailSaveSheet();
     if (k === 'acct-signout') return signOut();
     if (k === 'merge') return mergeAccount(v.split(':')[1], a);
+    if (k === 'admin') return setAdmin(v.split(':')[1], v.split(':')[2] === '1', a);
   });
   document.addEventListener('change', (e) => {
     if (B?.route().mode !== 'use') return;

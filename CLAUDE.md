@@ -160,6 +160,10 @@ Built in 0.6.0 from the "Golf Group App" spec (Phases 1 and 2); redesigned in 0.
 - **Accounts (admin, 0.9.0):** `#/use/home/accounts` lists every member account (`admin_accounts()`), and merges a duplicate into the account on the admin's phone (`admin_merge_accounts(from, into)`, migration `20261130100000_accounts.sql`). The merge moves what the old account owns, refuses accounts that played rounds in the app (scores are never rewritten) or that have ledger entries with the kept one, skips clashing rows, deletes nothing and marks the old account `merged_into` (hidden from member lists; that phone is told to sign in with email). The app only offers the merge for accounts with the admin's own name. Admins can also make another member an admin or take it away (`admin_set_admin`; there is always at least one admin). Tests: `tests/db-accounts.test.mjs`.
 - **Tests:** `tests/golf.test.mjs`, `tests/db-golf.test.mjs` (real Postgres), the scan tests in `tests/ai-assist.test.mjs`, and the phone suite `usetest.js` with its in-memory Supabase `usemock.js` in the scratchpad pattern.
 
+## Parked ideas
+
+Ideas Paul has talked through but not asked to build live in `docs/ideas/`. Read the file before starting one, and build only when he says so. Right now: `coach-mode.md` (voice notes during a round that score the hole and feed a hole-by-hole round summary, coaching analysis and ghost mode).
+
 ## Shipping
 
 Bump `APP_VERSION` in `index.html` and `VERSION` in `sw.js` with every change. The service worker uses `VERSION` to notice a new release: phones check when the app comes back to the front (and every 30 minutes), then reload once nothing is being typed or posted. If you add a new file the app needs offline, add it to `SHELL` in `sw.js`.

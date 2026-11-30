@@ -10,7 +10,7 @@ The Press is a phone-first web app for one small group of friends (3 to 10 peopl
 
 Everyone joins and signs in with just their email: there is no group code, no code sent by email and no password. Typing an email that has an account signs straight in to it on any phone; a new email asks for the name the group will see, and that person has joined (never as an admin). Admins can see every account, merge a member's duplicate accounts into one, and make other members admins. Paul is an admin.
 
-The app is the golf app (the Use side), with four tabs at the bottom: Feed, Play, Press and Home. Press opens the ledger (who owes whom). Feed only says "coming soon" when tapped: there is no feed yet. Home is your own page (handicap, stats, your rounds) with links to Rounds and Courses. The build board, where the group discusses ideas for the app, is reached only from a small "Help build this app" link at the bottom of Home; it is not described here.
+The app is the golf app (the Use side), with four tabs at the bottom: Feed, Play, Book and Home. Book opens the ledger (who owes whom). Feed only says "coming soon" when tapped: there is no feed yet. Home is your own page (handicap, stats, your rounds) with links to Rounds and Courses. The build board, where the group discusses ideas for the app, is reached only from a small "Help build this app" link at the bottom of Home; it is not described here.
 
 ## Home: your handicap index and stats
 

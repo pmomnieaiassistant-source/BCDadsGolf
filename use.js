@@ -40,8 +40,8 @@
   }
 
   // ---------------------------------------------------------------- layout
-  // The bottom bar: Feed (not built yet: says coming soon), Play, Press (the ledger), Home (your page). Courses live inside Home.
-  const TABS = [['feed', 'Feed', 'fox'], ['play', 'Play', 'flag'], ['ledger', 'Press', 'clubs'], ['home', 'Home', 'house']];
+  // The bottom bar: Feed (not built yet: says coming soon), Play, Book (the ledger), Home (your page). Courses live inside Home.
+  const TABS = [['feed', 'Feed', 'fox'], ['play', 'Play', 'flag'], ['ledger', 'Book', 'clubs'], ['home', 'Home', 'house']];
   const TAB_OF = { play: 'play', ledger: 'ledger', tab: 'ledger', home: 'home', clubhouse: 'home', me: 'home', courses: 'home' };
   const HOME = ['home', 'clubhouse', 'me']; // #/use/clubhouse and #/use/me are older addresses for Home
   // The bottom bar's pictures: Paul's own drawings, each on its own with no badge around it (white backgrounds cut away).

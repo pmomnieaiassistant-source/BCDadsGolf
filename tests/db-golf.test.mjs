@@ -314,3 +314,21 @@ test('hidden ideas: members cannot hide or un-hide ideas; the older protections 
   await as(db, DAD, () => db.query('select public.set_ready($1, true)', [i.id]));
   assert.equal((await q(db, 'select status from public.ideas where id = $1', [i.id]))[0].status, 'ready');
 });
+
+test('handicap as of a date: saved with the index, kept in a history, only for yourself', { skip }, async () => {
+  const db = await withMembers();
+  await rpc(db, DAD, 'set_my_handicap', [14.2, '2026-11-20']);
+  let [m] = await q(db, 'select handicap_index h, handicap_as_of d from public.members where id = $1', [DAD]);
+  assert.equal(m.h, '14.2'); assert.equal(m.d.toISOString().slice(0, 10), '2026-11-20');
+  await rpc(db, DAD, 'set_my_handicap', [13.8, null]); // no date: today
+  [m] = await q(db, 'select handicap_as_of = current_date today from public.members where id = $1', [DAD]); assert.equal(m.today, true);
+  await rpc(db, DAD, 'set_my_handicap', [13.5]); // the older one-number call still works
+  const hist = await q(db, 'select handicap_index h from public.handicap_history where member_id = $1 order by id', [DAD]);
+  assert.deepEqual(hist.map((x) => x.h), ['16.1', '14.2', '13.8', '13.5']);
+  await fails(rpc(db, DAD, 'set_my_handicap', [12, '2099-01-01']), /future/);
+  await fails(rpc(db, DAD, 'set_my_handicap', [60, '2026-11-20']), /between \+10 and 54/);
+  await fails(rpc(db, STRANGER, 'set_my_handicap', [10, '2026-11-20']), /Only members/);
+  await fails(as(db, DAD, () => db.query(`insert into public.handicap_history (member_id, handicap_index, as_of) values ($1, 1, current_date)`, [ADMIN])), /permission denied|row-level/);
+  assert.equal((await as(db, NEW1, () => q(db, 'select count(*)::int n from public.handicap_history')))[0].n >= 4, true);
+  await fails(as(db, null, () => db.query(`select public.set_my_handicap(10, current_date)`), 'anon'), /permission denied/i);
+});

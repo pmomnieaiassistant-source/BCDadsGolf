@@ -68,3 +68,25 @@ test('merge: refuses an account that has played rounds in the app, or has ledger
   await fails(rpc(db, ADMIN, 'admin_merge_accounts', [NEW2, NEW3]), /ledger entries with each other/);
   assert.equal((await q(db, 'select count(*)::int n from public.members where merged_into is not null'))[0].n, 0);
 });
+
+test('email sign-in: only the server can look an email up or count tries; admins choose admins, never leaving none', { skip }, async () => {
+  const db = await setup();
+  await q(db, `update auth.users set email = 'paul@example.com' where id = $1`, [ADMIN]);
+  // the server function (service role) finds the account; members and visitors cannot ask
+  assert.equal((await as(db, null, () => q(db, `select public.account_user_by_email(' PAUL@example.com') r`), 'service_role'))[0].r, ADMIN);
+  assert.equal((await as(db, null, () => q(db, `select public.account_user_by_email('nobody@example.com') r`), 'service_role'))[0].r, null);
+  await fails(as(db, DAD, () => q(db, `select public.account_user_by_email('paul@example.com')`)), /permission denied/i);
+  await fails(as(db, null, () => q(db, `select public.account_user_by_email('paul@example.com')`), 'anon'), /permission denied/i);
+  // tries are counted per key, and only the server can count them or read them
+  const tryOnce = () => as(db, null, () => q(db, `select public.account_attempt('ip:abc', 600) n`), 'service_role').then((r) => r[0].n);
+  assert.equal(await tryOnce(), 1); assert.equal(await tryOnce(), 2);
+  await fails(as(db, DAD, () => q(db, `select public.account_attempt('ip:abc', 600)`)), /permission denied/i);
+  await fails(as(db, DAD, () => q(db, 'select * from public.account_attempts')), /permission denied/i);
+  // admins
+  await fails(rpc(db, DAD, 'admin_set_admin', [DAD, true]), /Only an admin/);
+  await rpc(db, ADMIN, 'admin_set_admin', [DAD, true]);
+  assert.equal((await q(db, 'select is_admin from public.members where id = $1', [DAD]))[0].is_admin, true);
+  await rpc(db, DAD, 'admin_set_admin', [ADMIN, false]); // Dave, now an admin, can take it from Paul...
+  await fails(rpc(db, DAD, 'admin_set_admin', [DAD, false]), /at least one admin/); // ...but the last admin stays
+  assert.equal((await q(db, 'select count(*)::int n from public.members where is_admin'))[0].n, 1);
+});

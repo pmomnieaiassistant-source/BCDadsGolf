@@ -7,3 +7,7 @@ verify_jwt = false
 [functions.agent-board]
 # The function checks its own secret key (see handler.ts); there is no signed-in user to check.
 verify_jwt = false
+
+[functions.account]
+# Anyone may ask to sign in with an email; saving an email checks the caller's sign-in itself (see handler.ts).
+verify_jwt = false

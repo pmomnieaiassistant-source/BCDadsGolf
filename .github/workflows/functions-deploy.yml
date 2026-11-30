@@ -1,6 +1,7 @@
 name: Deploy AI function
 
-# Puts the AI assistant (supabase/functions/ai-assist) and the agent door (supabase/functions/agent-board) on the live Supabase project.
+# Puts the AI assistant (supabase/functions/ai-assist), the agent door (supabase/functions/agent-board) and email sign-in
+# (supabase/functions/account) on the live Supabase project.
 # Start it by hand (Actions tab) or from a Claude Code session, AFTER Paul has approved.
 # set_key: also (re)sends the keys from the GitHub secrets ANTHROPIC_API_KEY and AGENT_KEY to Supabase.
 # Run the "Database migrate" workflow first if the migrations folder has new files.
@@ -38,7 +39,7 @@ jobs:
           node-version: 22
 
       - name: Run the tests
-        run: node --test tests/ai-assist.test.mjs tests/agent-board.test.mjs
+        run: node --test tests/ai-assist.test.mjs tests/agent-board.test.mjs tests/account.test.mjs
 
       - uses: supabase/setup-cli@v1
         with:
@@ -68,3 +69,4 @@ jobs:
         run: |
           supabase functions deploy ai-assist --use-api --no-verify-jwt --yes
           supabase functions deploy agent-board --use-api --no-verify-jwt --yes
+          supabase functions deploy account --use-api --no-verify-jwt --yes

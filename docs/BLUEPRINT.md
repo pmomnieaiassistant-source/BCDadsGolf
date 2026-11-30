@@ -1,6 +1,6 @@
 # The Press: blueprint
 
-Last updated for version 0.10.3.
+Last updated for version 0.10.4.
 
 This describes what the golf scoring app does today, in plain words. It is read by the idea assistant so it can tell when an idea asks for something that already exists, or clashes with how the app works. It is updated every time an idea is built. It does not describe the Build board where members discuss ideas.
 
@@ -47,7 +47,7 @@ The app is the golf app (the Use side), with four tabs at the bottom: Feed, Play
 - **A round has three views:** Hole, Card and Standings.
 - **Hole-by-hole scoring:** one hole at a time, shown as a large hole number with par, stroke index and yardage (no picture of the hole), with a strip of hole numbers to jump around. Below the players, a games box shows each game on this hole: skins riding on it (and how many carried over) or who won them, who is the Wolf with the call buttons, and how any match or Nassau stands. For each player: a big number showing par to start; tap it to give that score, or use minus and plus. Scores are coloured (under par green, over par orange/red). Anyone in the round can enter or fix anyone's score; a score can be cleared. Every change is kept in a history.
 - **Optional stats** for players who track them: putts, tee shot (left, fairway, right; not on par 3s), penalties, and green in regulation. GIR is worked out automatically (on the green in par minus 2 or fewer: strokes minus putts); a player can override it to yes or no, or back to automatic.
-- **No signal:** scores entered offline are saved on the phone, shown as entered (with a "waiting for signal" note), and sent automatically when the phone is back online.
+- **No signal:** scores entered offline are saved on the phone, shown as entered with no message, and sent automatically when the phone is back online. Finishing the round while some scores are still unsent asks to wait until they are sent.
 - **Live:** scores entered on other phones appear on everyone's screen within seconds.
 - **Card:** the full scorecard, every player and hole with out, in and total, par and stroke index rows, course handicaps, and net total.
 - **Standings:** a leaderboard by net to par over the holes each player has scored (gross, holes played, course handicap and any stats), what would change hands across all games if the round ended now, each game's table with its settings, remove and settle buttons, Add a game, and Finish the round. A finished round can be reopened to fix a score. An unscored round can be deleted.

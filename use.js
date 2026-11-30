@@ -726,9 +726,9 @@
   }
   function drawAddChoice() {
     $('#uv').innerHTML = `<h2 class="ttl">Add a course</h2>
-      <div class="card choice"><button class="ch" data-u="scan">${icon('camera', 28)}<b>Scan the scorecard</b><span class="muted sm">Take a photo of a blank card (front and back if needed). You check every number before it is saved.</span></button></div>
+      <div class="card choice"><button class="ch" data-u="scan">${icon('camera', 28)}<b>Scan the scorecard</b><span class="muted sm">Take a photo of a blank card, or choose one you already have (front and back if needed). You check every number before it is saved.</span></button></div>
       <div class="card choice"><button class="ch" data-u="type-in">${icon('edit', 28)}<b>Type it in</b><span class="muted sm">Pars, stroke indexes, and the rating and slope for each set of tees.</span></button></div>
-      <input type="file" id="scanfile" accept="image/*" capture="environment" multiple class="hidden">
+      <input type="file" id="scanfile" accept="image/*" multiple class="hidden">
       <p class="err" id="scanerr"></p>`;
   }
   const num = (v) => (v === '' || v === null || v === undefined ? NaN : Number(v));
@@ -1133,9 +1133,9 @@
     const d = U.imp, el = $('#uv'); if (!el) return;
     if (d.step === 'choose') {
       el.innerHTML = `<div class="club-head"><span class="kicker">Rounds</span><h2 class="club-name">Import a round</h2><p class="club-sub">A round you played somewhere else, for your history and numbers.</p></div>
-        <div class="card choice"><button class="ch" data-u="imp-scan">${icon('camera', 28)}<b>Photo of the scorecard</b><span class="muted sm">Take a photo of your filled-in card (front and back if needed). The assistant reads it; you check every number before it is saved.</span></button></div>
+        <div class="card choice"><button class="ch" data-u="imp-scan">${icon('camera', 28)}<b>Photo of the scorecard</b><span class="muted sm">Take a photo of your filled-in card, or choose one you already have (front and back if needed). The assistant reads it; you check every number before it is saved.</span></button></div>
         <div class="card choice"><button class="ch" data-u="imp-type">${icon('edit', 28)}<b>Type it in</b><span class="muted sm">Hole by hole, or just the total.</span></button></div>
-        <input type="file" id="impfile" accept="image/*" capture="environment" multiple class="hidden"><p class="err" id="imperr"></p>`;
+        <input type="file" id="impfile" accept="image/*" multiple class="hidden"><p class="err" id="imperr"></p>`;
       return;
     }
     const idx = impHoles(d), sm = impSummary(d), groups = idx.length === 18 ? [idx.slice(0, 9), idx.slice(9)] : [idx];

@@ -1,6 +1,6 @@
 # The Press: blueprint
 
-Last updated for version 0.12.1.
+Last updated for version 0.12.2.
 
 This describes what the golf scoring app does today, in plain words. It is read by the idea assistant so it can tell when an idea asks for something that already exists, or clashes with how the app works. It is updated every time an idea is built. It does not describe the Build board where members discuss ideas.
 

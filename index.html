@@ -53,7 +53,7 @@ main{max-width:640px;margin:0 auto;padding:10px 10px 16px;overflow-x:clip} /* sw
 /* The bottom bar is part of the page (not pinned with position:fixed): the page is at least one screen tall and the bar is
    its last row, sticking to the bottom edge while you scroll. iPhone Safari lets pinned bottom bars float up when the keyboard
    opens and leave gaps under its own toolbar; a bar in the page flow cannot do that. */
-#app{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+#app{min-height:100vh;min-height:100dvh;min-height:max(100dvh,var(--app-h,0px));display:flex;flex-direction:column}
 #app>main{flex:1 0 auto;width:100%}
 nav.tabs{position:sticky;bottom:0;z-index:20;flex:none;display:flex;background:var(--bg);border-top:1px solid var(--rule);padding-bottom:env(safe-area-inset-bottom)}
 nav.tabs button{flex:1;white-space:nowrap;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 0 7px;font-size:12px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--muted)}
@@ -456,7 +456,31 @@ const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
 });
 const app = document.getElementById('app');
-const APP_VERSION = '0.12.0';
+const APP_VERSION = '0.12.2';
+// Keep the bottom bar on the very bottom of the screen on iPhones. #app is at least one screen tall and the bar is its
+// last row (sticky), so if the phone reports a screen that is too short (after the keyboard closes, or in the app opened
+// from the Home Screen) the bar would sit above the bottom edge. --app-h is the real screen height, measured again
+// whenever it can change; when the keyboard has closed, any leftover scroll the keyboard caused is put back.
+(function fitScreen() {
+  const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  const measure = () => {
+    let h = window.innerHeight;
+    if (standalone) { const portrait = matchMedia('(orientation: portrait)').matches, s = screen, full = portrait ? Math.max(s.width, s.height) : Math.min(s.width, s.height); if (full > h && full - h < 150) h = full; } // a few points short: the known iPhone gap (not an iPad window)
+    document.documentElement.style.setProperty('--app-h', h + 'px');
+  };
+  const typing = () => { const a = document.activeElement; return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable); };
+  const settle = () => setTimeout(() => {
+    if (typing()) return;
+    measure();
+    const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    if (window.scrollY > max) window.scrollTo(0, max); // the keyboard pushed the page up past its end: put it back
+  }, 120);
+  measure();
+  addEventListener('resize', () => { if (!typing()) measure(); }); addEventListener('orientationchange', settle); addEventListener('pageshow', settle);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) settle(); });
+  document.addEventListener('focusout', () => setTimeout(settle, 250));
+  window.visualViewport?.addEventListener('resize', () => { if (!typing()) measure(); });
+})();
 // Join and sign in with just an email (no group code, no code by email, no password): Paul's call for a small group.
 const EMAIL_SIGNIN = true;
 // feed: cached list; threads: cached idea pages; open: comment threads expanded; LK: like counts and whether I liked

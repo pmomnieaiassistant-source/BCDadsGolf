@@ -40,8 +40,9 @@
   }
 
   // ---------------------------------------------------------------- layout
-  // The bottom bar: Feed (not built yet: says coming soon), Play, Book (the ledger), Home (your page). Courses live inside Home.
+  // The bottom bar: Feed and Book (not open yet: they say coming soon), Play, Home (your page). The ledger page still opens at its address. Courses live inside Home.
   const TABS = [['feed', 'Feed', 'fox'], ['play', 'Play', 'flag'], ['ledger', 'Book', 'clubs'], ['home', 'Home', 'house']];
+  const SOON = { feed: 'The feed is coming soon', ledger: 'The book is coming soon' }; // tabs that only say "coming soon" when tapped (Book since 0.12.1)
   const TAB_OF = { play: 'play', ledger: 'ledger', tab: 'ledger', home: 'home', clubhouse: 'home', me: 'home', courses: 'home' };
   const HOME = ['home', 'clubhouse', 'me']; // #/use/clubhouse and #/use/me are older addresses for Home
   // The bottom bar's pictures: Paul's own drawings, each on its own with no badge around it (white backgrounds cut away).
@@ -49,8 +50,8 @@
   const emblem = (name) => `<img class="emb" src="icons/${LOGO[name]}" alt="" aria-hidden="true">`;
   function nav(tab) {
     const t = TAB_OF[tab] || 'play';
-    return `<nav class="tabs">${TABS.map(([k, label, ic]) => k === 'feed'
-      ? `<button class="soon" data-u="feed-soon" aria-disabled="true" aria-label="Feed, coming soon">${emblem(ic)}${label}</button>`
+    return `<nav class="tabs">${TABS.map(([k, label, ic]) => SOON[k]
+      ? `<button class="soon" data-u="soon:${k}" aria-disabled="true" aria-label="${label}, coming soon">${emblem(ic)}${label}</button>`
       : `<button data-go="#/use${k === 'play' ? '' : '/' + k}" class="${t === k ? 'on' : ''}" ${t === k ? 'aria-current="page"' : ''}>${emblem(ic)}${label}</button>`).join('')}</nav>`;
   }
   function page(r, tab, inner, back) {
@@ -1602,7 +1603,7 @@
     if (a.dataset.st) { if (a.tagName === 'SELECT' || a.tagName === 'INPUT') return; return startAct(a.dataset.st, a); }
     const v = a.dataset.u, k = v.split(':')[0];
     if (k === 'reload') return B.render();
-    if (k === 'feed-soon') return toast('The feed is coming soon');
+    if (k === 'feed-soon' || k === 'soon') return toast(SOON[v.split(':')[1]] || SOON.feed);
     if (k === 'start-go') return startGo(a);
     if (['hole', 'par', 'inc', 'dec', 'clr', 'st', 'fw', 'gir'].includes(k)) return holeAct(v);
     if (k === 'wolf') return wolfAct(v);

@@ -21,8 +21,11 @@ test("membership, role, declaration and timing enforced",()=>{
  assert.throws(()=>f.apply({type:"declare"},f.third,declaration));
  assert.throws(()=>transition(f.get(),{type:"declare",matchId:f.id},f.a,"2027-03-01T00:00:00Z",declaration));
  f.apply({type:"declare"},f.a,declaration);
- assert.throws(()=>f.apply({type:"post",scores:f.scores},f.a));
+ f.apply({type:"post",scores:f.scores},f.a);
+ assert.equal(project(f.get(),f.b).sessions[f.id].opponentReveals,undefined);
+ assert.throws(()=>f.apply({type:"reveal",hole:1,stage:"tee"},f.b));
  f.apply({type:"declare"},f.b,declaration);
+ assert.deepEqual(project(f.get(),f.b).sessions[f.id].opponentReveals,{});
  assert.throws(()=>f.apply({type:"post",scores:f.scores},f.b));
  assert.throws(()=>f.apply({type:"declare"},f.a,declaration));
 });

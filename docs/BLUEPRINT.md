@@ -80,3 +80,25 @@ Games are added to a round at any time, even after it is finished, because they 
 ## Not built yet
 
 A live GHIN connection or any outside handicap service; handicap index calculated from rounds; stableford and other formats beyond the games above; Nassau presses; teams other than Wolf partners; tee times; season leaderboards; challenges between members; Coach (notes read back, round summaries, course notes); payments inside the app.
+
+
+## Development branch: Championship and Round Journal (not deployed)
+
+The championship lab is linked from Play on this branch. It is an isolated browser-local experience, not the live shared tournament. It supports manual seeding (2–32), adjustable stage dates and best-of-1/3/5, byes, alternate first golfer, custom rated scorecards, same-par-first deterministic hole optimization, independent handicap allocation, net-to-par scoring, partial statistics, progressive reveals, archive, and local results feed. Raw data in the lab is inspectable by the browser owner and the dates are advisory. The lab is for testing, not official competition.
+
+The proposed shared championship backend stores an authoritative state privately and returns actor-specific projections; players must lock their course and handicap before posting, the first card stays sealed, only the current chasing hole is available to reveal, and submitted scores are immutable. The draft SQL is in docs/championship-storage-proposal.sql and must not be run without approval. The edge endpoint is disabled by default. A live integration, verified sign-in, tested storage/RLS deployment, approved course/handicap snapshots, and source-round imports remain prerequisites. The pairing and handicap rules are experimental, not an officially validated WHS format.
+
+### Round Journal
+
+The existing notes capability is extended, not replaced. Current/previous-hole buttons open the existing voice dictation sheet with a selectable hole, and the golfer may speak during play or recap the whole hole. The original transcript and parsed result remain in the private round_notes record. The journal shows entries grouped by their selected hole and the extracted facts and shot descriptions (including references to other holes); multiple entries remain separate. No audio file is saved; the browser's speech recognizer or keyboard dictation supplies text. Unavailable statistics stay unknown. Structured extraction adds optional bunker stroke count and explicit shot stage, starting lie and finishing position; the assistant never assumes a partial note begins with a tee shot or converts an intended shot into an actual shot. Bunker count lives in the private journal result, not yet in the native hole_scores table. Existing scorecard updates/undo continue for previously supported fields.
+
+Three future consumers use the same journal:
+- Match summaries: derive factual recaps from completed, approved shareable facts and actual competitive results, never disclose the raw private transcript.
+- Progressive replay: copy only explicitly approved structured golf events into a sealed competition snapshot; gate by current paired hole and recorded stage; do not expose raw note text, score or later stages early. Do not infer exact chronology from aggregate stats or automatically combine overlapping descriptions. Missing events are unknown.
+- Coach: private player-only retrieval of raw notes and structured facts across prior holes, rounds and courses; distinguish observation, intention and outcome, and cite the originating hole/round.
+
+The match service presently supports stage-gated aggregate statistics; journal-to-match consent and sharing, generated recaps, and longitudinal Coach are not connected yet. Existing notes privacy and authentication are unchanged. No new deployment or database change has been performed.
+
+### Primary navigation and club identity
+
+On this branch, Feed (fox), Play (flag), Cup (original scallop shell) and Home (lighthouse) are the four primary tabs. The Press Cup is the season-long championship, with its bracket, matches, title and historical records. No stakes are required for the Cup. The existing ledger is retained under Home > Club utilities; optional stakes in ordinary games are collapsed by default when zero. Existing balances and games are not removed. The local Cup lab uses the same four labels and shell emblem. The championship backend remains disabled and must not be considered production-ready.

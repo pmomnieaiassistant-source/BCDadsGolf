@@ -41,9 +41,9 @@
 
   // ---------------------------------------------------------------- layout
   // The bottom bar: Feed and Book (not open yet: they say coming soon), Play, Home (your page). The ledger page still opens at its address. Courses live inside Home.
-  const TABS = [['feed', 'Feed', 'fox'], ['play', 'Play', 'flag'], ['ledger', 'Book', 'clubs'], ['home', 'Home', 'house']];
-  const SOON = { feed: 'The feed is coming soon', ledger: 'The book is coming soon' }; // tabs that only say "coming soon" when tapped (Book since 0.12.1)
-  const TAB_OF = { play: 'play', ledger: 'ledger', tab: 'ledger', home: 'home', clubhouse: 'home', me: 'home', courses: 'home' };
+  const TABS = [['feed', 'Feed', 'fox'], ['play', 'Play', 'flag'], ['cup', 'Cup', 'clubs'], ['home', 'Home', 'house']];
+  const SOON = {}; // Primary navigation is about golf and the championship, not the ledger.
+  const TAB_OF = { feed: 'feed', cup: 'cup', start: 'play', round: 'play', play: 'play', ledger: 'home', tab: 'home', home: 'home', clubhouse: 'home', me: 'home', courses: 'home' };
   const HOME = ['home', 'clubhouse', 'me']; // #/use/clubhouse and #/use/me are older addresses for Home
   // The bottom bar's pictures: Paul's own drawings, each on its own with no badge around it (white backgrounds cut away).
   const LOGO = { fox: 'fox-cut.png', flag: 'flag-cut.png', clubs: 'scallop-cut.png', house: 'lighthouse-cut.png' };
@@ -72,6 +72,8 @@
     if (!(p[0] === 'round' && p[1] === U.liveId)) stopLive();
     if (!(p[0] === 'round' && p[1])) { document.getElementById('notesfab')?.remove(); document.getElementById('notesundo')?.classList.remove('show'); U.notesUndo = null; }
     try {
+      if (p[0] === 'feed') return await clubFeedView(r);
+      if (p[0] === 'cup') return cupView(r);
       if (p[0] === 'start') return await startView(r);
       if (p[0] === 'round' && p[1]) return await roundView(r, p[1], p[2] || '');
       if (p[0] === 'courses' && p[1] === 'new') return await courseEditView(r, null);
@@ -79,6 +81,7 @@
       if (p[0] === 'courses' && p[1]) return await courseView(r, p[1]);
       if (p[0] === 'courses') return await coursesView(r);
       if (p[0] === 'ledger' || p[0] === 'tab') return await tabView(r); // #/use/tab is the old address
+      if (HOME.includes(p[0]) && p[1] === 'coach') return await coachView(r);
       if (HOME.includes(p[0]) && p[1] === 'rounds' && p[2] === 'import') return await importView(r);
       if (HOME.includes(p[0]) && p[1] === 'rounds') return await roundsView(r);
       if (HOME.includes(p[0]) && p[1] === 'accounts') return await accountsView(r);
@@ -91,6 +94,34 @@
     }
   }
 
+  // Championship remains an explicitly labeled local lab until secure shared scoring is enabled.
+  function cupView(r) {
+    // This flag is intentionally absent from the production configuration until the identity and storage release gates are approved.
+    if (typeof CONFIG !== 'undefined' && CONFIG.PRESS_SHARED_CUP === true && window.PressCupShared) {
+      page(r, 'cup', loading());
+      const owner=me();
+      window.PressCupShared.mount($('#uv'), {loadCourses,loadMembers,isCurrent:()=>B.route().mode==='use'&&B.route().u?.[0]==='cup'&&me()===owner,
+        invoke:async body=>{const {data,error}=await sb.functions.invoke('championship',{body});if(error){let message;try{message=(await error.context.json()).error}catch{}throw Error(message||'Shared Cup unavailable. Refresh or try later.')}if(!data||data.error)throw Error(data?.error||'Invalid championship response.');return data;}});
+      return;
+    }
+    page(r, 'cup', `<div class="card hero" style="text-align:center"><img src="icons/scallop-cut.png" alt="" width="82" height="82"><p class="kicker">The annual championship</p><h2>The Press Cup</h2><p>Any course. Any weekend. One champion.</p></div>
+      <div class="card"><h3>Season bracket</h3><p>Seed the field, set stage deadlines, pair scorecards and play a cross-course chase.</p><p class="muted sm">Development lab only: data is saved on this device. Do not enter official competitive rounds.</p><a class="btn big" href="championship.html" style="display:block;text-align:center;text-decoration:none">Open championship lab</a></div>
+      <div class="card"><h3>The match engine</h3><p>Same-par pairings where possible, independent handicaps, optional journal details and progressive score reveals.</p><p class="muted sm">Shared accounts and secure score concealment are not yet enabled.</p></div>`);
+  }
+  async function clubFeedView(r) {
+    page(r, 'feed', loading());
+    const [rounds] = await Promise.all([
+      sb.from('rounds').select('id,played_on,holes_played,course:courses(name),round_players(member_id,position)').eq('status','complete').order('played_on',{ascending:false}).order('created_at',{ascending:false}).limit(20).then(ok),
+      loadMembers(true)
+    ]);
+    if (B.route().mode !== 'use' || B.route().u?.[0] !== 'feed') return;
+    const cards = rounds.map(x => {
+      const names = [...x.round_players].sort((a,b)=>a.position-b.position).map(p=>first(p.member_id)).join(', ');
+      return `<button class="rcard" data-go="#/use/round/${esc(x.id)}"><div class="rc-main"><span class="muted sm">${esc(dateText(x.played_on))} · ${x.holes_played === 9 ? '9' : '18'} holes</span><b>${esc(x.course?.name || 'Course')}</b><span class="sm">${esc(names)}</span></div>${icon('right',20)}</button>`;
+    }).join('');
+    $('#uv').innerHTML = `<div class="card"><span class="kicker">The club's official record</span><h2>The latest edition</h2><p class="muted sm">Recent completed club rounds.</p><button class="btn ghost" data-go="#/use/cup">The Press Championship</button></div><h3 class="sec">From the course</h3>${cards || '<p class="muted empty-s">No completed rounds yet.</p>'}`;
+  }
+
   // ---------------------------------------------------------------- Play: rounds in progress and recent rounds
   async function playView(r) {
     page(r, 'play', loading());
@@ -98,7 +129,7 @@
       sb.from('rounds').select('*, course:courses(name), tee:tees(name), round_players(member_id,position)').order('played_on', { ascending: false }).order('created_at', { ascending: false }).limit(40).then(ok),
       loadMembers(true),
     ]);
-    if (B.route().mode !== 'use' || (B.route().u || []).length) return;
+    if (B.route().mode !== 'use' || ![undefined, 'play'].includes((B.route().u || [])[0]) || (B.route().u || []).length > 1) return;
     const live = rounds.filter((x) => x.status === 'in_progress'), done = rounds.filter((x) => x.status === 'complete');
     const mineFirst = (a, b) => (b.round_players.some((p) => p.member_id === me()) ? 1 : 0) - (a.round_players.some((p) => p.member_id === me()) ? 1 : 0);
     live.sort(mineFirst);
@@ -108,7 +139,7 @@
         <span class="muted sm">${esc(dateText(x.played_on))} · ${x.holes_played === 9 ? (x.start_hole === 10 ? 'Back 9' : 'Front 9') : '18 holes'} · ${esc(x.tee?.name || '')} tees</span>
         <span class="sm">${esc(ps.join(', '))}</span></div>${icon('right', 20)}</button>`;
     };
-    $('#uv').innerHTML = `<button class="btn big" data-go="#/use/start">${icon('plus', 20)}Start a round</button>
+    $('#uv').innerHTML = `<a class="rcard" href="championship.html" style="text-decoration:none;color:inherit"><img src="icons/scallop-cut.png" width="40" height="44" alt="" style="object-fit:contain"><div class="rc-main"><b>The Press Championship</b><span class="muted sm">Season bracket · Cross-course matches · Local development lab</span></div>${icon('right', 20)}</a><button class="btn big" data-go="#/use/start">${icon('plus', 20)}Start a round</button>
       ${live.length ? `<h3 class="sec">Playing now</h3>${live.map(card).join('')}` : ''}
       <h3 class="sec">Recent rounds</h3>${done.length ? done.map(card).join('') : `<p class="muted empty-s">No finished rounds yet.</p>`}`;
   }
@@ -219,7 +250,7 @@
           <span class="sw ${on ? 'on' : ''}"><i></i></span></button>
         ${on ? `<div class="gset">
           ${kind === 'nassau' || kind === 'match' ? `<label class="setrow"><span>Players</span><span class="pair">${pairSel(kind, 'a')}<i>v</i>${pairSel(kind, 'b')}</span></label>` : ''}
-          ${num(kind, 'pct', 'Handicap', 10, '%')}${num(kind, 'value', VALUE_WORD[kind], 0.5, '$')}
+          ${num(kind, 'pct', 'Handicap', 10, '%')}<details ${Number(g.value) ? 'open' : ''}><summary class="muted sm">Optional stakes</summary>${num(kind, 'value', VALUE_WORD[kind], 0.5, '$')}</details>
           ${kind === 'skins' ? `<label class="setrow"><span>Ties carry over</span><input type="checkbox" data-st="carry" ${g.carryover !== false ? 'checked' : ''}></label>` : ''}
           ${kind === 'wolf' ? `<details><summary class="sm">Points: partners ${g.teamWin} each · Lone ${g.loneWin} · Blind ${g.blindWin}</summary>${WOLF_FIELDS.map(([f, l]) => num('wolf', f, l, 1)).join('')}</details>` : ''}
           </div>` : ''}</div>`;
@@ -235,7 +266,7 @@
       strokes[k] = G.gameStrokes(ids.map((id) => ({ id, ch: stCH(U.members.find((m) => m.id === id)) })), ST.games[k].pct, holes).total;
     }
     const label = { skins: 'Skins', wolf: 'Wolf', nassau: 'Nassau', match: 'Match' };
-    const desc = (k) => { const g = ST.games[k]; return [k === 'nassau' || k === 'match' ? `${first(g.a)} v ${first(g.b)}` : '', `${g.pct}%`, Number(g.value) ? `$${g.value} ${VALUE_WORD[k].toLowerCase().replace('per ', 'a ')}` : 'no money', k === 'skins' ? (g.carryover !== false ? 'ties carry' : 'no carry') : '', k === 'wolf' ? `${first(ST.players[0])}'s Wolf first` : ''].filter(Boolean).join(' · '); };
+    const desc = (k) => { const g = ST.games[k]; return [k === 'nassau' || k === 'match' ? `${first(g.a)} v ${first(g.b)}` : '', `${g.pct}%`, Number(g.value) ? `$${g.value} ${VALUE_WORD[k].toLowerCase().replace('per ', 'a ')}` : '', k === 'skins' ? (g.carryover !== false ? 'ties carry' : 'no carry') : '', k === 'wolf' ? `${first(ST.players[0])}'s Wolf first` : ''].filter(Boolean).join(' · '); };
     return `<div class="sheet-card"><div class="kicker">The Press · Starter's sheet</div><div class="sheet-title">${esc(c.name)}</div>
         <div class="sm">${esc(t.name)} tees · ${stLayout().course_rating.toFixed(1)} / ${stLayout().slope}${stLayout().estimated ? ' (estimated)' : ''} · ${ST.holes === 18 ? '18 holes' : ST.start === 10 ? 'Back 9' : 'Front 9'} · ${esc(dateText(ST.date))}</div>
         ${slashHoles(c).map((h) => `<div class="sm">Hole ${h.number}: ${ST.pars[h.number] ? 'par ' + ST.pars[h.number] : `${h.par}/${h.alt_par}, asked at the hole`}</div>`).join('')}
@@ -393,7 +424,7 @@
     const tab = (v, label) => `<button class="${U.view === v ? 'on' : ''}" data-go="#/use/round/${c.round.id}${v === 'hole' ? '' : '/' + v}">${label}</button>`;
     const head = `<div class="ghead"><span class="nm">${esc(c.course.name)} · ${esc(c.tee?.name || '')}</span>
         <span class="kicker">${c.round.status === 'complete' ? 'Finished' : U.view === 'hole' ? `Hole ${c.holes[i].number} of ${c.round.holes_played}` : esc(dateText(c.round.played_on))}</span></div>
-      <div class="segs tabs3${inRound ? ' four' : ''}" style="--n:${inRound ? 4 : 3}">${tab('hole', 'Hole')}${tab('card', 'Card')}${tab('standings', 'Standings')}${inRound ? tab('notes', 'Notes') : ''}</div>`;
+      <div class="segs tabs3${inRound ? ' four' : ''}" style="--n:${inRound ? 4 : 3}">${tab('hole', 'Hole')}${tab('card', 'Card')}${tab('standings', 'Standings')}${inRound ? tab('notes', 'Journal') : ''}</div>`;
     if (U.view === 'notes' && document.getElementById('nttext')) { const l = document.getElementById('ntlist'); if (l) l.innerHTML = notesListHTML(c); return; } // keep what is being typed
     const body = U.view === 'card' ? cardHTML(c) : U.view === 'standings' ? standingsHTML(c) : U.view === 'notes' ? notesTabHTML(c) : holeHTML(c);
     el.innerHTML = head + body;
@@ -432,6 +463,7 @@
       <div class="bighole"><button class="rb" data-u="hole:${i - 1}" ${i === 0 ? 'disabled' : ''} aria-label="Previous hole">${icon('back', 20)}</button>
         <div class="bh"><span class="bn">${h.number}</span><span class="bm"><b class="parhold${h.changed ? ' chg' : ''}" data-hold="par:${h.number}">Par ${G.parText(h)}</b><span>SI ${h.stroke_index}${h.stroke_index === 1 ? ' · hardest' : ''}</span>${yds ? `<span>${yds} yds</span>` : ''}</span></div>
         <button class="rb" data-u="hole:${i + 1}" ${last ? 'disabled' : ''} aria-label="Next hole">${icon('right', 20)}</button></div>
+      ${c.round.status === 'in_progress' && c.players.some(p => p.member_id === me()) ? `<div class="card" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn ghost" data-u="notes-open:current">${icon('mic', 18)} Describe hole ${h.number}</button>${i > 0 ? `<button class="btn ghost" data-u="notes-open:previous">Describe hole ${c.holes[i-1].number}</button>` : ''}</div>` : ''}
       <div class="plist">${rows}</div>
       ${gamesPanelHTML(c, h, i)}
       <p class="hint">Tap a score for par, then − and +. Dots are handicap strokes on this hole. Anyone in the round can fix anyone's score.</p>
@@ -567,45 +599,87 @@
     return { start, stop, active: () => !!rec };
   }
 
-  function notesOpen() {
-    const c = U.cur; if (!c) return;
-    const hole = c.holes[Math.min(U.hole[c.round.id] || 0, c.holes.length - 1)].number;
+  function notesOpen(which = '') {
+    const c = U.cur; if (!c || c.round.status !== 'in_progress' || !c.players.some(p => p.member_id === me())) return;
+    const i = Math.min(U.hole[c.round.id] || 0, c.holes.length - 1), current = c.holes[i].number, previous = i > 0 ? c.holes[i-1].number : null;
+    const draft = U.notesDraft?.round === c.round.id ? U.notesDraft : null;
+    const initial = draft?.hole ?? (which === 'previous' && previous !== null ? previous : current);
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const sh = B.sheet(`<div class="sh-head"><button class="cancel" data-x>Cancel</button><h2>Notes</h2><button class="btn" id="cnsave">Save</button></div>
-      <p class="notes-for">Unless you say otherwise, these notes are for <b>hole ${hole}</b>. To talk about another hole, say so: "on hole 3 I actually three-putted".</p>
-      <div class="notes-box"><textarea id="cntext" rows="6" maxlength="2000" aria-label="Your note" placeholder="Talk or type. For example: bogey, drove it right, 8 iron from 140 landed short, two putts."></textarea>
+    const sh = B.sheet(`<div class="sh-head"><button class="cancel" data-x>Cancel</button><h2>Round journal</h2><button class="btn" id="cnsave">Save</button></div>
+      <label class="notes-for" for="cnhole">Which hole?</label><select id="cnhole" style="width:100%;margin-bottom:10px">${c.holes.map(h => `<option value="${h.number}" ${h.number === initial ? 'selected' : ''}>Hole ${h.number}${h.number === current ? ' · Current' : h.number === previous ? ' · Previous' : ''}</option>`).join('')}</select><p class="notes-for">Tell us what happened, shot by shot or in one recap. You can add more notes later. Your transcript and analysis stay private.</p>
+      <div class="notes-box"><textarea id="cntext" rows="6" maxlength="2000" aria-label="Your note" placeholder="Driver into the right rough, seven iron from 155 into the bunker, splashed out to six feet, one putt for par."></textarea>
         ${SR ? `<button class="mic" id="cnmic" type="button" aria-pressed="false" aria-label="Start talking">${icon('mic', 22)}</button>` : ''}</div>
       <p class="muted sm" id="cnhint">${SR ? '' : 'Tap the microphone on your keyboard to talk.'}</p>`);
     const ta = $('#cntext', sh.el), mic = $('#cnmic', sh.el), hint = $('#cnhint', sh.el);
-    if (U.notesDraft?.round === c.round.id) ta.value = U.notesDraft.text;
+    if (draft) ta.value = draft.text;
+    const holeSelect = $('#cnhole', sh.el);
+    const selectedHole = () => Number(holeSelect.value);
     let saved = false;
     const { start, stop, active } = listenTo(ta, mic, hint);
     if (!start()) ta.focus(); // no listening here: the keyboard opens, and its microphone does the same job
     if (mic) mic.onclick = () => (active() ? stop() : start());
     $('[data-x]', sh.el).onclick = () => { saved = true; U.notesDraft = null; stop(); sh.close(); };
     $('#cnsave', sh.el).onclick = () => {
-      const text = ta.value.trim(); saved = true; U.notesDraft = null; stop(); sh.close();
+      const text = ta.value.trim(), hole = selectedHole(); saved = true; U.notesDraft = null; stop(); sh.close();
       if (text) notesQueue({ round_id: c.round.id, hole, text });
     };
     // closed by tapping outside or swiping down: keep what was said for the next time
-    const watch = setInterval(() => { if (document.body.contains(sh.el)) return; clearInterval(watch); stop(); if (!saved && ta.value.trim()) U.notesDraft = { round: c.round.id, text: ta.value }; }, 400);
+    const watch = setInterval(() => { if (document.body.contains(sh.el)) return; clearInterval(watch); stop(); if (!saved && ta.value.trim()) U.notesDraft = { round: c.round.id, hole: selectedHole(), text: ta.value }; }, 400);
   }
 
   // ---- the Notes tab: everything I have said about this round, newest first, and a box to say more
   U.nlist = {};
   async function notesReload(id) {
     try {
-      const rows = ok(await sb.from('round_notes').select('id,hole_number,body,created_at').eq('round_id', id).eq('member_id', me()).order('created_at', { ascending: false }));
+      const rows = ok(await sb.from('round_notes').select('id,hole_number,body,created_at,result').eq('round_id', id).eq('member_id', me()).order('created_at', { ascending: false }));
       U.nlist[id] = rows;
       if (onRound(id) && U.view === 'notes') redraw();
     } catch (_) { /* the list stays as it was */ }
   }
+  // Explicit, local-only handoff: one selected, structured description per hole.
+  // Never export raw transcripts, summaries, identities or free-text shot results.
+  function journalReplaySheet() {
+    const c = U.cur; if (!c || !c.players.some(p => p.member_id === me())) return;
+    const rows = U.nlist[c.round.id] || [];
+    const options = {};
+    const cleanShot = s => {
+      if (!s || !['tee','approach','recovery','putting'].includes(s.stage)) return null;
+      const o = { stage: s.stage };
+      if (['tee','fairway','rough','bunker','fringe','green','other'].includes(s.lie)) o.lie=s.lie;
+      if (['fairway','rough','bunker','fringe','green','water','out_of_bounds','holed','other'].includes(s.finish)) o.finish=s.finish;
+      if (typeof s.club==='string' && /^(driver|putter|[2-9] iron|[2-9] wood|[2-9] hybrid|pitching wedge|gap wedge|sand wedge|lob wedge|[4-6][0-9] degree wedge)$/i.test(s.club.trim())) o.club=s.club.trim().toLowerCase();
+      for (const k of ['target_yards','actual_yards']) if (Number.isInteger(s[k]) && s[k]>=(k==='target_yards'?1:0) && s[k]<=700) o[k]=s[k];
+      return Object.keys(o).length>1?o:null;
+    };
+    for (const row of rows) for (const f of Array.isArray(row.result?.facts)?row.result.facts:[]) {
+      if (!c.holes.some(h=>h.number===f.hole)) continue;
+      const shots=(Array.isArray(f.shots)?f.shots:[]).map(cleanShot).filter(Boolean).slice(0,20);
+      if (!shots.length) continue;
+      (options[f.hole] ||= []).push({hole:f.hole,shots,date:row.created_at});
+    }
+    const nums=Object.keys(options).map(Number).sort((a,b)=>a-b);
+    if(!nums.length){toast('No structured shot descriptions yet. Describe some shots first.');return;}
+    const sh=B.sheet(`<div class="sh-head"><button class="cancel" data-x>Close</button><h2>Review replay</h2></div><p>Choose one recorded description per hole. Only structured shot facts are included. Your private transcripts and coaching comments are excluded.</p><p class="muted sm">Use this export in the local Cup lab; it is not an official tournament submission.</p><div id="jrchoices">${nums.map(n=>`<div class="card"><b>Hole ${n}</b><select id="jr-${n}" style="width:100%;margin:8px 0"><option value="-1">Skip this hole</option>${options[n].map((f,i)=>`<option value="${i}" ${i===0?'selected':''}>${f.shots.length} shot(s) · ${esc(new Date(f.date).toLocaleString())}</option>`).join('')}</select><p class="muted sm" id="jrpreview-${n}"></p></div>`).join('')}</div><textarea id="jrjson" readonly rows="6" style="width:100%;font-size:12px" aria-label="Reviewed replay JSON"></textarea><button class="btn big" id="jrcopy">Copy reviewed facts</button><p id="jrstatus" class="muted sm" role="status"></p>`);
+    const update=()=>{const payload=[];for(const n of nums){const f=options[n][Number($('#jr-'+n,sh.el).value)];$('#jrpreview-'+n,sh.el).textContent=f?f.shots.map(s=>[s.stage,s.club,s.finish].filter(Boolean).join(' · ')).join(' / '):'Not included';if(f)payload.push({hole:f.hole,shots:f.shots})}$('#jrjson',sh.el).value=JSON.stringify(payload)};
+    for(const n of nums)$('#jr-'+n,sh.el).onchange=update;
+    $('#jrcopy',sh.el).onclick=async()=>{update();const t=$('#jrjson',sh.el);try{await navigator.clipboard.writeText(t.value);$('#jrstatus',sh.el).textContent='Copied. Paste into the Cup scorecard’s Round Journal section.'}catch{t.focus();t.select();$('#jrstatus',sh.el).textContent='Select and copy the JSON above.'}};
+    update();
+  }
   function notesListHTML(c) {
     const id = c.round.id, waiting = cqLoad().filter((x) => x.round_id === id).reverse();
     const fmt = (t) => { try { return new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (_) { return ''; } };
-    const row = (hole, body, when, wait) => `<div class="ntrow"><div class="ntmeta"><b>Hole ${hole}</b><span class="muted sm">${wait ? 'Waiting to send' : esc(fmt(when))}</span></div><p>${esc(body)}</p></div>`;
-    const rows = waiting.map((x) => row(x.hole, x.text, x.at, true)).concat((U.nlist[id] || []).map((x) => row(x.hole_number, x.body, x.created_at, false)));
-    return rows.length ? rows.join('') : '<p class="muted ntempty">Nothing here yet. Say anything you want about this round: shots, clubs, how it felt. It stays private to you.</p>';
+    const factHTML = (f) => {
+      const bits = [f.score != null ? 'Score ' + f.score : '', f.tee_result ? 'Tee: ' + f.tee_result : '', f.putts != null ? f.putts + ' putt(s)' : '', f.gir != null ? (f.gir ? 'GIR' : 'Missed GIR') : '', f.penalties != null ? f.penalties + ' penalty stroke(s)' : '', f.sand != null ? f.sand + ' bunker shot(s)' : ''].filter(Boolean);
+      const shots = Array.isArray(f.shots) ? f.shots : [];
+      return `<div class="card"><b>Hole ${esc(f.hole)} · Extracted description</b>${f.summary ? `<p>${esc(f.summary)}</p>` : ''}${bits.length ? `<p class="muted sm">${esc(bits.join(' · '))}</p>` : ''}${shots.length ? `<ol style="padding-left:22px">${shots.map(s => `<li>${esc([s.stage, s.club, s.lie ? 'from ' + s.lie : '', s.finish ? 'to ' + s.finish : '', s.target_yards != null ? s.target_yards + ' yds to target' : '', s.actual_yards != null ? s.actual_yards + ' yds hit' : '', s.result].filter(Boolean).join(' · '))}</li>`).join('')}</ol>` : ''}</div>`;
+    };
+    const row = (hole, body, when, wait, result) => `<div class="ntrow"><div class="ntmeta"><b>Hole ${hole}</b><span class="muted sm">${wait ? 'Waiting to send' : esc(fmt(when))}</span></div><p>${esc(body)}</p>${Array.isArray(result?.facts) ? result.facts.map(factHTML).join('') : wait ? '' : '<p class="muted sm">Transcript kept; no extracted facts available.</p>'}</div>`;
+    const stored = U.nlist[id] || [];
+    const rows = c.holes.map(h => {
+      const items = waiting.filter(x=>x.hole===h.number).map(x=>row(x.hole,x.text,x.at,true,null)).concat(stored.filter(x=>x.hole_number===h.number).map(x=>row(x.hole_number,x.body,x.created_at,false,x.result)));
+      return items.length ? `<details class="card" open><summary><b>Hole ${h.number}</b> · ${items.length} description(s)</summary>${items.join('')}</details>` : '';
+    }).join('');
+    return rows || '<p class="muted ntempty">Nothing here yet. Describe a shot or an entire hole. Your journal stays private to you.</p>';
   }
   function notesTabHTML(c) {
     const live = c.round.status === 'in_progress', hole = c.holes[Math.min(U.hole[c.round.id] || 0, c.holes.length - 1)].number;
@@ -615,7 +689,7 @@
         ${SR ? `<button class="mic" id="ntmic" type="button" aria-pressed="false" aria-label="Start talking" data-u="notes-mic">${icon('mic', 22)}</button>` : ''}</div>
       <p class="muted sm" id="nthint">${SR ? '' : 'Tap the microphone on your keyboard to talk.'}</p>
       <button class="btn big" data-u="notes-add">Save note</button>` : '';
-    return `${box}<h3 class="nthead">Your notes</h3><div id="ntlist">${notesListHTML(c)}</div>`;
+    return `${box}<h3 class="nthead">Your round journal</h3>${c.players.some(p=>p.member_id===me())?'<button class="btn ghost" data-u="journal-replay">Review & copy replay facts</button>':''}<div id="ntlist">${notesListHTML(c)}</div>`;
   }
   function notesTabWire() {
     const ta = document.getElementById('nttext'); U.nt = null; if (!ta) return;
@@ -887,7 +961,7 @@
         <p class="muted sm">${KIND_HELP[kind]}</p>
         ${editing ? '' : `<label class="lbl">Who is playing (${meta.min === meta.max ? meta.min : meta.min + ' to ' + meta.max})</label><div class="pills">${c.players.map((p) => `<button class="pill ${chosen.includes(p.member_id) ? 'on' : ''}" data-p="${p.member_id}">${esc(nameOf(p.member_id))}</button>`).join('')}</div>`}
         <label class="lbl">Handicap allowance</label><div class="row"><input class="opt-in" type="number" inputmode="numeric" id="gpct" min="0" max="100" value="${s.pct}"> <span class="muted">% (0 = straight up)</span></div>
-        <label class="lbl">Money (optional)</label><div class="row"><span>$</span><input class="opt-in" type="number" inputmode="decimal" id="gval" min="0" max="1000" step="0.5" value="${Number(s.value) || 0}"><span class="muted">${kind === 'skins' ? 'a skin' : kind === 'wolf' ? 'a point' : kind === 'nassau' ? 'a bet' : 'the match'}</span></div>
+        <details ${Number(s.value) ? 'open' : ''}><summary class="muted sm">Optional stakes</summary><div class="row"><span>$</span><input class="opt-in" type="number" inputmode="decimal" id="gval" min="0" max="1000" step="0.5" value="${Number(s.value) || 0}"><span class="muted">${kind === 'skins' ? 'a skin' : kind === 'wolf' ? 'a point' : kind === 'nassau' ? 'a segment' : 'the match'}</span></div></details>
         ${kind === 'skins' ? `<label class="spin-check"><input type="checkbox" id="gcarry" ${s.carryover !== false ? 'checked' : ''}> Tied holes carry over</label>` : ''}
         ${kind === 'wolf' ? `<label class="lbl">Points</label>${WOLF_FIELDS.map(([f, l]) => `<div class="row wrow"><span class="grow sm">${l}</span><input class="opt-in" type="number" inputmode="numeric" min="0" max="10" data-w="${f}" value="${s[f]}"></div>`).join('')}` : ''}`;
     };
@@ -1246,6 +1320,31 @@
   // The index shown under the name: the one the member typed, or else the one on their latest imported round.
   const shownIndex = (m, past) => (m.handicap_index !== null && m.handicap_index !== undefined ? m.handicap_index : past[0]?.index_before ?? null);
 
+  // Private journal data is fetched under the existing member's access policy.
+  async function coachView(r) {
+    page(r,'home',loading(),{hash:'#/use/home',label:'Home'});
+    const owner=me();
+    const notes=ok(await sb.from('round_notes').select('id,round_id,hole_number,created_at,body,result,round:rounds(course_id,played_on,status,course:courses(name))').eq('member_id',owner).order('created_at',{ascending:false}).limit(500));
+    if (!HOME.includes(B.route().u?.[0])||B.route().u?.[1]!=='coach'||me()!==owner) return;
+    const rows=notes.filter(n=>n.round?.status==='complete');
+    const engine=window.PressCoach;
+    if(!engine)throw Error('Coach module unavailable. Refresh the app.');
+    const choices=new Map(rows.filter(n=>n.round?.course_id).map(n=>[n.round.course_id,n.round.course?.name||'Course']));
+    const pct=x=>x.n?Math.round(100*x.value/x.n)+'%':'–';
+    const avg=x=>x.n?x.value.toFixed(2):'–';
+    const draw=(courseId='')=>{
+      const a=engine.analyze(rows,courseId||null), tips=engine.observations(a);
+      $('#uv').innerHTML=`<div class="club-head"><span class="kicker">Your private notebook</span><h2 class="club-name">Coach</h2><p class="club-sub">Understand your golf, one hole at a time.</p></div>
+        <div class="card"><label for="coach-course">Course</label><select id="coach-course" style="width:100%"><option value="">All courses</option>${[...choices].map(([id,n])=>`<option value="${esc(id)}" ${courseId===id?'selected':''}>${esc(n)}</option>`).join('')}</select><p class="muted sm">${a.notes} descriptions · ${a.rounds} rounds · ${a.holes} holes with extracted facts. Based on up to 500 recent journal entries, not every scorecard.</p></div>
+        <div class="statgrid"><div><b>${a.tee.n?Math.round(a.tee.hit/a.tee.n*100)+'%':'–'}</b><span>fairways · ${a.tee.n} recorded</span></div><div><b>${pct(a.gir)}</b><span>GIR · ${a.gir.n} recorded</span></div><div><b>${avg(a.putts)}</b><span>putts / noted hole</span></div><div><b>${avg(a.penalties)}</b><span>penalties / noted hole</span></div><div><b>${avg(a.sand)}</b><span>bunker shots / noted hole</span></div><div><b>${a.tee.right} / ${a.tee.left}</b><span>right / left tee misses</span></div></div>
+        <h3 class="sec">Practice ideas</h3>${tips.map(t=>`<div class="card"><b>${esc(t.title)}</b><p>${esc(t.body)}</p></div>`).join('')||'<p class="muted">Keep describing your rounds. More observations will appear as the sample grows.</p>'}
+        <h3 class="sec">Club notebook</h3>${a.clubs.map(x=>`<div class="card"><div class="row"><b>${esc(x.club)}</b><span class="muted sm">${x.n} described shots</span></div><p>${x.distanceN?Math.round(x.distanceSum/x.distanceN)+' yd mean recorded distance ('+x.distanceN+' shots)':'No actual distances recorded'}</p><p class="muted sm">${esc(Object.entries(x.finish).map(([k,v])=>k.replaceAll('_',' ')+': '+v).join(' · '))}</p></div>`).join('')||'<p class="muted">Mention the clubs you use and the actual distances when you know them.</p>'}
+        <h3 class="sec">Course memories</h3>${rows.filter(n=>!courseId||n.round.course_id===courseId).slice(0,40).map(n=>`<details class="card"><summary><b>${esc(n.round.course?.name||'Course')}</b> · Hole ${esc(n.hole_number)} · ${esc(dateText(n.round.played_on))}</summary><p style="white-space:pre-wrap">${esc(n.body)}</p><button class="btn ghost" data-go="#/use/round/${esc(n.round_id)}/notes">Open journal</button></details>`).join('')||'<p class="muted">No completed-round notes yet.</p>'}
+        <p class="muted sm">Private, descriptive analytics, not a swing diagnosis. Overlapping descriptions are not summed; the most detailed single shot list is used for each hole. Missing stats are unknown.</p>`;
+      $('#coach-course').onchange=e=>draw(e.target.value);
+    };
+    draw();
+  }
   async function meView(r) {
     page(r, 'home', loading());
     await loadMembers(true);
@@ -1262,6 +1361,8 @@
           <path d="M0 6.1C34 5.9 66 5.2 100 3.6V8.4C66 6.9 34 6.3 0 6.3Z" fill="url(#mb-streak)"/>
           <path d="M42 3.4C60 2.9 76 2.3 92 1.4M52 9C66 9.4 80 9.9 92 10.6" fill="none" stroke="#8A6A2A" stroke-width=".5" stroke-linecap="round" stroke-opacity=".55" vector-effect="non-scaling-stroke"/></svg>
         <svg class="mb-ball" viewBox="0 0 12 12"><circle cx="6" cy="6" r="5.2" fill="#FBFAF4" stroke="#6E6A5E" stroke-width=".7"/><g fill="#CDC5B1"><circle cx="4.6" cy="4.6" r=".75"/><circle cx="7.2" cy="4.2" r=".75"/><circle cx="6" cy="6.6" r=".75"/><circle cx="8.3" cy="6.9" r=".65"/><circle cx="3.8" cy="7.2" r=".65"/></g><path d="M2.4 3.2C3.4 2 4.8 1.4 6.2 1.4" fill="none" stroke="#fff" stroke-width=".7" stroke-linecap="round"/></svg></div>
+      <button class="rcard" data-go="#/use/home/coach"><div class="rc-main"><b>Coach</b><span class="muted sm">Your private journal, tendencies and course memories</span></div>${icon('right',20)}</button>
+      <details class="card" style="margin-top:12px"><summary class="muted sm">Club utilities</summary><button class="rcard" data-go="#/use/ledger"><div class="rc-main"><b>Club ledger</b><span class="muted sm">Optional balances and settlements</span></div>${icon('right',20)}</button></details>
       <button class="rcard" data-go="#/use/courses"><div class="rc-main"><b>Courses</b><span class="muted sm">Find a course, add one, or scan a scorecard</span></div>${icon('right', 20)}</button>
       ${accountCard()}
       <h3 class="sec">Your numbers</h3>
@@ -1626,8 +1727,9 @@
     if (['paid', 'void', 'settle-with'].includes(k)) return tabAct(v, a);
     if (k === 'tab-add') return tabAddSheet();
     if (k === 'hcp-edit') return handicapSheet();
-    if (k === 'notes-open') return notesOpen();
+    if (k === 'notes-open') return notesOpen(v.split(':')[1] || '');
     if (k === 'notes-add') return notesAdd();
+    if (k === 'journal-replay') return journalReplaySheet();
     if (k === 'notes-mic') return U.nt && (U.nt.active() ? U.nt.stop() : U.nt.start());
     if (k === 'notes-undo') return notesUndo();
     if (k === 'imp-scan') return $('#impfile')?.click();

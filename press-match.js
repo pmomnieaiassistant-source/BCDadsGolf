@@ -66,15 +66,41 @@ const PressMatch = (function pressEngine(){
     for(const p of ordered){const a=scoresA[p.a.number],b=scoresB[p.b.number];if(a==null||b==null)break;const r=holeResult(p,a,b);played++;lead+=r.winner==="A"?1:r.winner==="B"?-1:0;results.push({...r,holeA:p.a.number,holeB:p.b.number,lead});if(!closed&&(Math.abs(lead)>18-played||played===18)){closed={winner:lead>0?"A":lead<0?"B":null,margin:Math.abs(lead),remaining:18-played,played};break}}
     return {lead,played,closed,results};
   }
+  // Replay accepts reviewed, structured golf facts only. No transcript or free-text result.
+  function normalizeShots(raw){
+    if(raw==null)return [];
+    if(!Array.isArray(raw)||raw.length>20)fail("Expected at most 20 reviewed shot facts.");
+    return raw.map(x=>{
+      if(!x||typeof x!=="object"||!["tee","approach","recovery","putting"].includes(x.stage))fail("Shot stage required.");
+      const out={stage:x.stage};
+      if(["tee","fairway","rough","bunker","fringe","green","other"].includes(x.lie))out.lie=x.lie;
+      if(["fairway","rough","bunker","fringe","green","water","out_of_bounds","holed","other"].includes(x.finish))out.finish=x.finish;
+      if(typeof x.club==="string"&&/^(driver|putter|[2-9] iron|[2-9] wood|[2-9] hybrid|pitching wedge|gap wedge|sand wedge|lob wedge|[4-6][0-9] degree wedge)$/i.test(x.club.trim()))out.club=x.club.trim().toLowerCase();
+      if(integer(x.target_yards,1,700))out.target_yards=x.target_yards;
+      if(integer(x.actual_yards,0,700))out.actual_yards=x.actual_yards;
+      return out;
+    });
+  }
+  function shotReveal(shots,stage){
+    if(stage==="finish")return shots;
+    const stages=stage==="tee"?["tee"]:["tee","approach"];
+    return shots.filter(x=>stages.includes(x.stage)&&x.finish!=="holed");
+  }
   function normalizeStats(raw={}){
     const get=(k,max)=>raw[k]==null||raw[k]===""?null:integer(raw[k],0,max)?raw[k]:fail("Invalid "+k);
     const fw=raw.fairway==null||raw.fairway===""?null:raw.fairway;
     if(fw!==null&&!["left","hit","right","miss","na"].includes(fw))fail("Invalid fairway.");
     if(raw.gir!=null&&typeof raw.gir!=="boolean")fail("Invalid GIR.");
     if(raw.sandStage!=null&&!["tee","approach","recovery"].includes(raw.sandStage))fail("Invalid bunker stage.");
-    return {fairway:fw,gir:raw.gir??null,putts:get("putts",99),penalties:get("penalties",99),sand:get("sand",99),sandStage:raw.sandStage??null};
+    const shots=normalizeShots(raw.shots);return {fairway:fw,gir:raw.gir??null,putts:get("putts",99),penalties:get("penalties",99),sand:get("sand",99),sandStage:raw.sandStage??null,...(shots.length?{shots}:{})};
   }
-  function reveal(raw,stage){const s=normalizeStats(raw);if(stage==="tee")return {fairway:s.fairway};if(stage==="approach")return {fairway:s.fairway,gir:s.gir,...(s.sandStage==="tee"||s.sandStage==="approach"?{sand:s.sand,sandStage:s.sandStage}:{})};if(stage==="finish")return s;fail("Invalid reveal stage")}
+  function reveal(raw,stage){
+    const s=normalizeStats(raw),shots=shotReveal(s.shots||[],stage),extra=shots.length?{shots}:{};
+    if(stage==="tee")return {fairway:s.fairway,...extra};
+    if(stage==="approach")return {fairway:s.fairway,gir:s.gir,...(s.sandStage==="tee"||s.sandStage==="approach"?{sand:s.sand,sandStage:s.sandStage}:{}),...extra};
+    if(stage==="finish")return s;
+    fail("Invalid reveal stage");
+  }
   function seedOrder(size){if(size===1)return [1];let old=seedOrder(size/2);return old.flatMap(s=>[s,size+1-s])}
   function bracket(players){
     if(!Array.isArray(players)||players.length<2||players.length>32||new Set(players.map(p=>p.id)).size!==players.length||players.some(p=>typeof p.id!=="string"||!p.id))fail("Choose 2–32 unique golfers.");
@@ -96,7 +122,7 @@ const PressMatch = (function pressEngine(){
     if(winner!==null&&m.games.filter(x=>x===winner).length>=need){m.winner=winner;m.status="complete"}
     return advance(b);
   }
-  return {VERSION,course,handicap,strokes,assignment,pairs,makeMatch,holeResult,matchResult,normalizeStats,reveal,bracket,recordGame};
+  return {VERSION,course,handicap,strokes,assignment,pairs,makeMatch,holeResult,matchResult,normalizeStats,normalizeShots,reveal,bracket,recordGame};
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=PressMatch;
 if(typeof window!=="undefined")window.PressMatch=PressMatch;

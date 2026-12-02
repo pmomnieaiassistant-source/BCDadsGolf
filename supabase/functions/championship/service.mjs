@@ -62,7 +62,28 @@ function project(s,actor){
 // Actor, course snapshot and handicap come from the authenticated server adapter, not the request.
 function transition(old,action,actor,now,verifiedDeclaration=null){
  canRead(old,actor);const s=clone(old);
- if(!action||typeof action.matchId!=="string")bad("Match required.");
+ if(!action||typeof action.type!=="string")bad("Action required.");
+ if(action.type==="extend_stage"){
+   if(!actor.admin)bad("Only a club admin can extend a stage.");
+   const i=action.stage,deadline=action.deadline;
+   if(!Number.isInteger(i)||i<0||i>=s.rounds.length||!date(deadline)||!date(now))bad("Invalid stage or deadline.");
+   if(Date.parse(deadline)<=Date.parse(s.deadlines[i])||Date.parse(deadline)<=Date.parse(now))bad("Extension must move the deadline forward.");
+   if(i<s.deadlines.length-1&&Date.parse(deadline)>=Date.parse(s.deadlines[i+1]))bad("The extension must end before the next stage deadline.");
+   if(!s.rounds[i].some(m=>m.status==="ready"))bad("No open series in this stage.");
+   const previous=s.deadlines[i];s.deadlines[i]=deadline;
+   s.events.unshift({kind:"stage_extended",stage:i,previous,deadline,date:now,by:actor.id});return s;
+ }
+ if(typeof action.matchId!=="string")bad("Match required.");
+ if(action.type==="forfeit"){
+   if(!actor.admin)bad("Only a club admin can adjudicate a missed deadline.");
+   const m=active(s,action.matchId);
+   if(!m||m.status!=="ready"||!involved(m,action.winner)||!date(now)||Date.parse(now)<=Date.parse(s.deadlines[m.round-1]))bad("Only an open series past its deadline can be forfeited.");
+   // A forfeit resolves the series without inventing a played match or scorecard.
+   m.winner=action.winner;m.status="complete";m.resolution="forfeit";m.resolvedAt=now;
+   for(let r=1;r<s.rounds.length;r++)for(let j=0;j<s.rounds[r].length;j++){const next=s.rounds[r][j],a=s.rounds[r-1][j*2],b=s.rounds[r-1][j*2+1];if(next.status==="waiting"&&a.winner&&b.winner){next.a=a.winner;next.b=b.winner;next.status="ready"}}
+   delete s.sessions[m.id];
+   s.events.unshift({kind:"series_forfeit",matchId:m.id,winner:m.winner,date:now,by:actor.id});return s;
+ }
  const m=active(s,action.matchId);
  if(!m||m.status!=="ready"||!involved(m,actor.id))bad("This matchup is not open to you.");
  checkWindow(s,m,now);

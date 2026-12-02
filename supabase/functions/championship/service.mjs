@@ -38,12 +38,12 @@ function project(s,actor){
  const sessions={};
  for(const [id,g] of Object.entries(s.sessions)){
    const m=active(s,id),r=role(g,actor.id);
-   const summary={ids:g.ids,number:g.number,phase:!g.match?"declare":!g.first?"post":"chase",declared:g.ids.map(k=>has(g.declarations,k)),firstPosted:!!g.first,holesSubmitted:Object.keys(g.second).length};
+   const summary={ids:g.ids,number:g.number,phase:!g.first?"post":!g.match?"declare":"chase",declared:g.ids.map(k=>has(g.declarations,k)),firstPosted:!!g.first,holesSubmitted:Object.keys(g.second).length};
    if(r){
      summary.myRole=r;summary.myDeclaration=g.declarations[actor.id]||null;
      if(g.match)summary.match=g.match; // layout, index and strokes; no actual scores
      if(r==="A"&&g.first)summary.myScores=g.first;
-     if(r==="B"&&g.first){
+     if(r==="B"&&g.first&&g.match){
        summary.myScores=g.second;
        summary.opponentReveals={};
        for(const [n,st] of Object.entries(g.reveals)){
@@ -78,12 +78,12 @@ function transition(old,action,actor,now,verifiedDeclaration=null){
      g.match=E.makeMatch(a.course,b.course,a.index,b.index,s.allowance);
    }
  }else if(action.type==="post"){
-   if(r!=="A"||!g.match||g.first)bad("Only the first golfer may post once both courses are locked.");
+   if(r!=="A"||!g.declarations[actor.id]||g.first)bad("Only the first golfer may post once their course is locked.");
    if(!Array.isArray(action.scores)||action.scores.length!==18)bad("Provide exactly 18 actual hole scores.");
-   g.first=Object.fromEntries(g.match.courseA.holes.map((h,i)=>[h.number,cleanScore(action.scores[i],h)]));
+   g.first=Object.fromEntries(g.declarations[actor.id].course.holes.map((h,i)=>[h.number,cleanScore(action.scores[i],h)]));
    g.firstAt=now;
  }else if(action.type==="reveal"||action.type==="score"){
-   if(r!=="B"||!g.first)bad("Only the chasing golfer can reveal the sealed round.");
+   if(r!=="B"||!g.first||!g.match)bad("The chase requires both locked courses and a posted first round.");
    const n=nextHole(g);if(n>18||action.hole!==n)bad("Only the current hole can be submitted or revealed.");
    const {p}=firstAt(g,n);
    if(action.type==="reveal"){

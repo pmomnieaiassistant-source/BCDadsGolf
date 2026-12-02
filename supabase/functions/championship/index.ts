@@ -22,7 +22,7 @@ async function declaration(member:any,action:any){
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response(null,{headers});
  if(req.method!=="POST")return reply({error:"POST required."},405);
- if(env("PRESS_CHAMPIONSHIP_ENABLED")!=="true")return reply({error:"Championship service is not enabled."},503);
+ if(env("PRESS_CHAMPIONSHIP_ENABLED")!=="true"||env("PRESS_CHAMPIONSHIP_VERIFIED_IDENTITY_READY")!=="true")return reply({error:"Championship service is not enabled."},503);
  try{
  const token=req.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1];
  if(!token)return reply({error:"Sign in first."},401);
@@ -34,6 +34,14 @@ Deno.serve(async(req)=>{
  const raw=await req.text();if(raw.length>128000)return reply({error:"Request too large."},413);
  const a=JSON.parse(raw),now=new Date().toISOString();
  if(!a||typeof a!=="object")return reply({error:"Invalid request."},400);
+ if(a.type==="list"){
+   // Only project the minimal metadata for seasons the caller may access.
+   const {data:rows,error}=await db.from("press_championships").select("id,revision,state").order("created_at",{ascending:false}).limit(100);
+   if(error)return reply({error:"Could not load championships."},500);
+   const seasons=[];
+   for(const row of rows||[]){try{const p=project(row.state,actor);seasons.push({id:row.id,revision:row.revision,title:p.title,start:p.start,end:p.deadlines.at(-1),players:p.players.length,champion:p.rounds.at(-1)?.[0]?.winner??null})}catch{/* not a participant */}}
+   return reply({seasons});
+ }
  if(a.type==="create"){
    if(!actor.admin)return reply({error:"Admin required."},403);
    if(!Array.isArray(a.playerIds)||a.playerIds.length<2||a.playerIds.length>32||new Set(a.playerIds).size!==a.playerIds.length||!a.playerIds.every(uuid))return reply({error:"Select unique active club members."},400);

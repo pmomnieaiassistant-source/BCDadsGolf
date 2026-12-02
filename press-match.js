@@ -47,7 +47,7 @@ const PressMatch = (function pressEngine(){
       let yard=0;
       if(x.yards!==null&&y.yards!==null)yard=x.par===y.par&&mx&&my?Math.min(1000,round(Math.abs(x.yards/mx-y.yards/my)*1000)):Math.min(1000,Math.abs(x.yards-y.yards));
       // Lexicographic: first maximize equal par, then minimize par gap, SI difference, and length.
-      return (x.par!==y.par?100000000:0)+Math.abs(x.par-y.par)*1000000+Math.abs(x.si-y.si)*20000+yard;
+      return (x.par!==y.par?1000000000:0)+Math.abs(x.par-y.par)*10000000+Math.abs(x.si-y.si)*20000+yard;
     };
     const map=sa===sb?a.holes.map((_,i)=>i):assignment(a.holes.map(x=>b.holes.map(y=>cost(x,y))));
     return map.map((j,i)=>reverse?{a:b.holes[j],b:a.holes[i]}:{a:a.holes[i],b:b.holes[j]}).sort((x,y)=>x.a.number-y.a.number);

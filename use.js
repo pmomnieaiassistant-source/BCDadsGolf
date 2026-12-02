@@ -425,10 +425,8 @@
     const head = `<div class="ghead"><span class="nm">${esc(c.course.name)} · ${esc(c.tee?.name || '')}</span>
         <span class="kicker">${c.round.status === 'complete' ? 'Finished' : U.view === 'hole' ? `Hole ${c.holes[i].number} of ${c.round.holes_played}` : esc(dateText(c.round.played_on))}</span></div>
       <div class="segs tabs3${inRound ? ' four' : ''}" style="--n:${inRound ? 4 : 3}">${tab('hole', 'Hole')}${tab('card', 'Card')}${tab('standings', 'Standings')}${inRound ? tab('notes', 'Journal') : ''}</div>`;
-    if (U.view === 'notes' && document.getElementById('nttext')) { const l = document.getElementById('ntlist'); if (l) l.innerHTML = notesListHTML(c); return; } // keep what is being typed
     const body = U.view === 'card' ? cardHTML(c) : U.view === 'standings' ? standingsHTML(c) : U.view === 'notes' ? notesTabHTML(c) : holeHTML(c);
     el.innerHTML = head + body;
-    if (U.view === 'notes') notesTabWire();
     notesFab();
     parAskIfOpen();
   }
@@ -463,7 +461,6 @@
       <div class="bighole"><button class="rb" data-u="hole:${i - 1}" ${i === 0 ? 'disabled' : ''} aria-label="Previous hole">${icon('back', 20)}</button>
         <div class="bh"><span class="bn">${h.number}</span><span class="bm"><b class="parhold${h.changed ? ' chg' : ''}" data-hold="par:${h.number}">Par ${G.parText(h)}</b><span>SI ${h.stroke_index}${h.stroke_index === 1 ? ' · hardest' : ''}</span>${yds ? `<span>${yds} yds</span>` : ''}</span></div>
         <button class="rb" data-u="hole:${i + 1}" ${last ? 'disabled' : ''} aria-label="Next hole">${icon('right', 20)}</button></div>
-      ${c.round.status === 'in_progress' && c.players.some(p => p.member_id === me()) ? `<div class="card" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn ghost" data-u="notes-open:current">${icon('mic', 18)} Describe hole ${h.number}</button>${i > 0 ? `<button class="btn ghost" data-u="notes-open:previous">Describe hole ${c.holes[i-1].number}</button>` : ''}</div>` : ''}
       <div class="plist">${rows}</div>
       ${gamesPanelHTML(c, h, i)}
       <p class="hint">Tap a score for par, then − and +. Dots are handicap strokes on this hole. Anyone in the round can fix anyone's score.</p>
@@ -564,7 +561,7 @@
   const onRound = (id) => B.route().u?.[0] === 'round' && B.route().u?.[1] === id && U.cur?.round.id === id; // that round's screen is showing
   function notesFab() {
     const c = U.cur, el = document.getElementById('notesfab');
-    const show = c && B.route().u?.[0] === 'round' && c.round.status === 'in_progress' && U.view !== 'notes' && c.players.some((p) => p.member_id === me());
+    const show = c && B.route().u?.[0] === 'round' && c.round.status === 'in_progress' && c.players.some((p) => p.member_id === me());
     document.body.classList.toggle('notes-on', !!show); // leaves room at the bottom of the page so the pencil never covers the last row
     if (!show) { el?.remove(); return; }
     if (!el) document.body.insertAdjacentHTML('beforeend', `<button id="notesfab" class="notes-fab" data-u="notes-open" aria-label="Notes">${icon('edit', 24)}<i class="dot"></i></button>`);
@@ -599,11 +596,11 @@
     return { start, stop, active: () => !!rec };
   }
 
-  function notesOpen(which = '') {
+  function notesOpen() {
     const c = U.cur; if (!c || c.round.status !== 'in_progress' || !c.players.some(p => p.member_id === me())) return;
     const i = Math.min(U.hole[c.round.id] || 0, c.holes.length - 1), current = c.holes[i].number, previous = i > 0 ? c.holes[i-1].number : null;
     const draft = U.notesDraft?.round === c.round.id ? U.notesDraft : null;
-    const initial = draft?.hole ?? (which === 'previous' && previous !== null ? previous : current);
+    const initial = draft?.hole ?? current;
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     const sh = B.sheet(`<div class="sh-head"><button class="cancel" data-x>Cancel</button><h2>Round journal</h2><button class="btn" id="cnsave">Save</button></div>
       <label class="notes-for" for="cnhole">Which hole?</label><select id="cnhole" style="width:100%;margin-bottom:10px">${c.holes.map(h => `<option value="${h.number}" ${h.number === initial ? 'selected' : ''}>Hole ${h.number}${h.number === current ? ' · Current' : h.number === previous ? ' · Previous' : ''}</option>`).join('')}</select><p class="notes-for">Tell us what happened, shot by shot or in one recap. You can add more notes later. Your transcript and analysis stay private.</p>
@@ -627,7 +624,7 @@
     const watch = setInterval(() => { if (document.body.contains(sh.el)) return; clearInterval(watch); stop(); if (!saved && ta.value.trim()) U.notesDraft = { round: c.round.id, hole: selectedHole(), text: ta.value }; }, 400);
   }
 
-  // ---- the Notes tab: everything I have said about this round, newest first, and a box to say more
+  // ---- the Journal tab: recorded descriptions; new notes start only from the green pencil.
   U.nlist = {};
   async function notesReload(id) {
     try {
@@ -682,24 +679,8 @@
     return rows || '<p class="muted ntempty">Nothing here yet. Describe a shot or an entire hole. Your journal stays private to you.</p>';
   }
   function notesTabHTML(c) {
-    const live = c.round.status === 'in_progress', hole = c.holes[Math.min(U.hole[c.round.id] || 0, c.holes.length - 1)].number;
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const box = live ? `<p class="notes-for">Unless you say otherwise, these notes are for <b>hole ${hole}</b>. To talk about another hole, say so: "on hole 3 I actually three-putted".</p>
-      <div class="notes-box"><textarea id="nttext" rows="5" maxlength="2000" aria-label="Your note" placeholder="Say anything you want. Talk or type."></textarea>
-        ${SR ? `<button class="mic" id="ntmic" type="button" aria-pressed="false" aria-label="Start talking" data-u="notes-mic">${icon('mic', 22)}</button>` : ''}</div>
-      <p class="muted sm" id="nthint">${SR ? '' : 'Tap the microphone on your keyboard to talk.'}</p>
-      <button class="btn big" data-u="notes-add">Save note</button>` : '';
-    return `${box}<h3 class="nthead">Your round journal</h3>${c.players.some(p=>p.member_id===me())?'<button class="btn ghost" data-u="journal-replay">Review & copy replay facts</button>':''}<div id="ntlist">${notesListHTML(c)}</div>`;
-  }
-  function notesTabWire() {
-    const ta = document.getElementById('nttext'); U.nt = null; if (!ta) return;
-    U.nt = listenTo(ta, document.getElementById('ntmic'), document.getElementById('nthint'));
-  }
-  function notesAdd() {
-    const c = U.cur, ta = document.getElementById('nttext'); if (!c || !ta) return;
-    const text = ta.value.trim(); if (!text) { ta.focus(); return; }
-    U.nt?.stop(); ta.value = '';
-    notesQueue({ round_id: c.round.id, hole: c.holes[Math.min(U.hole[c.round.id] || 0, c.holes.length - 1)].number, text });
+    const live = c.round.status === 'in_progress';
+    return `<h3 class="nthead">Your round journal</h3>${live ? '<p class="muted sm">Tap the green note button to describe a hole.</p>' : ''}${c.players.some(p=>p.member_id===me())?'<button class="btn ghost" data-u="journal-replay">Review & copy replay facts</button>':''}<div id="ntlist">${notesListHTML(c)}</div>`;
   }
 
   function notesQueue(n) {
@@ -1727,10 +1708,8 @@
     if (['paid', 'void', 'settle-with'].includes(k)) return tabAct(v, a);
     if (k === 'tab-add') return tabAddSheet();
     if (k === 'hcp-edit') return handicapSheet();
-    if (k === 'notes-open') return notesOpen(v.split(':')[1] || '');
-    if (k === 'notes-add') return notesAdd();
+    if (k === 'notes-open') return notesOpen();
     if (k === 'journal-replay') return journalReplaySheet();
-    if (k === 'notes-mic') return U.nt && (U.nt.active() ? U.nt.stop() : U.nt.start());
     if (k === 'notes-undo') return notesUndo();
     if (k === 'imp-scan') return $('#impfile')?.click();
     if (k === 'imp-type') { U.imp = { ...impBlank(), step: 'edit' }; return drawImport(); }

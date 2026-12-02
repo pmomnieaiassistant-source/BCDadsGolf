@@ -432,6 +432,7 @@
       <div class="bighole"><button class="rb" data-u="hole:${i - 1}" ${i === 0 ? 'disabled' : ''} aria-label="Previous hole">${icon('back', 20)}</button>
         <div class="bh"><span class="bn">${h.number}</span><span class="bm"><b class="parhold${h.changed ? ' chg' : ''}" data-hold="par:${h.number}">Par ${G.parText(h)}</b><span>SI ${h.stroke_index}${h.stroke_index === 1 ? ' · hardest' : ''}</span>${yds ? `<span>${yds} yds</span>` : ''}</span></div>
         <button class="rb" data-u="hole:${i + 1}" ${last ? 'disabled' : ''} aria-label="Next hole">${icon('right', 20)}</button></div>
+      ${c.round.status === 'in_progress' && c.players.some(p => p.member_id === me()) ? `<div class="card" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn ghost" data-u="notes-open:current">${icon('mic', 18)} Describe hole ${h.number}</button>${i > 0 ? `<button class="btn ghost" data-u="notes-open:previous">Describe hole ${c.holes[i-1].number}</button>` : ''}</div>` : ''}
       <div class="plist">${rows}</div>
       ${gamesPanelHTML(c, h, i)}
       <p class="hint">Tap a score for par, then − and +. Dots are handicap strokes on this hole. Anyone in the round can fix anyone's score.</p>
@@ -567,17 +568,20 @@
     return { start, stop, active: () => !!rec };
   }
 
-  function notesOpen() {
-    const c = U.cur; if (!c) return;
-    const hole = c.holes[Math.min(U.hole[c.round.id] || 0, c.holes.length - 1)].number;
+  function notesOpen(which = '') {
+    const c = U.cur; if (!c || c.round.status !== 'in_progress' || !c.players.some(p => p.member_id === me())) return;
+    const i = Math.min(U.hole[c.round.id] || 0, c.holes.length - 1), current = c.holes[i].number, previous = i > 0 ? c.holes[i-1].number : null;
+    const draft = U.notesDraft?.round === c.round.id ? U.notesDraft : null;
+    const initial = which === 'previous' && previous !== null ? previous : which === 'current' ? current : draft?.hole ?? current;
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const sh = B.sheet(`<div class="sh-head"><button class="cancel" data-x>Cancel</button><h2>Notes</h2><button class="btn" id="cnsave">Save</button></div>
-      <p class="notes-for">Unless you say otherwise, these notes are for <b>hole ${hole}</b>. To talk about another hole, say so: "on hole 3 I actually three-putted".</p>
-      <div class="notes-box"><textarea id="cntext" rows="6" maxlength="2000" aria-label="Your note" placeholder="Talk or type. For example: bogey, drove it right, 8 iron from 140 landed short, two putts."></textarea>
+    const sh = B.sheet(`<div class="sh-head"><button class="cancel" data-x>Cancel</button><h2>Round journal</h2><button class="btn" id="cnsave">Save</button></div>
+      <label class="notes-for" for="cnhole">Which hole?</label><select id="cnhole" style="width:100%;margin-bottom:10px">${c.holes.map(h => `<option value="${h.number}" ${h.number === initial ? 'selected' : ''}>Hole ${h.number}${h.number === current ? ' · Current' : h.number === previous ? ' · Previous' : ''}</option>`).join('')}</select><p class="notes-for">Tell us what happened, shot by shot or in one recap. You can add more notes later. Your transcript and analysis stay private.</p>
+      <div class="notes-box"><textarea id="cntext" rows="6" maxlength="2000" aria-label="Your note" placeholder="Driver into the right rough, seven iron from 155 into the bunker, splashed out to six feet, one putt for par."></textarea>
         ${SR ? `<button class="mic" id="cnmic" type="button" aria-pressed="false" aria-label="Start talking">${icon('mic', 22)}</button>` : ''}</div>
       <p class="muted sm" id="cnhint">${SR ? '' : 'Tap the microphone on your keyboard to talk.'}</p>`);
     const ta = $('#cntext', sh.el), mic = $('#cnmic', sh.el), hint = $('#cnhint', sh.el);
-    if (U.notesDraft?.round === c.round.id) ta.value = U.notesDraft.text;
+    if (draft) ta.value = draft.text;
+    const selectedHole = () => Number($('#cnhole', sh.el).value);
     let saved = false;
     const { start, stop, active } = listenTo(ta, mic, hint);
     if (!start()) ta.focus(); // no listening here: the keyboard opens, and its microphone does the same job
@@ -585,17 +589,17 @@
     $('[data-x]', sh.el).onclick = () => { saved = true; U.notesDraft = null; stop(); sh.close(); };
     $('#cnsave', sh.el).onclick = () => {
       const text = ta.value.trim(); saved = true; U.notesDraft = null; stop(); sh.close();
-      if (text) notesQueue({ round_id: c.round.id, hole, text });
+      if (text) notesQueue({ round_id: c.round.id, hole: selectedHole(), text });
     };
     // closed by tapping outside or swiping down: keep what was said for the next time
-    const watch = setInterval(() => { if (document.body.contains(sh.el)) return; clearInterval(watch); stop(); if (!saved && ta.value.trim()) U.notesDraft = { round: c.round.id, text: ta.value }; }, 400);
+    const watch = setInterval(() => { if (document.body.contains(sh.el)) return; clearInterval(watch); stop(); if (!saved && ta.value.trim()) U.notesDraft = { round: c.round.id, hole: selectedHole(), text: ta.value }; }, 400);
   }
 
   // ---- the Notes tab: everything I have said about this round, newest first, and a box to say more
   U.nlist = {};
   async function notesReload(id) {
     try {
-      const rows = ok(await sb.from('round_notes').select('id,hole_number,body,created_at').eq('round_id', id).eq('member_id', me()).order('created_at', { ascending: false }));
+      const rows = ok(await sb.from('round_notes').select('id,hole_number,body,created_at,result').eq('round_id', id).eq('member_id', me()).order('created_at', { ascending: false }));
       U.nlist[id] = rows;
       if (onRound(id) && U.view === 'notes') redraw();
     } catch (_) { /* the list stays as it was */ }
@@ -603,9 +607,18 @@
   function notesListHTML(c) {
     const id = c.round.id, waiting = cqLoad().filter((x) => x.round_id === id).reverse();
     const fmt = (t) => { try { return new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (_) { return ''; } };
-    const row = (hole, body, when, wait) => `<div class="ntrow"><div class="ntmeta"><b>Hole ${hole}</b><span class="muted sm">${wait ? 'Waiting to send' : esc(fmt(when))}</span></div><p>${esc(body)}</p></div>`;
-    const rows = waiting.map((x) => row(x.hole, x.text, x.at, true)).concat((U.nlist[id] || []).map((x) => row(x.hole_number, x.body, x.created_at, false)));
-    return rows.length ? rows.join('') : '<p class="muted ntempty">Nothing here yet. Say anything you want about this round: shots, clubs, how it felt. It stays private to you.</p>';
+    const factHTML = (f) => {
+      const bits = [f.score != null ? 'Score ' + f.score : '', f.tee_result ? 'Tee: ' + f.tee_result : '', f.putts != null ? f.putts + ' putt(s)' : '', f.gir != null ? (f.gir ? 'GIR' : 'Missed GIR') : '', f.penalties != null ? f.penalties + ' penalty stroke(s)' : '', f.sand != null ? f.sand + ' bunker shot(s)' : ''].filter(Boolean);
+      const shots = Array.isArray(f.shots) ? f.shots : [];
+      return `<div class="card"><b>Hole ${esc(f.hole)} · Extracted description</b>${f.summary ? `<p>${esc(f.summary)}</p>` : ''}${bits.length ? `<p class="muted sm">${esc(bits.join(' · '))}</p>` : ''}${shots.length ? `<ol style="padding-left:22px">${shots.map(s => `<li>${esc([s.stage, s.club, s.target_yards != null ? s.target_yards + ' yds to target' : '', s.actual_yards != null ? s.actual_yards + ' yds hit' : '', s.result].filter(Boolean).join(' · '))}</li>`).join('')}</ol>` : ''}</div>`;
+    };
+    const row = (hole, body, when, wait, result) => `<div class="ntrow"><div class="ntmeta"><b>Hole ${hole}</b><span class="muted sm">${wait ? 'Waiting to send' : esc(fmt(when))}</span></div><p>${esc(body)}</p>${Array.isArray(result?.facts) ? result.facts.map(factHTML).join('') : wait ? '' : '<p class="muted sm">Transcript kept; no extracted facts available.</p>'}</div>`;
+    const stored = U.nlist[id] || [];
+    const rows = c.holes.map(h => {
+      const items = waiting.filter(x=>x.hole===h.number).map(x=>row(x.hole,x.text,x.at,true,null)).concat(stored.filter(x=>x.hole_number===h.number).map(x=>row(x.hole_number,x.body,x.created_at,false,x.result)));
+      return items.length ? `<details class="card" open><summary><b>Hole ${h.number}</b> · ${items.length} description(s)</summary>${items.join('')}</details>` : '';
+    }).join('');
+    return rows || '<p class="muted ntempty">Nothing here yet. Describe a shot or an entire hole. Your journal stays private to you.</p>';
   }
   function notesTabHTML(c) {
     const live = c.round.status === 'in_progress', hole = c.holes[Math.min(U.hole[c.round.id] || 0, c.holes.length - 1)].number;
@@ -1626,7 +1639,7 @@
     if (['paid', 'void', 'settle-with'].includes(k)) return tabAct(v, a);
     if (k === 'tab-add') return tabAddSheet();
     if (k === 'hcp-edit') return handicapSheet();
-    if (k === 'notes-open') return notesOpen();
+    if (k === 'notes-open') return notesOpen(v.split(':')[1] || '');
     if (k === 'notes-add') return notesAdd();
     if (k === 'notes-mic') return U.nt && (U.nt.active() ? U.nt.stop() : U.nt.start());
     if (k === 'notes-undo') return notesUndo();

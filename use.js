@@ -41,12 +41,12 @@
 
   // ---------------------------------------------------------------- layout
   // The bottom bar: Feed and Book (not open yet: they say coming soon), Play, Home (your page). The ledger page still opens at its address. Courses live inside Home.
-  const TABS = [['feed', 'Feed', 'fox'], ['play', 'Play', 'flag'], ['cup', 'Cup', 'cup'], ['ledger', 'Book', 'clubs'], ['home', 'Home', 'house']];
-  const SOON = { ledger: 'The book is coming soon' }; // tabs that only say "coming soon" when tapped (Book since 0.12.1)
-  const TAB_OF = { feed: 'feed', cup: 'cup', start: 'play', round: 'play', play: 'play', ledger: 'ledger', tab: 'ledger', home: 'home', clubhouse: 'home', me: 'home', courses: 'home' };
+  const TABS = [['feed', 'Feed', 'fox'], ['play', 'Play', 'flag'], ['cup', 'Cup', 'clubs'], ['home', 'Home', 'house']];
+  const SOON = {}; // Primary navigation is about golf and the championship, not the ledger.
+  const TAB_OF = { feed: 'feed', cup: 'cup', start: 'play', round: 'play', play: 'play', ledger: 'home', tab: 'home', home: 'home', clubhouse: 'home', me: 'home', courses: 'home' };
   const HOME = ['home', 'clubhouse', 'me']; // #/use/clubhouse and #/use/me are older addresses for Home
   // The bottom bar's pictures: Paul's own drawings, each on its own with no badge around it (white backgrounds cut away).
-  const LOGO = { fox: 'fox-cut.png', flag: 'flag-cut.png', clubs: 'scallop-cut.png', house: 'lighthouse-cut.png', cup: 'cup.svg' };
+  const LOGO = { fox: 'fox-cut.png', flag: 'flag-cut.png', clubs: 'scallop-cut.png', house: 'lighthouse-cut.png' };
   const emblem = (name) => `<img class="emb" src="icons/${LOGO[name]}" alt="" aria-hidden="true">`;
   function nav(tab) {
     const t = TAB_OF[tab] || 'play';
@@ -95,7 +95,7 @@
 
   // Championship remains an explicitly labeled local lab until secure shared scoring is enabled.
   function cupView(r) {
-    page(r, 'cup', `<div class="card hero" style="text-align:center"><img src="icons/cup.svg" alt="" width="82" height="82"><p class="kicker">The annual championship</p><h2>The Press Championship</h2><p>Any course. Any weekend. One champion.</p></div>
+    page(r, 'cup', `<div class="card hero" style="text-align:center"><img src="icons/scallop-cut.png" alt="" width="82" height="82"><p class="kicker">The annual championship</p><h2>The Press Championship</h2><p>Any course. Any weekend. One champion.</p></div>
       <div class="card"><h3>Season bracket</h3><p>Seed the field, set stage deadlines, pair scorecards and play a cross-course chase.</p><p class="muted sm">Development lab only: data is saved on this device. Do not enter official competitive rounds.</p><a class="btn big" href="championship.html" style="display:block;text-align:center;text-decoration:none">Open championship lab</a></div>
       <div class="card"><h3>The match engine</h3><p>Same-par pairings where possible, independent handicaps, optional journal details and progressive score reveals.</p><p class="muted sm">Shared accounts and secure score concealment are not yet enabled.</p></div>`);
   }
@@ -130,7 +130,7 @@
         <span class="muted sm">${esc(dateText(x.played_on))} · ${x.holes_played === 9 ? (x.start_hole === 10 ? 'Back 9' : 'Front 9') : '18 holes'} · ${esc(x.tee?.name || '')} tees</span>
         <span class="sm">${esc(ps.join(', '))}</span></div>${icon('right', 20)}</button>`;
     };
-    $('#uv').innerHTML = `<a class="rcard" href="championship.html" style="text-decoration:none;color:inherit"><img src="icons/cup.svg" width="40" height="44" alt="" style="object-fit:contain"><div class="rc-main"><b>The Press Championship</b><span class="muted sm">Season bracket · Cross-course matches · Local development lab</span></div>${icon('right', 20)}</a><button class="btn big" data-go="#/use/start">${icon('plus', 20)}Start a round</button>
+    $('#uv').innerHTML = `<a class="rcard" href="championship.html" style="text-decoration:none;color:inherit"><img src="icons/scallop-cut.png" width="40" height="44" alt="" style="object-fit:contain"><div class="rc-main"><b>The Press Championship</b><span class="muted sm">Season bracket · Cross-course matches · Local development lab</span></div>${icon('right', 20)}</a><button class="btn big" data-go="#/use/start">${icon('plus', 20)}Start a round</button>
       ${live.length ? `<h3 class="sec">Playing now</h3>${live.map(card).join('')}` : ''}
       <h3 class="sec">Recent rounds</h3>${done.length ? done.map(card).join('') : `<p class="muted empty-s">No finished rounds yet.</p>`}`;
   }
@@ -1298,6 +1298,7 @@
           <path d="M0 6.1C34 5.9 66 5.2 100 3.6V8.4C66 6.9 34 6.3 0 6.3Z" fill="url(#mb-streak)"/>
           <path d="M42 3.4C60 2.9 76 2.3 92 1.4M52 9C66 9.4 80 9.9 92 10.6" fill="none" stroke="#8A6A2A" stroke-width=".5" stroke-linecap="round" stroke-opacity=".55" vector-effect="non-scaling-stroke"/></svg>
         <svg class="mb-ball" viewBox="0 0 12 12"><circle cx="6" cy="6" r="5.2" fill="#FBFAF4" stroke="#6E6A5E" stroke-width=".7"/><g fill="#CDC5B1"><circle cx="4.6" cy="4.6" r=".75"/><circle cx="7.2" cy="4.2" r=".75"/><circle cx="6" cy="6.6" r=".75"/><circle cx="8.3" cy="6.9" r=".65"/><circle cx="3.8" cy="7.2" r=".65"/></g><path d="M2.4 3.2C3.4 2 4.8 1.4 6.2 1.4" fill="none" stroke="#fff" stroke-width=".7" stroke-linecap="round"/></svg></div>
+      <details class="card" style="margin-top:12px"><summary class="muted sm">Club utilities</summary><button class="rcard" data-go="#/use/ledger"><div class="rc-main"><b>Club ledger</b><span class="muted sm">Optional balances and settlements</span></div>${icon('right',20)}</button></details>
       <button class="rcard" data-go="#/use/courses"><div class="rc-main"><b>Courses</b><span class="muted sm">Find a course, add one, or scan a scorecard</span></div>${icon('right', 20)}</button>
       ${accountCard()}
       <h3 class="sec">Your numbers</h3>

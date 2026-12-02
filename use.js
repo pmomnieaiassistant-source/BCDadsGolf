@@ -572,7 +572,7 @@
     const c = U.cur; if (!c || c.round.status !== 'in_progress' || !c.players.some(p => p.member_id === me())) return;
     const i = Math.min(U.hole[c.round.id] || 0, c.holes.length - 1), current = c.holes[i].number, previous = i > 0 ? c.holes[i-1].number : null;
     const draft = U.notesDraft?.round === c.round.id ? U.notesDraft : null;
-    const initial = which === 'previous' && previous !== null ? previous : which === 'current' ? current : draft?.hole ?? current;
+    const initial = draft?.hole ?? (which === 'previous' && previous !== null ? previous : current);
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     const sh = B.sheet(`<div class="sh-head"><button class="cancel" data-x>Cancel</button><h2>Round journal</h2><button class="btn" id="cnsave">Save</button></div>
       <label class="notes-for" for="cnhole">Which hole?</label><select id="cnhole" style="width:100%;margin-bottom:10px">${c.holes.map(h => `<option value="${h.number}" ${h.number === initial ? 'selected' : ''}>Hole ${h.number}${h.number === current ? ' · Current' : h.number === previous ? ' · Previous' : ''}</option>`).join('')}</select><p class="notes-for">Tell us what happened, shot by shot or in one recap. You can add more notes later. Your transcript and analysis stay private.</p>
@@ -581,15 +581,16 @@
       <p class="muted sm" id="cnhint">${SR ? '' : 'Tap the microphone on your keyboard to talk.'}</p>`);
     const ta = $('#cntext', sh.el), mic = $('#cnmic', sh.el), hint = $('#cnhint', sh.el);
     if (draft) ta.value = draft.text;
-    const selectedHole = () => Number($('#cnhole', sh.el).value);
+    const holeSelect = $('#cnhole', sh.el);
+    const selectedHole = () => Number(holeSelect.value);
     let saved = false;
     const { start, stop, active } = listenTo(ta, mic, hint);
     if (!start()) ta.focus(); // no listening here: the keyboard opens, and its microphone does the same job
     if (mic) mic.onclick = () => (active() ? stop() : start());
     $('[data-x]', sh.el).onclick = () => { saved = true; U.notesDraft = null; stop(); sh.close(); };
     $('#cnsave', sh.el).onclick = () => {
-      const text = ta.value.trim(); saved = true; U.notesDraft = null; stop(); sh.close();
-      if (text) notesQueue({ round_id: c.round.id, hole: selectedHole(), text });
+      const text = ta.value.trim(), hole = selectedHole(); saved = true; U.notesDraft = null; stop(); sh.close();
+      if (text) notesQueue({ round_id: c.round.id, hole, text });
     };
     // closed by tapping outside or swiping down: keep what was said for the next time
     const watch = setInterval(() => { if (document.body.contains(sh.el)) return; clearInterval(watch); stop(); if (!saved && ta.value.trim()) U.notesDraft = { round: c.round.id, hole: selectedHole(), text: ta.value }; }, 400);
@@ -610,7 +611,7 @@
     const factHTML = (f) => {
       const bits = [f.score != null ? 'Score ' + f.score : '', f.tee_result ? 'Tee: ' + f.tee_result : '', f.putts != null ? f.putts + ' putt(s)' : '', f.gir != null ? (f.gir ? 'GIR' : 'Missed GIR') : '', f.penalties != null ? f.penalties + ' penalty stroke(s)' : '', f.sand != null ? f.sand + ' bunker shot(s)' : ''].filter(Boolean);
       const shots = Array.isArray(f.shots) ? f.shots : [];
-      return `<div class="card"><b>Hole ${esc(f.hole)} · Extracted description</b>${f.summary ? `<p>${esc(f.summary)}</p>` : ''}${bits.length ? `<p class="muted sm">${esc(bits.join(' · '))}</p>` : ''}${shots.length ? `<ol style="padding-left:22px">${shots.map(s => `<li>${esc([s.stage, s.club, s.target_yards != null ? s.target_yards + ' yds to target' : '', s.actual_yards != null ? s.actual_yards + ' yds hit' : '', s.result].filter(Boolean).join(' · '))}</li>`).join('')}</ol>` : ''}</div>`;
+      return `<div class="card"><b>Hole ${esc(f.hole)} · Extracted description</b>${f.summary ? `<p>${esc(f.summary)}</p>` : ''}${bits.length ? `<p class="muted sm">${esc(bits.join(' · '))}</p>` : ''}${shots.length ? `<ol style="padding-left:22px">${shots.map(s => `<li>${esc([s.stage, s.club, s.lie ? 'from ' + s.lie : '', s.finish ? 'to ' + s.finish : '', s.target_yards != null ? s.target_yards + ' yds to target' : '', s.actual_yards != null ? s.actual_yards + ' yds hit' : '', s.result].filter(Boolean).join(' · '))}</li>`).join('')}</ol>` : ''}</div>`;
     };
     const row = (hole, body, when, wait, result) => `<div class="ntrow"><div class="ntmeta"><b>Hole ${hole}</b><span class="muted sm">${wait ? 'Waiting to send' : esc(fmt(when))}</span></div><p>${esc(body)}</p>${Array.isArray(result?.facts) ? result.facts.map(factHTML).join('') : wait ? '' : '<p class="muted sm">Transcript kept; no extracted facts available.</p>'}</div>`;
     const stored = U.nlist[id] || [];

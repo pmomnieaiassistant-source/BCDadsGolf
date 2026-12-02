@@ -1,4 +1,5 @@
-// Draft edge API. Disabled until storage and verified identity have been reviewed.
+// Honor-system Cup. The owner accepts the existing email-only sign-in; membership checks are not proof of identity.
+// Disabled until storage and deployment have been reviewed.
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
 import { createSeason, project, transition } from "./service.mjs";
 const env=(k:string)=>Deno.env.get(k)||"";
@@ -22,7 +23,7 @@ async function declaration(member:any,action:any){
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response(null,{headers});
  if(req.method!=="POST")return reply({error:"POST required."},405);
- if(env("PRESS_CHAMPIONSHIP_ENABLED")!=="true"||env("PRESS_CHAMPIONSHIP_VERIFIED_IDENTITY_READY")!=="true")return reply({error:"Championship service is not enabled."},503);
+ if(env("PRESS_CHAMPIONSHIP_ENABLED")!=="true"||env("PRESS_CHAMPIONSHIP_HONOR_SYSTEM_ACCEPTED")!=="true")return reply({error:"Championship service is not enabled."},503);
  try{
  const token=req.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1];
  if(!token)return reply({error:"Sign in first."},401);

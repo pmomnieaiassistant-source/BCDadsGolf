@@ -81,6 +81,7 @@
       if (p[0] === 'courses' && p[1]) return await courseView(r, p[1]);
       if (p[0] === 'courses') return await coursesView(r);
       if (p[0] === 'ledger' || p[0] === 'tab') return await tabView(r); // #/use/tab is the old address
+      if (HOME.includes(p[0]) && p[1] === 'coach') return await coachView(r);
       if (HOME.includes(p[0]) && p[1] === 'rounds' && p[2] === 'import') return await importView(r);
       if (HOME.includes(p[0]) && p[1] === 'rounds') return await roundsView(r);
       if (HOME.includes(p[0]) && p[1] === 'accounts') return await accountsView(r);
@@ -415,7 +416,7 @@
     const tab = (v, label) => `<button class="${U.view === v ? 'on' : ''}" data-go="#/use/round/${c.round.id}${v === 'hole' ? '' : '/' + v}">${label}</button>`;
     const head = `<div class="ghead"><span class="nm">${esc(c.course.name)} · ${esc(c.tee?.name || '')}</span>
         <span class="kicker">${c.round.status === 'complete' ? 'Finished' : U.view === 'hole' ? `Hole ${c.holes[i].number} of ${c.round.holes_played}` : esc(dateText(c.round.played_on))}</span></div>
-      <div class="segs tabs3${inRound ? ' four' : ''}" style="--n:${inRound ? 4 : 3}">${tab('hole', 'Hole')}${tab('card', 'Card')}${tab('standings', 'Standings')}${inRound ? tab('notes', 'Notes') : ''}</div>`;
+      <div class="segs tabs3${inRound ? ' four' : ''}" style="--n:${inRound ? 4 : 3}">${tab('hole', 'Hole')}${tab('card', 'Card')}${tab('standings', 'Standings')}${inRound ? tab('notes', 'Journal') : ''}</div>`;
     if (U.view === 'notes' && document.getElementById('nttext')) { const l = document.getElementById('ntlist'); if (l) l.innerHTML = notesListHTML(c); return; } // keep what is being typed
     const body = U.view === 'card' ? cardHTML(c) : U.view === 'standings' ? standingsHTML(c) : U.view === 'notes' ? notesTabHTML(c) : holeHTML(c);
     el.innerHTML = head + body;
@@ -1311,6 +1312,31 @@
   // The index shown under the name: the one the member typed, or else the one on their latest imported round.
   const shownIndex = (m, past) => (m.handicap_index !== null && m.handicap_index !== undefined ? m.handicap_index : past[0]?.index_before ?? null);
 
+  // Private journal data is fetched under the existing member's access policy.
+  async function coachView(r) {
+    page(r,'home',loading(),{hash:'#/use/home',label:'Home'});
+    const owner=me();
+    const notes=ok(await sb.from('round_notes').select('id,round_id,hole_number,created_at,body,result,round:rounds(course_id,played_on,status,course:courses(name))').eq('member_id',owner).order('created_at',{ascending:false}).limit(500));
+    if (!HOME.includes(B.route().u?.[0])||B.route().u?.[1]!=='coach'||me()!==owner) return;
+    const rows=notes.filter(n=>n.round?.status==='complete');
+    const engine=window.PressCoach;
+    if(!engine)throw Error('Coach module unavailable. Refresh the app.');
+    const choices=new Map(rows.filter(n=>n.round?.course_id).map(n=>[n.round.course_id,n.round.course?.name||'Course']));
+    const pct=x=>x.n?Math.round(100*x.value/x.n)+'%':'–';
+    const avg=x=>x.n?x.value.toFixed(2):'–';
+    const draw=(courseId='')=>{
+      const a=engine.analyze(rows,courseId||null), tips=engine.observations(a);
+      $('#uv').innerHTML=`<div class="club-head"><span class="kicker">Your private notebook</span><h2 class="club-name">Coach</h2><p class="club-sub">Understand your golf, one hole at a time.</p></div>
+        <div class="card"><label for="coach-course">Course</label><select id="coach-course" style="width:100%"><option value="">All courses</option>${[...choices].map(([id,n])=>`<option value="${esc(id)}" ${courseId===id?'selected':''}>${esc(n)}</option>`).join('')}</select><p class="muted sm">${a.notes} descriptions · ${a.rounds} rounds · ${a.holes} holes with extracted facts. Based on up to 500 recent journal entries, not every scorecard.</p></div>
+        <div class="statgrid"><div><b>${a.tee.n?Math.round(a.tee.hit/a.tee.n*100)+'%':'–'}</b><span>fairways · ${a.tee.n} recorded</span></div><div><b>${pct(a.gir)}</b><span>GIR · ${a.gir.n} recorded</span></div><div><b>${avg(a.putts)}</b><span>putts / noted hole</span></div><div><b>${avg(a.penalties)}</b><span>penalties / noted hole</span></div><div><b>${avg(a.sand)}</b><span>bunker shots / noted hole</span></div><div><b>${a.tee.right} / ${a.tee.left}</b><span>right / left tee misses</span></div></div>
+        <h3 class="sec">Practice ideas</h3>${tips.map(t=>`<div class="card"><b>${esc(t.title)}</b><p>${esc(t.body)}</p></div>`).join('')||'<p class="muted">Keep describing your rounds. More observations will appear as the sample grows.</p>'}
+        <h3 class="sec">Club notebook</h3>${a.clubs.map(x=>`<div class="card"><div class="row"><b>${esc(x.club)}</b><span class="muted sm">${x.n} described shots</span></div><p>${x.distanceN?Math.round(x.distanceSum/x.distanceN)+' yd mean recorded distance ('+x.distanceN+' shots)':'No actual distances recorded'}</p><p class="muted sm">${esc(Object.entries(x.finish).map(([k,v])=>k.replaceAll('_',' ')+': '+v).join(' · '))}</p></div>`).join('')||'<p class="muted">Mention the clubs you use and the actual distances when you know them.</p>'}
+        <h3 class="sec">Course memories</h3>${rows.filter(n=>!courseId||n.round.course_id===courseId).slice(0,40).map(n=>`<details class="card"><summary><b>${esc(n.round.course?.name||'Course')}</b> · Hole ${esc(n.hole_number)} · ${esc(dateText(n.round.played_on))}</summary><p style="white-space:pre-wrap">${esc(n.body)}</p><button class="btn ghost" data-go="#/use/round/${esc(n.round_id)}/notes">Open journal</button></details>`).join('')||'<p class="muted">No completed-round notes yet.</p>'}
+        <p class="muted sm">Private, descriptive analytics, not a swing diagnosis. Overlapping descriptions are not summed; the most detailed single shot list is used for each hole. Missing stats are unknown.</p>`;
+      $('#coach-course').onchange=e=>draw(e.target.value);
+    };
+    draw();
+  }
   async function meView(r) {
     page(r, 'home', loading());
     await loadMembers(true);
@@ -1327,6 +1353,7 @@
           <path d="M0 6.1C34 5.9 66 5.2 100 3.6V8.4C66 6.9 34 6.3 0 6.3Z" fill="url(#mb-streak)"/>
           <path d="M42 3.4C60 2.9 76 2.3 92 1.4M52 9C66 9.4 80 9.9 92 10.6" fill="none" stroke="#8A6A2A" stroke-width=".5" stroke-linecap="round" stroke-opacity=".55" vector-effect="non-scaling-stroke"/></svg>
         <svg class="mb-ball" viewBox="0 0 12 12"><circle cx="6" cy="6" r="5.2" fill="#FBFAF4" stroke="#6E6A5E" stroke-width=".7"/><g fill="#CDC5B1"><circle cx="4.6" cy="4.6" r=".75"/><circle cx="7.2" cy="4.2" r=".75"/><circle cx="6" cy="6.6" r=".75"/><circle cx="8.3" cy="6.9" r=".65"/><circle cx="3.8" cy="7.2" r=".65"/></g><path d="M2.4 3.2C3.4 2 4.8 1.4 6.2 1.4" fill="none" stroke="#fff" stroke-width=".7" stroke-linecap="round"/></svg></div>
+      <button class="rcard" data-go="#/use/home/coach"><div class="rc-main"><b>Coach</b><span class="muted sm">Your private journal, tendencies and course memories</span></div>${icon('right',20)}</button>
       <details class="card" style="margin-top:12px"><summary class="muted sm">Club utilities</summary><button class="rcard" data-go="#/use/ledger"><div class="rc-main"><b>Club ledger</b><span class="muted sm">Optional balances and settlements</span></div>${icon('right',20)}</button></details>
       <button class="rcard" data-go="#/use/courses"><div class="rc-main"><b>Courses</b><span class="muted sm">Find a course, add one, or scan a scorecard</span></div>${icon('right', 20)}</button>
       ${accountCard()}

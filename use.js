@@ -96,6 +96,14 @@
 
   // Championship remains an explicitly labeled local lab until secure shared scoring is enabled.
   function cupView(r) {
+    // This flag is intentionally absent from the production configuration until the identity and storage release gates are approved.
+    if (typeof CONFIG !== 'undefined' && CONFIG.PRESS_SHARED_CUP === true && window.PressCupShared) {
+      page(r, 'cup', loading());
+      const owner=me();
+      window.PressCupShared.mount($('#uv'), {loadCourses,loadMembers,isCurrent:()=>B.route().mode==='use'&&B.route().u?.[0]==='cup'&&me()===owner,
+        invoke:async body=>{const {data,error}=await sb.functions.invoke('championship',{body});if(error){let message;try{message=(await error.context.json()).error}catch{}throw Error(message||'Shared Cup unavailable. Refresh or try later.')}if(!data||data.error)throw Error(data?.error||'Invalid championship response.');return data;}});
+      return;
+    }
     page(r, 'cup', `<div class="card hero" style="text-align:center"><img src="icons/scallop-cut.png" alt="" width="82" height="82"><p class="kicker">The annual championship</p><h2>The Press Cup</h2><p>Any course. Any weekend. One champion.</p></div>
       <div class="card"><h3>Season bracket</h3><p>Seed the field, set stage deadlines, pair scorecards and play a cross-course chase.</p><p class="muted sm">Development lab only: data is saved on this device. Do not enter official competitive rounds.</p><a class="btn big" href="championship.html" style="display:block;text-align:center;text-decoration:none">Open championship lab</a></div>
       <div class="card"><h3>The match engine</h3><p>Same-par pairings where possible, independent handicaps, optional journal details and progressive score reveals.</p><p class="muted sm">Shared accounts and secure score concealment are not yet enabled.</p></div>`);

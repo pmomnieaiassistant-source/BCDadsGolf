@@ -98,3 +98,7 @@ Three future consumers use the same journal:
 - Coach: private player-only retrieval of raw notes and structured facts across prior holes, rounds and courses; distinguish observation, intention and outcome, and cite the originating hole/round.
 
 The match service presently supports stage-gated aggregate statistics; journal-to-match consent and sharing, generated recaps, and longitudinal Coach are not connected yet. Existing notes privacy and authentication are unchanged. No new deployment or database change has been performed.
+
+### Primary navigation and club identity
+
+On this branch, Feed (fox), Play (flag), Cup (original scallop shell) and Home (lighthouse) are the four primary tabs. The Press Cup is the season-long championship, with its bracket, matches, title and historical records. No stakes are required for the Cup. The existing ledger is retained under Home > Club utilities; optional stakes in ordinary games are collapsed by default when zero. Existing balances and games are not removed. The local Cup lab uses the same four labels and shell emblem. The championship backend remains disabled and must not be considered production-ready.

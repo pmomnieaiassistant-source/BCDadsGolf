@@ -1,6 +1,6 @@
 # The Press: blueprint
 
-Last updated for version 0.12.2.
+Last updated for version 0.13.0.
 
 This describes what the golf scoring app does today, in plain words. It is read by the idea assistant so it can tell when an idea asks for something that already exists, or clashes with how the app works. It is updated every time an idea is built. It does not describe the Build board where members discuss ideas.
 
@@ -10,7 +10,7 @@ The Press is a phone-first web app for one small group of friends (3 to 10 peopl
 
 Everyone joins and signs in with just their email: there is no group code, no code sent by email and no password. Typing an email that has an account signs straight in to it on any phone; a new email asks for the name the group will see, and that person has joined (never as an admin). Admins can see every account, merge a member's duplicate accounts into one, and make other members admins. Paul is an admin.
 
-The app is the golf app (the Use side), with four tabs at the bottom: Feed, Play, Book and Home. Feed and Book only say "coming soon" when tapped (Book will be the ledger, who owes whom). Home is your own page (handicap, stats, your rounds) with links to Rounds and Courses. The build board, where the group discusses ideas for the app, is reached only from a small "Help build this app" link at the bottom of Home; it is not described here.
+Four tabs use the original drawings: Feed (fox, recent completed club rounds), Play (flag, start and score rounds), Cup (scallop shell, championship lab) and Home (lighthouse, handicap, stats, rounds, courses and Coach). The ledger is tucked under Home > Club utilities; betting is optional. The Build board is reached from Help build this app on Home.
 
 ## Home: your handicap index and stats
 
@@ -22,7 +22,7 @@ The app is the golf app (the Use side), with four tabs at the bottom: Feed, Play
 
 - Opened from "All rounds" next to Your rounds on Home: every round the member has, newest first, played in the app or imported (one member's GHIN history was loaded by the maintainers).
 - At the top: the handicap index, then numbers across all of them: rounds, average and best 18-hole score, average and best 9-hole score, putts per 18, fairways %, greens %, and best differential. Averages and best differential count only rounds where every hole was played; fairways, greens and putts count only holes where they were recorded.
-- **Import a round** (button on the Rounds page): add a round played elsewhere, from a **photo of the scorecard** (taken or already saved, up to 2; the assistant reads course, date, tees, rating and slope, pars, stroke indexes and every player's scores and fairways; the member picks their row, checks every value and saves; the photo is then deleted) or **typed in** (date, course, tees, optional rating and slope, 18 holes or a nine, then par, score, optional putts and fairway per hole, or just the total). A running total shows score, to par and differential ((113 / slope) x (score - rating)). Scores are as entered. A member can remove a round they imported, never GHIN ones.
+- **Import a round:** photo of a filled scorecard (up to two) or manual entry. Review course, tees, date, ratings, hole pars, scores and available stats, or enter total only. Photo is deleted after reading. Differential = 113 / slope × (score − rating). Members can remove their own manual/scanned imports, never GHIN ones.
 - Each past round shows the course, date, 9 or 18 holes (or "14 of 18 holes"), tees, differential and score to par; tapping it opens its hole-by-hole card (par, score, and putts, fairways and greens where recorded) with the rating, slope and index going in. A total-only round says so. GHIN scores are adjusted gross, as posted. App rounds open their Standings.
 
 ## Courses
@@ -30,9 +30,9 @@ The app is the golf app (the Use side), with four tabs at the bottom: Feed, Play
 - A shared course library: search by name or town, open a course to see its tees (name, course rating, slope, par), each hole's par and stroke index, yardages if entered, and a history of who added, edited, verified or corrected it.
 - **Adding a course:** scan the scorecard or type it in. Before a new course is created, look-alike names are checked ("Is this Granite Links?") so the same course is not added twice.
 - **Scorecard scan:** the member takes a photo of a blank card or chooses one already saved (front and back, up to 2 photos). The assistant reads it into a draft (name, each hole's par and stroke index, each tee's rating, slope and yardages). The draft always opens on a check-and-edit screen; values it could not read are blank with a note. Nothing is saved until the member taps Save. The photo is deleted after reading. A member can scan up to 10 cards an hour.
-- **Checks (as you type, and again when saving):** 9 or 18 holes; every hole has a par of 3 to 6; stroke indexes are all different, 1 to 18 on 18 holes, or on 9 holes 1 to 9, all odd or all even; pars add up to 60 to 74 (27 to 37 for 9 holes); slope 55 to 155; course rating 55 to 80 (27 to 40 for 9 holes); each tee's par equals the sum of the hole pars; yardages 30 to 800; tee names differ. Problems are highlighted on the field.
+- **Checks:** 9 or 18 holes; pars 3–6, unique valid stroke indexes, valid course totals, ratings, slopes, tee names and yardages. Problems are highlighted.
 - A scanned course counts as verified; a typed one shows "Not verified yet" until any member checks it against the real card and taps "mark it verified".
-- **Corrections:** a course can be edited freely until a round is played on it. After that, a change needs a reason and is logged as a flagged correction. A set of tees that has been played cannot be removed, and the number of holes cannot change. Finished rounds keep their own handicap snapshots.
+- Played courses require a logged reason for corrections; played tees cannot be removed and finished rounds retain their snapshots.
 
 ## Play: rounds
 
@@ -45,11 +45,11 @@ The app is the golf app (the Use side), with four tabs at the bottom: Feed, Play
 - **Snapshots:** when a round starts, each player's index and course handicap are saved with the round, so later index or course changes never change an old round.
 - **Handicap strokes** go to holes by stroke index, hardest (1) first; more strokes than holes wraps round, so some holes get two. Dots by a player's name on the hole screen show their strokes on that hole.
 - **A round has three views:** Hole, Card and Standings.
-- **Hole-by-hole scoring:** one hole at a time: a large hole number with par, stroke index and yardage (no picture), and a strip of hole numbers to jump around. A games box shows each game on this hole: skins riding (and carried over) or won, who is the Wolf with the call buttons, how any match or Nassau stands. Each player has a big number showing par to start; tap it to give that score, or use minus and plus. Scores are coloured (under par green, over par orange/red). Anyone in the round can enter, fix or clear anyone's score; every change is kept in a history.
-- **Holes that play two ways:** a card can give a hole two pars (3/4, 4/5 or 5/6, when the tee is sometimes moved), and each tee can record the rating and slope with those holes at the longer par. Starting a round on such a course asks for each one: the shorter par, the longer, or Don't know (shown as 4/5 everywhere, left out of to-par, and asked again when the hole comes up). Pressing and holding the par on the Hole screen lets any player change that hole for this round only: its par, and optionally its handicap ranking (the holes in between move by one). The rating and slope follow: the recorded layout, or an estimate of 0.2 rating and 1 slope per stroke of par; every player's course handicap for the round is worked out again. The course itself never changes.
+- **Hole scoring:** large number, par, stroke index, yardage, hole strip and games box. Tap par or plus/minus; colors indicate relative to par. Players can enter, fix or clear anyone's score; changes are logged.
+- **Alternate pars:** 3/4, 4/5 or 5/6 holes can use an alternate rated layout. Setup asks shorter, longer or unknown; unknown is excluded from to-par. Long-press par to change this round's par or stroke index; rating, slope and handicaps recompute (estimate if no alternate rating). Course and finished rounds remain unchanged.
 - **Optional stats** for players who track them: putts, tee shot (left, fairway, right; not on par 3s), penalties, and green in regulation. GIR is worked out automatically (on the green in par minus 2 or fewer: strokes minus putts); a player can override it to yes or no, or back to automatic.
 - **No signal:** scores entered offline are saved on the phone, shown as entered with no message, and sent automatically when the phone is back online. Finishing the round while some scores are still unsent asks to wait until they are sent.
-- **Notes:** in a round in progress, a pencil button (bottom right of Hole, Card and Standings) opens a note sheet ("these notes are for hole N") and starts listening if the phone allows it (else the keyboard's microphone). The assistant reads the note as golf talk and fills in the member's own card: the score only when stated or every shot is described, plus putts, tee shot, green in regulation and penalties; naming another hole fills that hole. An Undo line shows what was filled in; stats said before a hole is scored wait for it. A fourth round tab, Notes, lists everything said about the round, newest first, with a big box to add more. Notes are private and wait on the phone with no signal.
+- **Round Journal:** the small round green pencil at bottom right is the only note-taking launcher in an in-progress round, including the Journal tab. It opens a dictation sheet defaulting to the current hole; select a previous hole or mention another hole while speaking. Browser speech recognition or keyboard dictation supplies text; no audio file is saved. The assistant fills the member's own score only when stated or every shot is described, and reads putts, tee shot, GIR and penalties; Undo is available. Stats said before scoring wait for the score. Notes and extracted facts stay private and queue offline. The Journal tab groups saved descriptions by hole and offers review/copy of structured shot facts, excluding private transcripts and comments. Expanded AI extraction of bunker strokes and shot stages is pending backend deployment.
 - **Live:** scores entered on other phones appear on everyone's screen within seconds.
 - **Card:** the full scorecard, every player and hole with out, in and total, par and stroke index rows, course handicaps, and net total.
 - **Standings:** a leaderboard by net to par over the holes each player has scored (gross, holes played, course handicap and any stats), what would change hands across all games if the round ended now, each game's table with its settings, remove and settle buttons, Add a game, and Finish the round. A finished round can be reopened to fix a score. An unscored round can be deleted.
@@ -79,26 +79,11 @@ Games are added to a round at any time, even after it is finished, because they 
 
 ## Not built yet
 
-A live GHIN connection or any outside handicap service; handicap index calculated from rounds; stableford and other formats beyond the games above; Nassau presses; teams other than Wolf partners; tee times; season leaderboards; challenges between members; Coach (notes read back, round summaries, course notes); payments inside the app.
+Direct GHIN connection, calculated handicap index, additional side-game formats, Nassau presses, tee times, live shared Cup, conversational AI coaching, automatic match prose, and in-app payments.
 
 
-## Development branch: Championship and Round Journal (not deployed)
+## Cup and Coach
 
-The championship lab is linked from Play on this branch. It is an isolated browser-local experience, not the live shared tournament. It supports manual seeding (2–32), adjustable stage dates and best-of-1/3/5, byes, alternate first golfer, custom rated scorecards, same-par-first deterministic hole optimization, independent handicap allocation, net-to-par scoring, partial statistics, progressive reveals, archive, and local results feed. Raw data in the lab is inspectable by the browser owner and the dates are advisory. The lab is for testing, not official competition.
-
-The proposed shared championship backend stores an authoritative state privately and returns actor-specific projections; players must lock their course and handicap before posting, the first card stays sealed, only the current chasing hole is available to reveal, and submitted scores are immutable. The draft SQL is in docs/championship-storage-proposal.sql and must not be run without approval. The edge endpoint is disabled by default. A live integration, verified sign-in, tested storage/RLS deployment, approved course/handicap snapshots, and source-round imports remain prerequisites. The pairing and handicap rules are experimental, not an officially validated WHS format.
-
-### Round Journal
-
-The existing notes capability is extended, not replaced. Current/previous-hole buttons open the existing voice dictation sheet with a selectable hole, and the golfer may speak during play or recap the whole hole. The original transcript and parsed result remain in the private round_notes record. The journal shows entries grouped by their selected hole and the extracted facts and shot descriptions (including references to other holes); multiple entries remain separate. No audio file is saved; the browser's speech recognizer or keyboard dictation supplies text. Unavailable statistics stay unknown. Structured extraction adds optional bunker stroke count and explicit shot stage, starting lie and finishing position; the assistant never assumes a partial note begins with a tee shot or converts an intended shot into an actual shot. Bunker count lives in the private journal result, not yet in the native hole_scores table. Existing scorecard updates/undo continue for previously supported fields.
-
-Three future consumers use the same journal:
-- Match summaries: derive factual recaps from completed, approved shareable facts and actual competitive results, never disclose the raw private transcript.
-- Progressive replay: copy only explicitly approved structured golf events into a sealed competition snapshot; gate by current paired hole and recorded stage; do not expose raw note text, score or later stages early. Do not infer exact chronology from aggregate stats or automatically combine overlapping descriptions. Missing events are unknown.
-- Coach: private player-only retrieval of raw notes and structured facts across prior holes, rounds and courses; distinguish observation, intention and outcome, and cite the originating hole/round.
-
-The match service presently supports stage-gated aggregate statistics; journal-to-match consent and sharing, generated recaps, and longitudinal Coach are not connected yet. Existing notes privacy and authentication are unchanged. No new deployment or database change has been performed.
-
-### Primary navigation and club identity
-
-On this branch, Feed (fox), Play (flag), Cup (original scallop shell) and Home (lighthouse) are the four primary tabs. The Press Cup is the season-long championship, with its bracket, matches, title and historical records. No stakes are required for the Cup. The existing ledger is retained under Home > Club utilities; optional stakes in ordinary games are collapsed by default when zero. Existing balances and games are not removed. The local Cup lab uses the same four labels and shell emblem. The championship backend remains disabled and must not be considered production-ready.
+- Cup opens a clearly labeled browser-local championship lab: 2–32 seeded players, stage dates, single/best-of-three/best-of-five series, byes, alternating first golfer, course snapshots, same-par-first hole pairing (then stroke index and relative yardage), independent handicaps and net-to-par match scoring. Enter actual hole scores or review a pasted CSV. Optional stats and reviewed journal facts support staged opponent reveals. Results advance the bracket, create local recaps and archives. Lab data is device-local and inspectable; dates are advisory. This custom scoring format is experimental, not official WHS match play.
+- Home > Coach shows private journal-derived tee tendencies, putts, GIR, penalties, club distances and course memories, with recorded sample sizes. Overlapping notes are not summed; the most detailed single shot description per hole is used. It is descriptive analysis, not conversational AI.
+- Shared Cup frontend and server code exist but are disabled pending storage approval, backend integration and testing. Existing email-only sign-in remains by owner's decision. No existing scores or account settings are changed.

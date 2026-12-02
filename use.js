@@ -108,7 +108,7 @@
         <span class="muted sm">${esc(dateText(x.played_on))} · ${x.holes_played === 9 ? (x.start_hole === 10 ? 'Back 9' : 'Front 9') : '18 holes'} · ${esc(x.tee?.name || '')} tees</span>
         <span class="sm">${esc(ps.join(', '))}</span></div>${icon('right', 20)}</button>`;
     };
-    $('#uv').innerHTML = `<button class="btn big" data-go="#/use/start">${icon('plus', 20)}Start a round</button>
+    $('#uv').innerHTML = `<a class="rcard" href="championship.html" style="text-decoration:none;color:inherit"><img src="icons/flag-cut.png" width="40" height="44" alt="" style="object-fit:contain"><div class="rc-main"><b>The Press Championship</b><span class="muted sm">Season bracket · Cross-course matches · Local development lab</span></div>${icon('right', 20)}</a><button class="btn big" data-go="#/use/start">${icon('plus', 20)}Start a round</button>
       ${live.length ? `<h3 class="sec">Playing now</h3>${live.map(card).join('')}` : ''}
       <h3 class="sec">Recent rounds</h3>${done.length ? done.map(card).join('') : `<p class="muted empty-s">No finished rounds yet.</p>`}`;
   }

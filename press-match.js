@@ -23,7 +23,7 @@ const PressMatch = (function pressEngine(){
   function strokes(hcp,si){
     if(!Number.isInteger(hcp)||!integer(si,1,18))fail("Invalid handicap or stroke index.");
     if(hcp>=0)return Math.floor(hcp/18)+(si<=hcp%18?1:0);
-    const n=-hcp;return -(Math.floor(n/18)+(si>18-n%18?1:0));
+    const n=-hcp, deduction=Math.floor(n/18)+(si>18-n%18?1:0);return deduction===0?0:-deduction;
   }
   // Hungarian minimum cost assignment, O(n^3). Ascending indices give deterministic ties.
   function assignment(matrix){

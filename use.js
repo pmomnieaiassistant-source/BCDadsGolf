@@ -95,7 +95,7 @@
 
   // Championship remains an explicitly labeled local lab until secure shared scoring is enabled.
   function cupView(r) {
-    page(r, 'cup', `<div class="card hero" style="text-align:center"><img src="icons/scallop-cut.png" alt="" width="82" height="82"><p class="kicker">The annual championship</p><h2>The Press Championship</h2><p>Any course. Any weekend. One champion.</p></div>
+    page(r, 'cup', `<div class="card hero" style="text-align:center"><img src="icons/scallop-cut.png" alt="" width="82" height="82"><p class="kicker">The annual championship</p><h2>The Press Cup</h2><p>Any course. Any weekend. One champion.</p></div>
       <div class="card"><h3>Season bracket</h3><p>Seed the field, set stage deadlines, pair scorecards and play a cross-course chase.</p><p class="muted sm">Development lab only: data is saved on this device. Do not enter official competitive rounds.</p><a class="btn big" href="championship.html" style="display:block;text-align:center;text-decoration:none">Open championship lab</a></div>
       <div class="card"><h3>The match engine</h3><p>Same-par pairings where possible, independent handicaps, optional journal details and progressive score reveals.</p><p class="muted sm">Shared accounts and secure score concealment are not yet enabled.</p></div>`);
   }
@@ -241,7 +241,7 @@
           <span class="sw ${on ? 'on' : ''}"><i></i></span></button>
         ${on ? `<div class="gset">
           ${kind === 'nassau' || kind === 'match' ? `<label class="setrow"><span>Players</span><span class="pair">${pairSel(kind, 'a')}<i>v</i>${pairSel(kind, 'b')}</span></label>` : ''}
-          ${num(kind, 'pct', 'Handicap', 10, '%')}${num(kind, 'value', VALUE_WORD[kind], 0.5, '$')}
+          ${num(kind, 'pct', 'Handicap', 10, '%')}<details ${Number(g.value) ? 'open' : ''}><summary class="muted sm">Optional stakes</summary>${num(kind, 'value', VALUE_WORD[kind], 0.5, '$')}</details>
           ${kind === 'skins' ? `<label class="setrow"><span>Ties carry over</span><input type="checkbox" data-st="carry" ${g.carryover !== false ? 'checked' : ''}></label>` : ''}
           ${kind === 'wolf' ? `<details><summary class="sm">Points: partners ${g.teamWin} each · Lone ${g.loneWin} · Blind ${g.blindWin}</summary>${WOLF_FIELDS.map(([f, l]) => num('wolf', f, l, 1)).join('')}</details>` : ''}
           </div>` : ''}</div>`;
@@ -257,7 +257,7 @@
       strokes[k] = G.gameStrokes(ids.map((id) => ({ id, ch: stCH(U.members.find((m) => m.id === id)) })), ST.games[k].pct, holes).total;
     }
     const label = { skins: 'Skins', wolf: 'Wolf', nassau: 'Nassau', match: 'Match' };
-    const desc = (k) => { const g = ST.games[k]; return [k === 'nassau' || k === 'match' ? `${first(g.a)} v ${first(g.b)}` : '', `${g.pct}%`, Number(g.value) ? `$${g.value} ${VALUE_WORD[k].toLowerCase().replace('per ', 'a ')}` : 'no money', k === 'skins' ? (g.carryover !== false ? 'ties carry' : 'no carry') : '', k === 'wolf' ? `${first(ST.players[0])}'s Wolf first` : ''].filter(Boolean).join(' · '); };
+    const desc = (k) => { const g = ST.games[k]; return [k === 'nassau' || k === 'match' ? `${first(g.a)} v ${first(g.b)}` : '', `${g.pct}%`, Number(g.value) ? `$${g.value} ${VALUE_WORD[k].toLowerCase().replace('per ', 'a ')}` : '', k === 'skins' ? (g.carryover !== false ? 'ties carry' : 'no carry') : '', k === 'wolf' ? `${first(ST.players[0])}'s Wolf first` : ''].filter(Boolean).join(' · '); };
     return `<div class="sheet-card"><div class="kicker">The Press · Starter's sheet</div><div class="sheet-title">${esc(c.name)}</div>
         <div class="sm">${esc(t.name)} tees · ${stLayout().course_rating.toFixed(1)} / ${stLayout().slope}${stLayout().estimated ? ' (estimated)' : ''} · ${ST.holes === 18 ? '18 holes' : ST.start === 10 ? 'Back 9' : 'Front 9'} · ${esc(dateText(ST.date))}</div>
         ${slashHoles(c).map((h) => `<div class="sm">Hole ${h.number}: ${ST.pars[h.number] ? 'par ' + ST.pars[h.number] : `${h.par}/${h.alt_par}, asked at the hole`}</div>`).join('')}
@@ -923,7 +923,7 @@
         <p class="muted sm">${KIND_HELP[kind]}</p>
         ${editing ? '' : `<label class="lbl">Who is playing (${meta.min === meta.max ? meta.min : meta.min + ' to ' + meta.max})</label><div class="pills">${c.players.map((p) => `<button class="pill ${chosen.includes(p.member_id) ? 'on' : ''}" data-p="${p.member_id}">${esc(nameOf(p.member_id))}</button>`).join('')}</div>`}
         <label class="lbl">Handicap allowance</label><div class="row"><input class="opt-in" type="number" inputmode="numeric" id="gpct" min="0" max="100" value="${s.pct}"> <span class="muted">% (0 = straight up)</span></div>
-        <label class="lbl">Money (optional)</label><div class="row"><span>$</span><input class="opt-in" type="number" inputmode="decimal" id="gval" min="0" max="1000" step="0.5" value="${Number(s.value) || 0}"><span class="muted">${kind === 'skins' ? 'a skin' : kind === 'wolf' ? 'a point' : kind === 'nassau' ? 'a bet' : 'the match'}</span></div>
+        <details ${Number(s.value) ? 'open' : ''}><summary class="muted sm">Optional stakes</summary><div class="row"><span>$</span><input class="opt-in" type="number" inputmode="decimal" id="gval" min="0" max="1000" step="0.5" value="${Number(s.value) || 0}"><span class="muted">${kind === 'skins' ? 'a skin' : kind === 'wolf' ? 'a point' : kind === 'nassau' ? 'a segment' : 'the match'}</span></div></details>
         ${kind === 'skins' ? `<label class="spin-check"><input type="checkbox" id="gcarry" ${s.carryover !== false ? 'checked' : ''}> Tied holes carry over</label>` : ''}
         ${kind === 'wolf' ? `<label class="lbl">Points</label>${WOLF_FIELDS.map(([f, l]) => `<div class="row wrow"><span class="grow sm">${l}</span><input class="opt-in" type="number" inputmode="numeric" min="0" max="10" data-w="${f}" value="${s[f]}"></div>`).join('')}` : ''}`;
     };

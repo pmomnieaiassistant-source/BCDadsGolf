@@ -58,3 +58,22 @@ test("complete game advances bracket and participant archive is unlocked",()=>{
  assert.equal(project(s,f.a).archive[0].first[1].score,5);
  assert.throws(()=>f.apply({type:"score",hole:18,score:{score:3}},f.b));
 });
+
+test("admin extensions and forfeits are explicit, audited, and do not fabricate games",()=>{
+ const f=fixture();f.ready();
+ const extend={type:"extend_stage",stage:0,deadline:"2027-07-10T00:00:00Z"};
+ assert.throws(()=>transition(f.get(),extend,f.a,now));
+ const extended=transition(f.get(),extend,actor("admin"),now);
+ assert.equal(extended.deadlines[0],extend.deadline);
+ assert.equal(extended.events[0].kind,"stage_extended");
+ const action={type:"forfeit",matchId:f.id,winner:f.a.id};
+ assert.throws(()=>transition(extended,action,actor("admin"),now));
+ assert.throws(()=>transition(extended,action,f.a,"2027-07-11T00:00:00Z"));
+ const decided=transition(extended,action,actor("admin"),"2027-07-11T00:00:00Z");
+ assert.equal(decided.rounds[0][0].resolution,"forfeit");
+ assert.equal(decided.rounds[0][0].winner,f.a.id);
+ assert.equal(decided.rounds[0][0].games.length,0);
+ assert.equal(decided.voidedSessions.length,1);
+ assert.equal(project(decided,f.b).voidedSessions,undefined);
+ assert.equal(decided.events[0].kind,"series_forfeit");
+});

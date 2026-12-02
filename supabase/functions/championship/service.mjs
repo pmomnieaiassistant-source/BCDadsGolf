@@ -81,7 +81,7 @@ function transition(old,action,actor,now,verifiedDeclaration=null){
    // A forfeit resolves the series without inventing a played match or scorecard.
    m.winner=action.winner;m.status="complete";m.resolution="forfeit";m.resolvedAt=now;
    for(let r=1;r<s.rounds.length;r++)for(let j=0;j<s.rounds[r].length;j++){const next=s.rounds[r][j],a=s.rounds[r-1][j*2],b=s.rounds[r-1][j*2+1];if(next.status==="waiting"&&a.winner&&b.winner){next.a=a.winner;next.b=b.winner;next.status="ready"}}
-   delete s.sessions[m.id];
+   if(s.sessions[m.id]){s.voidedSessions??=[];s.voidedSessions.push({matchId:m.id,voidedAt:now,session:s.sessions[m.id]});delete s.sessions[m.id];}
    s.events.unshift({kind:"series_forfeit",matchId:m.id,winner:m.winner,date:now,by:actor.id});return s;
  }
  const m=active(s,action.matchId);

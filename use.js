@@ -41,12 +41,12 @@
 
   // ---------------------------------------------------------------- layout
   // The bottom bar: Feed and Book (not open yet: they say coming soon), Play, Home (your page). The ledger page still opens at its address. Courses live inside Home.
-  const TABS = [['feed', 'Feed', 'fox'], ['play', 'Play', 'flag'], ['ledger', 'Book', 'clubs'], ['home', 'Home', 'house']];
-  const SOON = { feed: 'The feed is coming soon', ledger: 'The book is coming soon' }; // tabs that only say "coming soon" when tapped (Book since 0.12.1)
-  const TAB_OF = { play: 'play', ledger: 'ledger', tab: 'ledger', home: 'home', clubhouse: 'home', me: 'home', courses: 'home' };
+  const TABS = [['feed', 'Feed', 'fox'], ['play', 'Play', 'flag'], ['cup', 'Cup', 'cup'], ['ledger', 'Book', 'clubs'], ['home', 'Home', 'house']];
+  const SOON = { ledger: 'The book is coming soon' }; // tabs that only say "coming soon" when tapped (Book since 0.12.1)
+  const TAB_OF = { feed: 'feed', cup: 'cup', start: 'play', round: 'play', play: 'play', ledger: 'ledger', tab: 'ledger', home: 'home', clubhouse: 'home', me: 'home', courses: 'home' };
   const HOME = ['home', 'clubhouse', 'me']; // #/use/clubhouse and #/use/me are older addresses for Home
   // The bottom bar's pictures: Paul's own drawings, each on its own with no badge around it (white backgrounds cut away).
-  const LOGO = { fox: 'fox-cut.png', flag: 'flag-cut.png', clubs: 'scallop-cut.png', house: 'lighthouse-cut.png' };
+  const LOGO = { fox: 'fox-cut.png', flag: 'flag-cut.png', clubs: 'scallop-cut.png', house: 'lighthouse-cut.png', cup: 'cup.svg' };
   const emblem = (name) => `<img class="emb" src="icons/${LOGO[name]}" alt="" aria-hidden="true">`;
   function nav(tab) {
     const t = TAB_OF[tab] || 'play';
@@ -72,6 +72,8 @@
     if (!(p[0] === 'round' && p[1] === U.liveId)) stopLive();
     if (!(p[0] === 'round' && p[1])) { document.getElementById('notesfab')?.remove(); document.getElementById('notesundo')?.classList.remove('show'); U.notesUndo = null; }
     try {
+      if (p[0] === 'feed') return await clubFeedView(r);
+      if (p[0] === 'cup') return cupView(r);
       if (p[0] === 'start') return await startView(r);
       if (p[0] === 'round' && p[1]) return await roundView(r, p[1], p[2] || '');
       if (p[0] === 'courses' && p[1] === 'new') return await courseEditView(r, null);
@@ -91,6 +93,26 @@
     }
   }
 
+  // Championship remains an explicitly labeled local lab until secure shared scoring is enabled.
+  function cupView(r) {
+    page(r, 'cup', `<div class="card hero" style="text-align:center"><img src="icons/cup.svg" alt="" width="82" height="82"><p class="kicker">The annual championship</p><h2>The Press Championship</h2><p>Any course. Any weekend. One champion.</p></div>
+      <div class="card"><h3>Season bracket</h3><p>Seed the field, set stage deadlines, pair scorecards and play a cross-course chase.</p><p class="muted sm">Development lab only: data is saved on this device. Do not enter official competitive rounds.</p><a class="btn big" href="championship.html" style="display:block;text-align:center;text-decoration:none">Open championship lab</a></div>
+      <div class="card"><h3>The match engine</h3><p>Same-par pairings where possible, independent handicaps, optional journal details and progressive score reveals.</p><p class="muted sm">Shared accounts and secure score concealment are not yet enabled.</p></div>`);
+  }
+  async function clubFeedView(r) {
+    page(r, 'feed', loading());
+    const [rounds] = await Promise.all([
+      sb.from('rounds').select('id,played_on,holes_played,course:courses(name),round_players(member_id,position)').eq('status','complete').order('played_on',{ascending:false}).order('created_at',{ascending:false}).limit(20).then(ok),
+      loadMembers(true)
+    ]);
+    if (B.route().mode !== 'use' || B.route().u?.[0] !== 'feed') return;
+    const cards = rounds.map(x => {
+      const names = [...x.round_players].sort((a,b)=>a.position-b.position).map(p=>first(p.member_id)).join(', ');
+      return `<button class="rcard" data-go="#/use/round/${esc(x.id)}"><div class="rc-main"><span class="muted sm">${esc(dateText(x.played_on))} · ${x.holes_played === 9 ? '9' : '18'} holes</span><b>${esc(x.course?.name || 'Course')}</b><span class="sm">${esc(names)}</span></div>${icon('right',20)}</button>`;
+    }).join('');
+    $('#uv').innerHTML = `<div class="card"><span class="kicker">The club's official record</span><h2>The latest edition</h2><p class="muted sm">Recent completed club rounds.</p><button class="btn ghost" data-go="#/use/cup">The Press Championship</button></div><h3 class="sec">From the course</h3>${cards || '<p class="muted empty-s">No completed rounds yet.</p>'}`;
+  }
+
   // ---------------------------------------------------------------- Play: rounds in progress and recent rounds
   async function playView(r) {
     page(r, 'play', loading());
@@ -98,7 +120,7 @@
       sb.from('rounds').select('*, course:courses(name), tee:tees(name), round_players(member_id,position)').order('played_on', { ascending: false }).order('created_at', { ascending: false }).limit(40).then(ok),
       loadMembers(true),
     ]);
-    if (B.route().mode !== 'use' || (B.route().u || []).length) return;
+    if (B.route().mode !== 'use' || ![undefined, 'play'].includes((B.route().u || [])[0]) || (B.route().u || []).length > 1) return;
     const live = rounds.filter((x) => x.status === 'in_progress'), done = rounds.filter((x) => x.status === 'complete');
     const mineFirst = (a, b) => (b.round_players.some((p) => p.member_id === me()) ? 1 : 0) - (a.round_players.some((p) => p.member_id === me()) ? 1 : 0);
     live.sort(mineFirst);
@@ -108,7 +130,7 @@
         <span class="muted sm">${esc(dateText(x.played_on))} · ${x.holes_played === 9 ? (x.start_hole === 10 ? 'Back 9' : 'Front 9') : '18 holes'} · ${esc(x.tee?.name || '')} tees</span>
         <span class="sm">${esc(ps.join(', '))}</span></div>${icon('right', 20)}</button>`;
     };
-    $('#uv').innerHTML = `<a class="rcard" href="championship.html" style="text-decoration:none;color:inherit"><img src="icons/flag-cut.png" width="40" height="44" alt="" style="object-fit:contain"><div class="rc-main"><b>The Press Championship</b><span class="muted sm">Season bracket · Cross-course matches · Local development lab</span></div>${icon('right', 20)}</a><button class="btn big" data-go="#/use/start">${icon('plus', 20)}Start a round</button>
+    $('#uv').innerHTML = `<a class="rcard" href="championship.html" style="text-decoration:none;color:inherit"><img src="icons/cup.svg" width="40" height="44" alt="" style="object-fit:contain"><div class="rc-main"><b>The Press Championship</b><span class="muted sm">Season bracket · Cross-course matches · Local development lab</span></div>${icon('right', 20)}</a><button class="btn big" data-go="#/use/start">${icon('plus', 20)}Start a round</button>
       ${live.length ? `<h3 class="sec">Playing now</h3>${live.map(card).join('')}` : ''}
       <h3 class="sec">Recent rounds</h3>${done.length ? done.map(card).join('') : `<p class="muted empty-s">No finished rounds yet.</p>`}`;
   }

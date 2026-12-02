@@ -627,6 +627,35 @@
       if (onRound(id) && U.view === 'notes') redraw();
     } catch (_) { /* the list stays as it was */ }
   }
+  // Explicit, local-only handoff: one selected, structured description per hole.
+  // Never export raw transcripts, summaries, identities or free-text shot results.
+  function journalReplaySheet() {
+    const c = U.cur; if (!c || !c.players.some(p => p.member_id === me())) return;
+    const rows = U.nlist[c.round.id] || [];
+    const options = {};
+    const cleanShot = s => {
+      if (!s || !['tee','approach','recovery','putting'].includes(s.stage)) return null;
+      const o = { stage: s.stage };
+      if (['tee','fairway','rough','bunker','fringe','green','other'].includes(s.lie)) o.lie=s.lie;
+      if (['fairway','rough','bunker','fringe','green','water','out_of_bounds','holed','other'].includes(s.finish)) o.finish=s.finish;
+      if (typeof s.club==='string' && /^(driver|putter|[2-9] iron|[2-9] wood|[2-9] hybrid|pitching wedge|gap wedge|sand wedge|lob wedge|[4-6][0-9] degree wedge)$/i.test(s.club.trim())) o.club=s.club.trim().toLowerCase();
+      for (const k of ['target_yards','actual_yards']) if (Number.isInteger(s[k]) && s[k]>=(k==='target_yards'?1:0) && s[k]<=700) o[k]=s[k];
+      return Object.keys(o).length>1?o:null;
+    };
+    for (const row of rows) for (const f of Array.isArray(row.result?.facts)?row.result.facts:[]) {
+      if (!c.holes.some(h=>h.number===f.hole)) continue;
+      const shots=(Array.isArray(f.shots)?f.shots:[]).map(cleanShot).filter(Boolean).slice(0,20);
+      if (!shots.length) continue;
+      (options[f.hole] ||= []).push({hole:f.hole,shots,date:row.created_at});
+    }
+    const nums=Object.keys(options).map(Number).sort((a,b)=>a-b);
+    if(!nums.length){toast('No structured shot descriptions yet. Describe some shots first.');return;}
+    const sh=B.sheet(`<div class="sh-head"><button class="cancel" data-x>Close</button><h2>Review replay</h2></div><p>Choose one recorded description per hole. Only structured shot facts are included. Your private transcripts and coaching comments are excluded.</p><p class="muted sm">Use this export in the local Cup lab; it is not an official tournament submission.</p><div id="jrchoices">${nums.map(n=>`<div class="card"><b>Hole ${n}</b><select id="jr-${n}" style="width:100%;margin:8px 0"><option value="-1">Skip this hole</option>${options[n].map((f,i)=>`<option value="${i}" ${i===0?'selected':''}>${f.shots.length} shot(s) · ${esc(new Date(f.date).toLocaleString())}</option>`).join('')}</select><p class="muted sm" id="jrpreview-${n}"></p></div>`).join('')}</div><textarea id="jrjson" readonly rows="6" style="width:100%;font-size:12px" aria-label="Reviewed replay JSON"></textarea><button class="btn big" id="jrcopy">Copy reviewed facts</button><p id="jrstatus" class="muted sm" role="status"></p>`);
+    const update=()=>{const payload=[];for(const n of nums){const f=options[n][Number($('#jr-'+n,sh.el).value)];$('#jrpreview-'+n,sh.el).textContent=f?f.shots.map(s=>[s.stage,s.club,s.finish].filter(Boolean).join(' · ')).join(' / '):'Not included';if(f)payload.push({hole:f.hole,shots:f.shots})}$('#jrjson',sh.el).value=JSON.stringify(payload)};
+    for(const n of nums)$('#jr-'+n,sh.el).onchange=update;
+    $('#jrcopy',sh.el).onclick=async()=>{update();const t=$('#jrjson',sh.el);try{await navigator.clipboard.writeText(t.value);$('#jrstatus',sh.el).textContent='Copied. Paste into the Cup scorecard’s Round Journal section.'}catch{t.focus();t.select();$('#jrstatus',sh.el).textContent='Select and copy the JSON above.'}};
+    update();
+  }
   function notesListHTML(c) {
     const id = c.round.id, waiting = cqLoad().filter((x) => x.round_id === id).reverse();
     const fmt = (t) => { try { return new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (_) { return ''; } };
@@ -651,7 +680,7 @@
         ${SR ? `<button class="mic" id="ntmic" type="button" aria-pressed="false" aria-label="Start talking" data-u="notes-mic">${icon('mic', 22)}</button>` : ''}</div>
       <p class="muted sm" id="nthint">${SR ? '' : 'Tap the microphone on your keyboard to talk.'}</p>
       <button class="btn big" data-u="notes-add">Save note</button>` : '';
-    return `${box}<h3 class="nthead">Your notes</h3><div id="ntlist">${notesListHTML(c)}</div>`;
+    return `${box}<h3 class="nthead">Your round journal</h3>${c.players.some(p=>p.member_id===me())?'<button class="btn ghost" data-u="journal-replay">Review & copy replay facts</button>':''}<div id="ntlist">${notesListHTML(c)}</div>`;
   }
   function notesTabWire() {
     const ta = document.getElementById('nttext'); U.nt = null; if (!ta) return;
@@ -1665,6 +1694,7 @@
     if (k === 'hcp-edit') return handicapSheet();
     if (k === 'notes-open') return notesOpen(v.split(':')[1] || '');
     if (k === 'notes-add') return notesAdd();
+    if (k === 'journal-replay') return journalReplaySheet();
     if (k === 'notes-mic') return U.nt && (U.nt.active() ? U.nt.stop() : U.nt.start());
     if (k === 'notes-undo') return notesUndo();
     if (k === 'imp-scan') return $('#impfile')?.click();

@@ -5,7 +5,7 @@ export const FLAGS = {
   sealedAsync: true, // switched on by the owner, 2026-12-04
   crossCourse: true, // switched on by the owner, 2026-12-04
   crossCourseOffers: true, // the compete function that accepts "any course" is deployed (2026-12-04)
-  tournaments: false,
+  tournaments: true, // switched on by the owner, 2026-12-04 (table added, compete deployed)
   championships: true, // switched on by the owner, 2026-12-04
   feed: false,
   journalAI: false,

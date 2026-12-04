@@ -51,6 +51,22 @@ export function parseCommand(b: unknown): CompeteCommand {
     case 'declare': return { action: 'declare', requestId: req(), challengeId: ch(), roundId: uuid(x.roundId, 'The round') };
     case 'post_card': case 'settle': return { action: x.action, requestId: req(), challengeId: ch() };
     case 'chase': return { action: 'chase', requestId: req(), challengeId: ch(), expectedRevision: int(x.expectedRevision, 'The revision', 0, 1_000_000), holeId: str(x.holeId, 'The hole', 64), gross: int(x.gross, 'The score', 1, 99) };
+    case 'season_list': return { action: 'season_list' };
+    case 'season_view': return { action: 'season_view', seasonId: uuid(x.seasonId, 'The championship') };
+    case 'season_create': {
+      const players = Array.isArray(x.players) && x.players.length <= 16 ? x.players.map((p) => uuid(p, 'A golfer')) : (() => { throw new BadRequest('Pick 2 to 16 golfers.'); })();
+      const c = x.config;
+      if (!c || typeof c !== 'object' || Array.isArray(c) || JSON.stringify(c).length > 2000) throw new BadRequest('The settings are not valid.');
+      return { action: 'season_create', requestId: req(), name: str(x.name, 'The name', 60), players, config: c as never };
+    }
+    case 'season_playoffs': {
+      const seeds = Array.isArray(x.seeds) && x.seeds.length <= 8 ? x.seeds.map((p) => uuid(p, 'A seed')) : (() => { throw new BadRequest('Pick the seeds.'); })();
+      return { action: 'season_playoffs', requestId: req(), seasonId: uuid(x.seasonId, 'The championship'), seeds };
+    }
+    case 'season_settle': {
+      if (x.outcome !== 'A' && x.outcome !== 'B' && x.outcome !== 'void') throw new BadRequest('Pick a result.');
+      return { action: 'season_settle', requestId: req(), seasonId: uuid(x.seasonId, 'The championship'), fixtureId: str(x.fixtureId, 'The fixture', 80), outcome: x.outcome, reason: str(x.reason, 'The reason', 200) };
+    }
     default: throw new BadRequest('Unknown action.');
   }
 }

@@ -2,6 +2,7 @@
 // with standings, fixtures and a playoff bracket. Synthetic people and scores only; nothing is saved.
 import { useMemo, useState } from 'react';
 import { FakeCompete } from '../data/compete';
+import { FakeSeasons } from '../data/seasons';
 import { COURSES } from '../domain/fixtures/library';
 import * as C from '../domain/competition/challenge';
 import { bracket, recordGame, roundRobin, standings, type FinalResult } from '../domain/competition/schedule';
@@ -17,6 +18,7 @@ const harborBlue = layoutOf(COURSES[0]!, COURSES[0]!.tees[0]!.tee.teeId);
 const card = (fn: (par: number, i: number) => number) => Object.fromEntries(harborBlue.holes.map((h, i) => [h.id, fn(h.par, i)]));
 
 let shared: FakeCompete | null = null;
+const labSeasons = new FakeSeasons('lab-me');
 function lab() {
   if (shared) return shared;
   const f = new FakeCompete('kev', harborBlue, { kev: card((p, i) => p + (i % 4 === 0 ? 1 : 0)), 'lab-me': card((p) => p + 1) }, { kev: 9.8, 'lab-me': 12.4 });
@@ -40,7 +42,7 @@ export function CompeteLab({ route }: { route: string[] }) {
         <div className="label" style={{ marginBottom: 6 }}>Design lab · acting as</div>
         <Seg label="Acting as" value={who} onChange={setWho} options={[['lab-me', 'Alex'], ['kev', 'Kev']]} />
       </div>
-      <CompeteRoutes key={who} port={port} route={route} base="#/design-lab/compete" me={who} name={nameOf} members={PEOPLE.slice(0, 3)} courses={COURSES} rounds={rounds} />
+      <CompeteRoutes key={who} port={port} seasons={labSeasons} route={route} base="#/design-lab/compete" me={who} name={nameOf} members={PEOPLE} courses={COURSES} rounds={rounds} />
     </>
   );
 }

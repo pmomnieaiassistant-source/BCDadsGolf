@@ -1,0 +1,68 @@
+name: V2 import rounds
+
+# Imports the owner's past rounds and handicap index history from a GHIN export in the repository
+# (data/rounds/*.csv, format in data/rounds/README.md) into The Press V2, as the owner's own records.
+#   check - reads only: converts the file and says how many rounds and index entries it holds, and how many the
+#           owner already has. Changes nothing.
+#   apply - saves them in one transaction through press.save_import (the app's own checks). Safe to run twice.
+#           Only after the owner's yes in the chat.
+# The log shows counts only: no names, scores or courses.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'check (reads only) or apply'
+        type: choice
+        options: [check, apply]
+        default: check
+      file:
+        description: 'The export, under data/rounds/'
+        type: string
+        default: 'paul-ghin.csv'
+
+concurrency:
+  group: v2-import
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      PROJECT_REF: qwamevditxxxnlndyfih
+      API: https://api.supabase.com/v1
+      FILE: ${{ inputs.file }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Find the database
+        run: |
+          set -euo pipefail
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$PGPASSWORD" ] || { echo "A secret is missing"; exit 1; }
+          cfg=$(curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/config/database/pooler" | jq -c '[.[] | select((.database_type // "PRIMARY") == "PRIMARY")][0]')
+          { echo "PGHOST=$(jq -r .db_host <<<"$cfg")"; echo "PGPORT=5432"; echo "PGUSER=$(jq -r .db_user <<<"$cfg")"; echo "PGDATABASE=$(jq -r '.db_name // "postgres"' <<<"$cfg")"; echo "PGSSLMODE=require"; } >> "$GITHUB_ENV"
+
+      - name: Convert the export (reads only)
+        run: |
+          set -euo pipefail
+          [[ "$FILE" =~ ^[A-Za-z0-9._-]+\.csv$ ]] || { echo "Give a file name under data/rounds/"; exit 1; }
+          node v2/scripts/ghin-import.mjs "data/rounds/$FILE" > "$RUNNER_TEMP/import.json"
+          psql -qAt -c "select 'Owner set up: ' || exists (select 1 from press.members where role = 'owner' and status = 'active')"
+          psql -qAt -c "select 'Owner already has: ' || (select count(*) from press.past_rounds p where p.member_id = m.id) || ' past rounds, ' || (select count(*) from press.handicap_history h where h.member_id = m.id) || ' index entries' from press.members m where m.role = 'owner'"
+
+      - name: Import
+        if: ${{ inputs.mode == 'apply' }}
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -qAt --single-transaction -v data="$(cat "$RUNNER_TEMP/import.json")" -f v2/db/ops/import-ghin.sql
+          echo "- Past rounds imported from data/rounds/$FILE" >> "$GITHUB_STEP_SUMMARY"

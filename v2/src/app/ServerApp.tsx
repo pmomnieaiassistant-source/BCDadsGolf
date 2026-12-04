@@ -6,6 +6,7 @@ import { openKV, type KV } from '../data/kv';
 import { restRpc, RpcError } from '../data/rpc';
 import { remoteCompete } from '../data/compete';
 import { remoteAdmin } from '../data/admin';
+import { remoteSeasons } from '../data/seasons';
 import { ServerBackend } from '../data/server';
 import { localStore, sessionFromHash, SupabaseAuth } from '../data/supabaseAuth';
 import { AcceptInvite, Forgot, LinkInvalid, NewPassword, SignIn, Suspended } from '../screens/Auth';
@@ -38,13 +39,14 @@ export function ServerApp({ cfg }: { cfg: ServerConfig }) {
   const [state, setState] = useState<'checking' | 'member' | 'not_member'>('checking');
   const route = useRoute();
 
-  const { auth, api, compete, admin } = useMemo(() => {
+  const { auth, api, compete, seasons, admin } = useMemo(() => {
     let a: SupabaseAuth;
     const rpc = restRpc({ url: cfg.url, publishableKey: cfg.publishableKey, schema: 'press', token: (fresh) => a.token(fresh) });
     a = new SupabaseAuth({ url: cfg.url, publishableKey: cfg.publishableKey, store, rpc, redirectTo: `${location.origin}${location.pathname}` });
     const compete = remoteCompete({ url: cfg.url, publishableKey: cfg.publishableKey, token: () => a.token() });
+    const seasons = remoteSeasons({ url: cfg.url, publishableKey: cfg.publishableKey, token: () => a.token() });
     const admin = remoteAdmin(rpc, { url: cfg.url, publishableKey: cfg.publishableKey, token: () => a.token() });
-    return { auth: a, api: kv ? new ServerBackend(rpc, kv) : null, compete, admin };
+    return { auth: a, api: kv ? new ServerBackend(rpc, kv) : null, compete, seasons, admin };
   }, [cfg, store, kv]);
 
   useEffect(() => { openKV('press2-server').then(setKv); }, []);
@@ -82,5 +84,5 @@ export function ServerApp({ cfg }: { cfg: ServerConfig }) {
   if (!signedIn) return <SignIn auth={auth} onDone={enter} />;
   if (!api || state === 'checking') return <main aria-busy="true" />;
   if (state === 'not_member') return <Suspended onSignOut={leave} />;
-  return <App backend={api} compete={compete} admin={admin} />;
+  return <App backend={api} compete={compete} seasons={seasons} admin={admin} />;
 }

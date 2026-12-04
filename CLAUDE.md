@@ -52,6 +52,8 @@ A golf app for one club of friends, rebuilt from scratch as V2 (the first versio
 - `V2 deploy functions`: dry run by default; the real run deploys `compete` and `invite` (needs Paul's yes).
 - `V2 owner setup`: `check` (reads only), `prepare`, `create`, `settings` (each needs Paul's yes; the owner is
   already made, so `create` will refuse to make a second one).
+- `V2 import rounds`: `check` (reads only) and `apply` (saves a GHIN export from `data/rounds/` as the owner's past
+  rounds and index history; safe to run twice; needs Paul's yes).
 - `V1 remove`: `list` (reads only) and `remove` (deletes what is left of V1; needs Paul's yes).
 
 ## Style

@@ -20,20 +20,21 @@ import { DesignLab } from '../design-lab/DesignLab';
 import { UpdateBar } from '../pwa/update';
 import type { CompetePort } from '../data/compete';
 import type { AdminPort } from '../data/admin';
+import type { SeasonPort } from '../data/seasons';
 import { CompeteRoutes } from '../screens/Compete';
 import { useApi, useLoad } from './backend';
 
 /** Loads the club directory and course library once, then shows the Compete screens. */
-function CompeteArea({ port, route }: { port: CompetePort; route: string[] }) {
+function CompeteArea({ port, seasons, route }: { port: CompetePort; seasons?: SeasonPort; route: string[] }) {
   const { api, me } = useApi();
   const dir = useLoad(async () => ({ members: (await api.members?.()) ?? [me], courses: await api.courses() }), [api]);
   if (!dir.data) return <main aria-busy="true">{dir.error && <p className="problem">{dir.error}</p>}</main>;
   const { members, courses } = dir.data;
   const name = (id: string) => (id === me.id ? 'You' : members.find((m) => m.id === id)?.name ?? 'A member');
-  return <CompeteRoutes port={port} route={route} base="#/compete" me={me.id} name={name} members={members} courses={courses} rounds={() => api.rounds()} />;
+  return <CompeteRoutes port={port} seasons={FLAGS.championships ? seasons : undefined} route={route} base="#/compete" me={me.id} name={name} members={members} courses={courses} rounds={() => api.rounds()} />;
 }
 
-export function App({ backend, compete, admin }: { backend?: PressBackend; compete?: CompetePort; admin?: AdminPort }) {
+export function App({ backend, compete, seasons, admin }: { backend?: PressBackend; compete?: CompetePort; seasons?: SeasonPort; admin?: AdminPort }) {
   const [ctx, setCtx] = useState<{ api: PressBackend; me: Me } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
@@ -52,7 +53,7 @@ export function App({ backend, compete, admin }: { backend?: PressBackend; compe
   if (top === 'design-lab' && FLAGS.designLab) screen = <DesignLab route={route.slice(1)} />;
   else if (top === 'feed' && FLAGS.feed) screen = <FeedScreen route={route.slice(1)} />;
   else if (top === 'feed') screen = <ComingLater title="Feed" text="Following friends’ rounds, results and the clubhouse chat will appear here once the club’s shared server is set up." />;
-  else if (top === 'compete' && FLAGS.challenges && compete) screen = <CompeteArea port={compete} route={route.slice(1)} />;
+  else if (top === 'compete' && FLAGS.challenges && compete) screen = <CompeteArea port={compete} seasons={seasons} route={route.slice(1)} />;
   else if (top === 'compete') screen = <ComingLater title="Compete" text="Challenges, tournaments and the season are built and tested, and are switched off until the owner turns them on." />;
   else if (top === 'home') screen = <HomeScreen route={route.slice(1)} admin={admin} />;
   else if (route[1] === 'new') screen = <Setup />;

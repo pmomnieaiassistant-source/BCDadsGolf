@@ -12,6 +12,9 @@ import { Empty, Seg, Top } from '../components/ui';
 import { Chase } from './Match';
 import { go } from '../app/router';
 import { useLoad } from '../app/backend';
+import { FLAGS } from '../app/flags';
+import type { SeasonPort } from '../data/seasons';
+import { ChampionshipDetail, ChampionshipsList, NewChampionship } from './Championships';
 
 export interface CompeteEnv {
   port: CompetePort;
@@ -21,6 +24,7 @@ export interface CompeteEnv {
   courses: Course[];
   rounds(): Promise<RoundListItem[]>; // the golfer's own rounds, to declare one
   base: string; // '#/compete' or the design lab's path
+  seasons?: SeasonPort; // championships, when switched on
 }
 
 const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -69,7 +73,7 @@ export function CompeteHome({ env }: { env: CompeteEnv }) {
   const other = (c: ChallengeSummary) => env.name(c.proposer === env.me ? c.opponent : c.proposer);
   const row = (c: ChallengeSummary, note: string) => (
     <li key={c.id}><a className="row" href={`${env.base}/c/${c.id}`}>
-      <div className="grow"><div className="title">{c.proposer === env.me ? `You v ${other(c)}` : `${other(c)} v you`}</div><div className="small muted">{note}</div></div><span aria-hidden="true">›</span>
+      <div className="grow"><div className="title">{c.proposer === env.me ? `You v ${other(c)}` : `${other(c)} v you`}</div><div className="small muted">{c.season ? `${c.season.name}, ${c.season.label} · ` : ''}{note}</div></div><span aria-hidden="true">›</span>
     </a></li>
   );
   const section = (title: string, items: ChallengeSummary[], note: (c: ChallengeSummary) => string) => items.length > 0 && (
@@ -79,6 +83,7 @@ export function CompeteHome({ env }: { env: CompeteEnv }) {
     <main>
       <Top title="Compete" />
       <a className="btn primary block" href={`${env.base}/new`}>Challenge someone</a>
+      {env.seasons && <a className="card row" href={`${env.base}/seasons`} style={{ marginTop: 12 }}><div className="grow"><div className="title">Championships</div><div className="small muted">Seasons of weekly matches, standings and playoffs</div></div><span aria-hidden="true">›</span></a>}
       {list.error && <p className="problem" role="alert">{list.error}</p>}
       {section('Your move', groups.move, (c) => (c.amendment ? 'They proposed a change' : c.versions.length > 1 ? 'They changed the terms' : 'New challenge'))}
       {section('Waiting on them', groups.them, (c) => (c.amendment ? 'Your change is waiting' : 'Waiting for an answer'))}
@@ -92,6 +97,7 @@ export function CompeteHome({ env }: { env: CompeteEnv }) {
 // ------------------------------------------------------------------ terms form
 
 const days = (n: number) => new Date(Date.now() + n * 864e5).toISOString();
+const ANY = '__any__';
 
 export function TermsForm({ env, initial, submitLabel, onSubmit, pickOpponent }: { env: CompeteEnv; initial?: TermsIn; submitLabel: string; onSubmit: (t: TermsIn, opponent: string | null) => Promise<void>; pickOpponent: boolean }) {
   const firstLayout = env.courses[0] ? layoutOf(env.courses[0], env.courses[0].tees[0]!.tee.teeId).layoutId : '';
@@ -124,10 +130,12 @@ export function TermsForm({ env, initial, submitLabel, onSubmit, pickOpponent }:
       )}
       <h2>Where</h2>
       <label className="field"><span>Course and tees</span>
-        <select value={t.course.kind === 'same' ? t.course.layoutId : ''} onChange={(e) => up({ course: { kind: 'same', layoutId: e.target.value } })}>
+        <select value={t.course.kind === 'same' ? t.course.layoutId : ANY} onChange={(e) => up(e.target.value === ANY ? { course: { kind: 'any' }, teePolicy: 'own' } : { course: { kind: 'same', layoutId: e.target.value }, teePolicy: 'same' })}>
+          {FLAGS.crossCourse && FLAGS.crossCourseOffers && <option value={ANY}>Any course: each golfer plays their own</option>}
           {layouts.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>
       </label>
+      {t.course.kind === 'any' && <p className="small muted">Each golfer plays a course of their choice. Holes are paired by par and difficulty before anyone sees a score, and each golfer gets strokes from their own course.</p>}
       <div className="label" style={{ margin: '10px 0 6px' }}>Holes</div>
       <Seg label="Holes" value={t.holes} onChange={(v) => up({ holes: v })} options={[['all', '18'], ['front', 'Front 9'], ['back', 'Back 9']]} />
       <h2>Terms</h2>
@@ -222,6 +230,7 @@ export function ChallengeDetail({ env, id }: { env: CompeteEnv; id: string }) {
   return (
     <main>
       <Top back={env.base} title={`${names.A} v ${names.B}`} ctx={STATUS[c.status]} />
+      {c.season && <p className="small"><a className="link" href={`${env.base}/seasons/${c.season.id}`}>{c.season.name}</a> · {c.season.label}. The championship sets the terms.</p>}
       {c.result && <Block title="Result"><h2 style={{ margin: '4px 0' }}>{c.result.winner === null ? `Halved · ${c.result.label}` : `${env.name(c.result.winner)} won ${c.result.label}`}</h2></Block>}
       {fullView && fullView.firstCardPosted && <section className="card"><Chase view={fullView} names={names} me={mySide} onCommit={async (holeId, gross) => { try { await env.port.chase(id, fullView.revision, holeId, gross); setTick((x) => x + 1); return null; } catch (e) { setTick((x) => x + 1); return err(e); } }} /></section>}
       {match && !fullView && <Block title="Match">{(match as SpectatorView).result ? <p>{(match as SpectatorView).result!.label}</p> : <p className="small muted">Only the result will be shown.</p>}</Block>}
@@ -246,7 +255,7 @@ export function ChallengeDetail({ env, id }: { env: CompeteEnv; id: string }) {
           {openRounds.length ? (
             <ul className="list" style={{ padding: 0 }}>{openRounds.map((r) => <li key={r.id} className="row"><div className="grow"><div className="title">{r.courseName}{r.teeName ? ` · ${r.teeName}` : ''}</div><div className="small muted">{r.playDate}</div></div><button className="btn quiet" disabled={busy} onClick={() => act(() => env.port.declare(id, r.id))}>Use this round</button></li>)}</ul>
           ) : <p className="small muted">No round ready. <a className="link" href="#/play/new">Start a round</a></p>}
-          {c.declared.length === 0 && <div className="btns" style={{ marginTop: 8 }}><a className="btn quiet" href={`${env.base}/c/${id}/amend`}>Propose a change</a><button className="btn quiet" onClick={() => setReason('cancel')}>Call it off</button></div>}
+          {c.declared.length === 0 && !c.season && <div className="btns" style={{ marginTop: 8 }}><a className="btn quiet" href={`${env.base}/c/${id}/amend`}>Propose a change</a><button className="btn quiet" onClick={() => setReason('cancel')}>Call it off</button></div>}
         </Block>
       )}
       {c.status === 'accepted' && c.myRound && t?.timing === 'async' && isFirst && fullView?.status === 'accepted' && (
@@ -289,8 +298,14 @@ function labelFor(k: string) {
 // ------------------------------------------------------------------ routes
 
 /** #/compete, #/compete/new, #/compete/c/<id>[/counter|/amend] for the signed-in golfer. */
-export function CompeteRoutes({ port, route, base, me, name, members, courses, rounds }: { port: CompetePort; route: string[]; base: string } & Omit<CompeteEnv, 'port' | 'base'>) {
-  const env: CompeteEnv = { port, base, me, name, members, courses, rounds };
+export function CompeteRoutes({ port, seasons, route, base, me, name, members, courses, rounds }: { port: CompetePort; seasons?: SeasonPort; route: string[]; base: string } & Omit<CompeteEnv, 'port' | 'base' | 'seasons'>) {
+  const env: CompeteEnv = { port, base, me, name, members, courses, rounds, seasons };
+  if (route[0] === 'seasons' && seasons) {
+    const senv = { seasons, base, me, name, members, courses };
+    if (route[1] === 'new') return <NewChampionship env={senv} />;
+    if (route[1]) return <ChampionshipDetail key={route[1]} env={senv} id={route[1]} />;
+    return <ChampionshipsList env={senv} />;
+  }
   if (route[0] === 'new') return <NewChallenge env={env} />;
   if (route[0] === 'c' && route[1] && (route[2] === 'counter' || route[2] === 'amend')) return <ChangeTerms env={env} id={route[1]} mode={route[2]} />;
   if (route[0] === 'c' && route[1]) return <ChallengeDetail key={`${route[1]}:${me}`} env={env} id={route[1]} />;

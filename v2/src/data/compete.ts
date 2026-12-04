@@ -13,6 +13,8 @@ export interface ChallengeSummary {
   id: string; proposer: string; opponent: string; status: C.Status; versions: C.Terms[]; acceptedVersion: number | null; amendment: number | null;
   declared: string[]; myRound: string | null; result: C.Challenge['result']; reason: string | null; history: C.Challenge['history'];
   waitingOn: string | null; firstToPost: string | null;
+  /** Set for a championship match: its terms are the season's. */
+  season: C.Challenge['season'] | null;
 }
 export type SpectatorView = Pick<MatchView, 'id' | 'viewer' | 'status' | 'result'>;
 
@@ -36,7 +38,13 @@ const rid = () => crypto.randomUUID();
 
 /** Calls the server function over HTTPS as the signed-in member. Every command carries a fresh request id. */
 export function remoteCompete(cfg: { url: string; publishableKey: string; token(): Promise<string | null>; fetch?: typeof fetch }): CompetePort {
-  const send = async <T>(body: Record<string, unknown>): Promise<T> => {
+  const send = competeSender(cfg);
+  return remoteCompeteWith(send);
+}
+
+/** One call to the `compete` server function as the signed-in member, with failures in plain words. */
+export function competeSender(cfg: { url: string; publishableKey: string; token(): Promise<string | null>; fetch?: typeof fetch }) {
+  return async <T>(body: Record<string, unknown>): Promise<T> => {
     let res: Response;
     try {
       res = await (cfg.fetch ?? fetch)(`${cfg.url.replace(/\/$/, '')}/functions/v1/compete`, {
@@ -48,6 +56,9 @@ export function remoteCompete(cfg: { url: string; publishableKey: string; token(
     const code = j.error?.code === 'conflict' ? 'conflict' : j.error?.code === 'forbidden' ? 'forbidden' : res.status >= 500 ? 'server' : 'invalid';
     throw new RpcError(code, j.error?.message ?? 'That was not accepted.', res.status >= 500);
   };
+}
+
+function remoteCompeteWith(send: ReturnType<typeof competeSender>): CompetePort {
   return {
     list: () => send({ action: 'list' }),
     view: (id) => send({ action: 'view', challengeId: id }),
@@ -69,7 +80,7 @@ export function summarize(c: C.Challenge, viewer: string, at: string): Challenge
   return {
     id: c.id, proposer: c.proposer, opponent: c.opponent, status: C.statusAt(c, at), versions: c.versions, acceptedVersion: c.acceptedVersion,
     amendment: c.amendment, declared: Object.keys(c.declared), myRound: c.declared[viewer]?.roundId ?? null, result: c.result, reason: c.reason,
-    history: c.history, waitingOn: C.waitingOn(c, at), firstToPost: C.firstToPost(c),
+    history: c.history, waitingOn: C.waitingOn(c, at), firstToPost: C.firstToPost(c), season: c.season ?? null,
   };
 }
 

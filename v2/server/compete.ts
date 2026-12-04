@@ -6,6 +6,7 @@
 //   round permissions and audit apply).
 // Member text (reasons) is stored as plain data and capped; it is never interpreted.
 import * as C from '../src/domain/competition/challenge';
+import * as S from '../src/domain/competition/season';
 import { planMatch, scoreMatch } from '../src/domain/competition/crossCourse';
 import { commitChaseHole, newSession, sealFirstCard, viewFor, CommandError, type MatchSession, type SideId } from '../src/domain/competition/sealed';
 import type { HoleSpec, LayoutSnapshot, TeeRating } from '../src/domain/golf/types';
@@ -26,7 +27,12 @@ export type CompeteCommand =
   | { action: 'chase'; requestId: string; challengeId: string; expectedRevision: number; holeId: string; gross: number }
   | { action: 'settle'; requestId: string; challengeId: string }
   | { action: 'list' }
-  | { action: 'view'; challengeId: string };
+  | { action: 'view'; challengeId: string }
+  | { action: 'season_create'; requestId: string; name: string; players: string[]; config: S.SeasonConfig }
+  | { action: 'season_list' }
+  | { action: 'season_view'; seasonId: string }
+  | { action: 'season_playoffs'; requestId: string; seasonId: string; seeds: string[] }
+  | { action: 'season_settle'; requestId: string; seasonId: string; fixtureId: string; outcome: 'A' | 'B' | 'void'; reason: string };
 
 export class CompeteError extends Error { constructor(public code: 'forbidden' | 'conflict' | 'invalid' | 'state' | 'not_found', msg: string) { super(msg); } }
 
@@ -44,6 +50,7 @@ export async function compete(d: Deps, cmd: CompeteCommand): Promise<unknown> {
   } catch (e) {
     if (e instanceof C.ChallengeError) throw new CompeteError(e.code === 'forbidden' ? 'forbidden' : e.code === 'stale' ? 'conflict' : e.code === 'invalid' ? 'invalid' : 'state', e.message);
     if (e instanceof CommandError) throw new CompeteError(e.code, e.message);
+    if (e instanceof S.SeasonError) throw new CompeteError(e.code, e.message);
     throw e;
   }
 }
@@ -70,22 +77,35 @@ async function run(d: Deps, me: Member, cmd: CompeteCommand): Promise<unknown> {
       await d.service.q('insert into press.challenges (id, club_id, proposer, opponent, status, doc) values ($1, $2, $3, $4, $5, $6::jsonb)', [c.id, me.club_id, me.id, opp.id, c.status, JSON.stringify(c)]);
       return summary(c, me.id, at);
     }
-    case 'counter': checkCourse(cmd.terms); return mutate(d, me, cmd.challengeId, (c) => C.counter(c, me.id, { requestId: cmd.requestId, terms: cmd.terms, at }));
-    case 'amend': checkCourse(cmd.terms); return mutate(d, me, cmd.challengeId, (c) => C.proposeAmendment(c, me.id, { requestId: cmd.requestId, terms: cmd.terms, at }));
+    case 'counter': await fixedTerms(d, me, cmd.challengeId); checkCourse(cmd.terms); return mutate(d, me, cmd.challengeId, (c) => C.counter(c, me.id, { requestId: cmd.requestId, terms: cmd.terms, at }));
+    case 'amend': await fixedTerms(d, me, cmd.challengeId); checkCourse(cmd.terms); return mutate(d, me, cmd.challengeId, (c) => C.proposeAmendment(c, me.id, { requestId: cmd.requestId, terms: cmd.terms, at }));
     case 'accept': return mutate(d, me, cmd.challengeId, (c) => C.accept(c, me.id, { requestId: cmd.requestId, version: cmd.version, at }));
-    case 'decline': return mutate(d, me, cmd.challengeId, (c) => C.decline(c, me.id, { requestId: cmd.requestId, at, reason: cap(cmd.reason) }));
-    case 'withdraw': return mutate(d, me, cmd.challengeId, (c) => C.withdraw(c, me.id, { requestId: cmd.requestId, at, reason: cap(cmd.reason) }));
-    case 'cancel': return mutate(d, me, cmd.challengeId, (c) => C.cancel(c, me.id, { requestId: cmd.requestId, at, reason: cap(cmd.reason) ?? '' }));
+    case 'decline': await fixedTerms(d, me, cmd.challengeId); return mutate(d, me, cmd.challengeId, (c) => C.decline(c, me.id, { requestId: cmd.requestId, at, reason: cap(cmd.reason) }));
+    case 'withdraw': await fixedTerms(d, me, cmd.challengeId); return mutate(d, me, cmd.challengeId, (c) => C.withdraw(c, me.id, { requestId: cmd.requestId, at, reason: cap(cmd.reason) }));
+    case 'cancel': await fixedTerms(d, me, cmd.challengeId); return mutate(d, me, cmd.challengeId, (c) => C.cancel(c, me.id, { requestId: cmd.requestId, at, reason: cap(cmd.reason) ?? '' }));
     case 'declare': return declareRound(d, me, cmd);
     case 'post_card': return postCard(d, me, cmd);
     case 'chase': return chase(d, me, cmd);
     case 'settle': return settle(d, me, cmd);
+    case 'season_create': return seasonCreate(d, me, cmd);
+    case 'season_list': {
+      const rows = await d.service.q<{ doc: S.Season }>('select doc from press.seasons where club_id = $1 order by created_at desc limit 50', [me.club_id]);
+      return rows.map(({ doc: x }) => ({ id: x.id, name: x.name, status: x.status, organizer: x.organizer, players: x.players, champion: x.champion, startDate: x.config.startDate, weeks: x.config.weeks, week: S.currentWeek(x, at) }));
+    }
+    case 'season_view': return { season: (await loadSeason(d, cmd.seasonId, me)).doc, now: at };
+    case 'season_playoffs': return mutateSeason(d, me, cmd.seasonId, (x) => S.startPlayoffs(x, me.id, { requestId: cmd.requestId, seeds: cmd.seeds, at, days: x.config.weekDays }, seasonIds(d)));
+    case 'season_settle': return seasonSettle(d, me, cmd);
   }
 }
 
+/** A championship match keeps the season's terms: nobody counters, amends, declines or calls it off. */
+async function fixedTerms(d: Deps, me: Member, id: string) {
+  if ((await load(d, id, me)).doc.season) throw new CompeteError('state', 'This is a championship match: its terms are the season’s. Ask the organiser if it cannot be played.');
+}
+
 function checkCourse(t: TermsIn) {
-  // Cross-course play stays behind its flag on the server too.
-  if (t.course.kind === 'any') throw new CompeteError('invalid', 'Matches on different courses are not open yet.');
+  // Matches on different courses were switched on by the owner (2026-12-04). Each golfer then plays their own tees.
+  if (t.course.kind === 'any' && t.teePolicy !== 'own') throw new CompeteError('invalid', 'On different courses each golfer plays their own tees.');
 }
 
 async function load(d: Deps, id: string, me: Member): Promise<Row> {
@@ -220,6 +240,7 @@ async function finishChallenge(d: Deps, r0: Row, s: MatchSession, at: string, re
   const next = C.recordResult(r.doc, { requestId, winner, label: s.result!.label, at });
   if (next !== r.doc) await save(d, r, next, at);
   await d.service.q('update press.round_seals set active = false, lifted_at = now() where challenge_id = $1 and active', [r.id]);
+  await seasonResult(d, next);
 }
 
 /** Same-time challenges: once both declared rounds are finished, the server scores them together. */
@@ -241,5 +262,90 @@ async function settle(d: Deps, me: Member, cmd: Extract<CompeteCommand, { action
   const { state } = scoreMatch(plan, A.gross, B.gross);
   if (!state.decided) throw new CompeteError('state', 'Some holes have no score yet.');
   const winner = state.decided.winner === 'halve' ? null : state.decided.winner === 'A' ? c.proposer : c.opponent;
-  return mutate(d, me, r.id, (x) => C.recordResult(x, { requestId: cmd.requestId, winner, label: state.decided!.label, at: d.now() }));
+  const out = await mutate(d, me, r.id, (x) => C.recordResult(x, { requestId: cmd.requestId, winner, label: state.decided!.label, at: d.now() }));
+  await seasonResult(d, (await load(d, r.id, me)).doc);
+  return out;
+}
+
+// ------------------------------------------------------------------ championships
+
+interface SeasonRow { id: string; club_id: string; doc: S.Season; revision: number }
+const seasonIds = (d: Deps) => ({ fixture: () => d.uuid(), challenge: () => d.uuid() });
+const ROUND = (s: S.Season, f: S.SeasonFixture) => {
+  if (f.stage === 'regular') return `Week ${f.week}`;
+  const n = s.bracket?.length ?? 1;
+  const name = f.week === n ? 'Final' : f.week === n - 1 ? 'Semi-final' : f.week === n - 2 ? 'Quarter-final' : `Playoff round ${f.week}`;
+  return f.game && f.game > 1 ? `${name}, game ${f.game}` : name;
+};
+
+async function loadSeason(d: Deps, id: string, me: Member): Promise<SeasonRow> {
+  const r = (await d.service.q<SeasonRow>('select id, club_id, doc, revision from press.seasons where id = $1', [id]))[0];
+  if (!r || r.club_id !== me.club_id) throw new CompeteError('not_found', 'No such championship.');
+  return r;
+}
+
+/** Every fixture that needs a challenge gets one (idempotent: safe after a retry or a half-finished save). */
+async function ensureChallenges(d: Deps, club: string, s: S.Season, only?: S.SeasonFixture[]) {
+  const at = d.now();
+  for (const f of only ?? s.fixtures) {
+    if (!f.challengeId || f.b === '__bye__' || f.result) continue;
+    const c = C.scheduled({
+      id: f.challengeId, proposer: f.a, opponent: f.b, organizer: s.organizer, at,
+      season: { id: s.id, fixtureId: f.id, name: s.name, label: ROUND(s, f) },
+      terms: { holes: s.config.holes, course: s.config.course, teePolicy: s.config.course.kind === 'any' ? 'own' : 'same', allowancePct: s.config.allowancePct, timing: 'async', firstPoster: 'proposer', tie: 'halved', spectators: 'scores', reuseRound: false, deadline: f.closes },
+    });
+    await d.service.q('insert into press.challenges (id, club_id, proposer, opponent, status, doc) values ($1, $2, $3, $4, $5, $6::jsonb) on conflict (id) do nothing', [c.id, club, c.proposer, c.opponent, c.status, JSON.stringify(c)]);
+  }
+}
+
+async function seasonCreate(d: Deps, me: Member, cmd: Extract<CompeteCommand, { action: 'season_create' }>) {
+  const prior = (await d.service.q<SeasonRow>(`select id, club_id, doc, revision from press.seasons where organizer = $1 and doc->'seen' ? $2`, [me.id, cmd.requestId]))[0];
+  if (prior) { await ensureChallenges(d, me.club_id, prior.doc); return { season: prior.doc, now: d.now() }; }
+  const players = [...new Set(cmd.players ?? [])];
+  const found = await d.service.q<{ id: string }>(`select id from press.members where club_id = $1 and status = 'active' and id = any($2::uuid[])`, [me.club_id, players]);
+  if (found.length !== players.length || players.length !== (cmd.players ?? []).length) throw new CompeteError('invalid', 'Pick active members of your club.');
+  const course = cmd.config?.course;
+  if (course?.kind === 'same' && !(await d.service.q('select 1 from press.layouts where id = $1', [course.layoutId])).length) throw new CompeteError('invalid', 'Pick a course from the club’s list.');
+  const cfg: S.SeasonConfig = { startDate: String(cmd.config.startDate), weeks: Number(cmd.config.weeks), weekDays: Number(cmd.config.weekDays) as 7 | 14, holes: cmd.config.holes, course: course?.kind === 'same' ? { kind: 'same', layoutId: course.layoutId } : { kind: 'any' }, allowancePct: Number(cmd.config.allowancePct), points: { win: Number(cmd.config.points?.win), tie: Number(cmd.config.points?.tie), loss: Number(cmd.config.points?.loss) }, playoffSize: Number(cmd.config.playoffSize) as 0 | 2 | 4 | 8, bestOf: Number(cmd.config.bestOf) as 1 | 3, timeZone: String(cmd.config.timeZone) };
+  const s = S.createSeason({ id: d.uuid(), requestId: cmd.requestId, name: String(cmd.name ?? '').slice(0, 80), organizer: me.id, players, config: cfg, at: d.now(), challengeId: () => d.uuid() });
+  await d.service.q('insert into press.seasons (id, club_id, organizer, status, doc) values ($1, $2, $3, $4, $5::jsonb)', [s.id, me.club_id, me.id, s.status, JSON.stringify(s)]);
+  await ensureChallenges(d, me.club_id, s);
+  return { season: s, now: d.now() };
+}
+
+/** Load, apply a season rule, save with a revision check (one quiet retry), then open any new playoff challenges. */
+async function mutateSeason(d: Deps, me: Member | null, id: string, f: (s: S.Season) => { season: S.Season; created: S.SeasonFixture[] }) {
+  for (let attempt = 0; ; attempt++) {
+    const r = me ? await loadSeason(d, id, me) : (await d.service.q<SeasonRow>('select id, club_id, doc, revision from press.seasons where id = $1', [id]))[0];
+    if (!r) throw new CompeteError('not_found', 'No such championship.');
+    const { season, created } = f(r.doc);
+    if (season === r.doc) return { season, now: d.now() };
+    const ok = await d.service.q('update press.seasons set doc = $1::jsonb, status = $2, revision = revision + 1, updated_at = now() where id = $3 and revision = $4 returning 1', [JSON.stringify(season), season.status, r.id, r.revision]);
+    if (!ok.length) { if (attempt > 0) throw new CompeteError('conflict', 'This championship changed on another device. Refresh and try again.'); continue; }
+    await ensureChallenges(d, r.club_id, season, created);
+    return { season, now: d.now() };
+  }
+}
+
+/** A championship match was decided: record it in its season. */
+async function seasonResult(d: Deps, c: C.Challenge) {
+  if (!c.season || !c.result) return;
+  const r = c.result;
+  await mutateSeason(d, null, c.season.id, (s) => S.recordFixture(s, c.season!.fixtureId, { winner: r.winner, label: r.label, at: r.at }, seasonIds(d)));
+}
+
+/** The organiser settles a fixture that was not played (forfeit or void). Its challenge is closed and any seal lifted. */
+async function seasonSettle(d: Deps, me: Member, cmd: Extract<CompeteCommand, { action: 'season_settle' }>) {
+  const reason = String(cmd.reason ?? '').slice(0, 200);
+  const out = await mutateSeason(d, me, cmd.seasonId, (s) => S.adjudicate(s, me.id, { requestId: cmd.requestId, fixtureId: cmd.fixtureId, outcome: cmd.outcome, reason, at: d.now() }, seasonIds(d)));
+  const f = out.season.fixtures.find((x) => x.id === cmd.fixtureId);
+  if (f?.challengeId) {
+    const r = (await d.service.q<Row>('select * from press.challenges where id = $1', [f.challengeId]))[0];
+    if (r) {
+      const next = C.closeForSeason(r.doc, { requestId: `settle:${cmd.requestId}`, at: d.now(), by: me.id, reason });
+      if (next !== r.doc) await save(d, r, next, d.now());
+      await d.service.q('update press.round_seals set active = false, lifted_at = now() where challenge_id = $1 and active', [r.id]);
+    }
+  }
+  return out;
 }

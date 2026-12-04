@@ -1,0 +1,116 @@
+name: V2 deploy functions
+
+# Deploys The Press V2's two server functions, `compete` and `invite`, to the existing Supabase project, sets their
+# three plain settings, and adds the V2 app's address to the sign-in redirect list. V1's functions, settings and
+# addresses are left as they are (the redirect list is only added to).
+#   dry_run on  - tests and builds everything and says what it would change. Changes nothing.
+#   dry_run off - does it, then checks both functions answer. Only after the owner's yes in the chat.
+# No secret is set or printed: the functions use the platform's own database address and keys.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only build, test and say what would change'
+        type: boolean
+        default: true
+
+concurrency:
+  group: v2-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: qwamevditxxxnlndyfih
+      API: https://api.supabase.com/v1
+      APP_ORIGIN: https://pmomnieaiassistant-source.github.io
+      APP_URL: https://pmomnieaiassistant-source.github.io/BCDadsGolf/v2/app/
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: v2/package-lock.json
+
+      - name: Test and build the functions
+        working-directory: v2
+        run: |
+          npm ci
+          mkdir -p "$RUNNER_TEMP/pg" && npm install --prefix "$RUNNER_TEMP/pg" --no-save @electric-sql/pglite@0.6.0
+          export PGLITE_DIR="$RUNNER_TEMP/pg/node_modules/@electric-sql/pglite"
+          npx tsc -b
+          npx vitest run
+          npm run build:edge
+
+      - name: Put the functions where the Supabase CLI looks
+        run: |
+          set -euo pipefail
+          w="$RUNNER_TEMP/fn"; mkdir -p "$w/supabase/functions"
+          printf 'project_id = "press-v2"\n' > "$w/supabase/config.toml"
+          for f in compete invite; do
+            mkdir -p "$w/supabase/functions/$f"
+            cp "v2/dist-edge/$f/index.js" "$w/supabase/functions/$f/index.js"
+            printf '\n[functions.%s]\nverify_jwt = false\nentrypoint = "./functions/%s/index.js"\n' "$f" "$f" >> "$w/supabase/config.toml"
+          done
+          echo "FN_DIR=$w" >> "$GITHUB_ENV"
+          echo "PUBLISHABLE=$(grep -oE 'sb_publishable_[A-Za-z0-9_-]+' config.js | head -1)" >> "$GITHUB_ENV"
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.3.0
+
+      - name: What would change
+        run: |
+          set -euo pipefail
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "SUPABASE_ACCESS_TOKEN is missing"; exit 1; }
+          [ -n "$PUBLISHABLE" ] || { echo "No publishable key in config.js"; exit 1; }
+          list=$(curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/config/auth" | jq -r '.uri_allow_list // ""')
+          echo "Sign-in redirect addresses now: $(tr ',' '\n' <<<"$list" | grep -c . || true)"
+          if tr ',' '\n' <<<"$list" | grep -qxF "${APP_URL}**"; then echo "V2's address is already on the list."; else echo "Would add: ${APP_URL}**"; fi
+          echo "Would deploy: compete, invite (no sign-in check at the gateway; each function checks the caller itself)"
+          echo "Would set: PRESS_APP_ORIGINS=$APP_ORIGIN, PRESS_APP_URL=$APP_URL, PRESS_PUBLISHABLE_KEY (the public key from config.js)"
+
+      - name: Deploy
+        if: ${{ inputs.dry_run == false }}
+        working-directory: ${{ env.FN_DIR }}
+        run: |
+          set -euo pipefail
+          supabase secrets set --project-ref "$PROJECT_REF" PRESS_APP_ORIGINS="$APP_ORIGIN" PRESS_APP_URL="$APP_URL" PRESS_PUBLISHABLE_KEY="$PUBLISHABLE"
+          supabase functions deploy compete --project-ref "$PROJECT_REF" --use-api --no-verify-jwt --yes
+          supabase functions deploy invite --project-ref "$PROJECT_REF" --use-api --no-verify-jwt --yes
+
+      - name: Add V2's address to the sign-in redirect list
+        if: ${{ inputs.dry_run == false }}
+        run: |
+          set -euo pipefail
+          list=$(curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/config/auth" | jq -r '.uri_allow_list // ""')
+          if tr ',' '\n' <<<"$list" | grep -qxF "${APP_URL}**"; then echo "Already there."; exit 0; fi
+          new=$(jq -rn --arg l "$list" --arg a "${APP_URL}**" 'if $l == "" then $a else $l + "," + $a end')
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X PATCH -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'content-type: application/json' -d "$(jq -n --arg u "$new" '{uri_allow_list: $u}')" "$API/projects/$PROJECT_REF/config/auth")
+          [ "$code" = "200" ] || { echo "Supabase answered $code"; exit 1; }
+          echo "Added. Redirect addresses now: $(tr ',' '\n' <<<"$new" | grep -c .)"
+
+      - name: Check both functions answer
+        if: ${{ inputs.dry_run == false }}
+        run: |
+          set -euo pipefail
+          sleep 10
+          for f in compete invite; do
+            u="https://$PROJECT_REF.supabase.co/functions/v1/$f"
+            pre=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS -H "Origin: $APP_ORIGIN" -H 'Access-Control-Request-Method: POST' "$u")
+            other=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: https://example.com' -H 'Access-Control-Request-Method: POST' "$u")
+            body=$(curl -s -X POST -H "Origin: $APP_ORIGIN" -H "apikey: $PUBLISHABLE" -H 'content-type: application/json' -d '{"action":"list"}' "$u")
+            echo "$f: app address $pre (want 204), other address $other (want 403), no sign-in: $(head -c 120 <<<"$body")"
+            [ "$pre" = "204" ] && [ "$other" = "403" ] && grep -q unauthorized <<<"$body" || { echo "$f did not answer as expected"; exit 1; }
+          done
+          echo "- compete and invite deployed and answering" >> "$GITHUB_STEP_SUMMARY"

@@ -1,6 +1,6 @@
 // The Press service worker: opens the app instantly from the phone's copy, and picks up new versions on the next open.
 // Bump VERSION with every change (together with APP_VERSION in index.html).
-const VERSION = 'press-v0.13.0';
+const VERSION = 'press-v0.13.1';
 const SHELL = ['./', 'index.html', 'config.js', 'vendor/supabase.js', 'golf.js', 'use.js', 'press-coach.js', 'press-cup-shared.js', 'press-match.js', 'championship.html', 'championship.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/marksman-cut.png', 'icons/flag-cut.png', 'icons/lighthouse-cut.png', 'icons/fox-cut.png', 'icons/scallop-cut.png'];
 
 // cache: 'reload' skips the browser's own HTTP cache (GitHub Pages keeps files ~10 minutes), so a new version never saves an old page.
@@ -15,6 +15,8 @@ const pageKey = u => u.pathname.endsWith('/championship.html') ? 'championship.h
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  // The Press V2 lives under v2/ with its own service worker: never answer for it, never save its pages.
+  if (u.pathname.includes('/v2/')) return;
   if (isPage(e.request, u)) {
     const key = pageKey(u); if (!key) return;
     e.respondWith(caches.open(VERSION).then(async c => {

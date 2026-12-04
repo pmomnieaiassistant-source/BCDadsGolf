@@ -91,13 +91,19 @@ Done (each approved in the chat on 2026-12-04):
   (another project, not V1's) and their 4 history rows. V1's files are gone from the repository (git history keeps
   them); the owner's 37 GHIN rounds are in `data/rounds/paul-ghin.csv` to add to V2 as past rounds.
 
-Waiting:
-1. **Email through a new Gmail account** (owner's choice, instead of Resend): the owner turns on 2-Step
-   Verification, makes an app password and enters it in Supabase (Authentication, Emails, SMTP Settings: host
-   `smtp.gmail.com`, port 465). The password never passes through the chat.
-2. **Public sign-ups off** (V1 is gone; V2 accepts only invited addresses anyway).
-3. **Make the owner**: invite the owner's email, then `press.bootstrap_owner` once that account exists.
-4. Later, one at a time: turning on each flagged feature.
+- **Email** goes out through the owner's new Gmail account (Supabase's SMTP settings: `smtp.gmail.com`, port 465,
+  sender name "The Press"). The app password was entered by the owner in Supabase and never passed through the chat.
+- **Sign-in settings**: site address is the app, public sign-ups off, anonymous sign-ins off (V2 joins by invitation
+  only).
+- **Owner made** by the `V2 owner setup` job: a sign-in account with a confirmed email, made the club's owner with
+  `press.bootstrap_owner`, and sent a "set your password" email. The owner's details were sealed before they reached
+  the public job log, and the one-time key was deleted afterwards. Check: club set up, 1 member.
+
+Waiting, one at a time:
+1. The owner sets a password from the email and signs in.
+2. Inviting members from the Club page.
+3. Adding the home course to the course library, and the 37 GHIN rounds as past rounds.
+4. Turning on each flagged feature.
 
 Hosting: Vercel builds the app from `main` (project `v2`, root directory `v2`, settings `VITE_PRESS_URL` and
 `VITE_PRESS_KEY`) and serves it at https://thepressgolf.vercel.app/. The GitHub Pages addresses forward there.

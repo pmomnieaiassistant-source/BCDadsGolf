@@ -50,6 +50,8 @@ A golf app for one club of friends, rebuilt from scratch as V2 (the first versio
 - `V2 build and test`: tests and builds; no secrets, no deploy.
 - `V2 database`: `list` (reads only), `rehearse` (runs and rolls back), `apply` (needs Paul's yes), `expose`.
 - `V2 deploy functions`: dry run by default; the real run deploys `compete` and `invite` (needs Paul's yes).
+- `V2 owner setup`: `check` (reads only), `prepare`, `create`, `settings` (each needs Paul's yes; the owner is
+  already made, so `create` will refuse to make a second one).
 - `V1 remove`: `list` (reads only) and `remove` (deletes what is left of V1; needs Paul's yes).
 
 ## Style

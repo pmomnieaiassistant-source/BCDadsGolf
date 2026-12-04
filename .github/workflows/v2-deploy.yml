@@ -85,7 +85,7 @@ jobs:
         working-directory: ${{ env.FN_DIR }}
         run: |
           set -euo pipefail
-          supabase secrets set --project-ref "$PROJECT_REF" PRESS_APP_ORIGINS="$APP_ORIGIN" PRESS_APP_URL="$APP_URL" PRESS_PUBLISHABLE_KEY="$PUBLISHABLE"
+          supabase secrets set --project-ref "$PROJECT_REF" PRESS_APP_ORIGINS="$APP_ORIGIN" PRESS_APP_URL="$APP_URL" PRESS_PUBLISHABLE_KEY="$PUBLISHABLE" --yes
           supabase functions deploy compete --project-ref "$PROJECT_REF" --use-api --no-verify-jwt --yes
           supabase functions deploy invite --project-ref "$PROJECT_REF" --use-api --no-verify-jwt --yes
 

@@ -16,7 +16,7 @@ npx vite build          # static build in v2/dist
 The database tests need PGlite: `PGLITE_DIR=/path/to/node_modules/@electric-sql/pglite npx vitest run tests/db`.
 Without it they are skipped, not failed. The browser walk-through is `tests/e2e/flow.cjs` (see the comment at its top).
 
-Counts at this commit: 77 tests (68 unit, 9 real-Postgres), type check clean, build clean. The phone-width
+Counts at this commit: 81 tests (72 unit, 9 real-Postgres), type check clean, build clean. The phone-width
 walk-through (setup, guest, game, scoring, card, standings, finish, reload) passed with no console errors and no sideways scroll.
 
 ## What is built
@@ -30,17 +30,18 @@ walk-through (setup, guest, game, scoring, card, standings, finish, reload) pass
 | Screens: Play, setup, Hole, Card, Games, Standings, Finish, Home | `src/screens` | Done for solo and casual rounds on one phone |
 | Cross-course pairing, sealed async match, round robin, standings, bracket | `src/domain/competition` | Engines done and tested |
 | Challenges: offer, counter, accept, mutual change, declare, result, expiry | `src/domain/competition/challenge.ts` | Engine done; inbox screens not yet |
+| Ghost player from a past round (pool with reasons, seeded draw, read-only, reveal after each hole) | `src/domain/ghost`, round screens | Done; in the design lab, flag off |
 | Sealed chase screen, cross-course card | `src/screens/Match.tsx` | In the design lab |
 | Invitation-only membership (SQL, row level security) | `v2/db/migrations` | Done, 9 tests on real Postgres |
 | Sign in, forgot password, accept invitation, check email, new password, suspended | `src/screens/Auth.tsx` | In the design lab against a fake |
-| Design lab with synthetic fixtures | `#/design-lab` (dev only) | Round states, auth, chase, cross-course |
+| Design lab with synthetic fixtures | `#/design-lab` (dev only) | Round states, ghost, auth, chase, cross-course |
 
 Feature flags (`src/app/flags.ts`) keep ghost play, challenges, sealed play, cross-course, tournaments, championships,
 Feed, AI notes and wagering **off**. Wagering has no code path at all.
 
 ## Not built yet
 
-Ghost play, Feed, tournaments and championship screens, course library editing, round import, voice journal, the
+Ghost setup screens (the engine is done), simulated golfers, challenge inbox screens, Feed, tournaments and championship screens, course library editing, round import, voice journal, the
 Supabase backend adapter, the service worker and offline caching of the app shell, artwork. Real fonts are not
 bundled yet (the app uses serif fallbacks, so it makes no external font requests).
 

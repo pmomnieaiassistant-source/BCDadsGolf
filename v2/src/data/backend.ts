@@ -1,0 +1,31 @@
+// The one data boundary the screens use (ADR-001 §4). LocalBackend is for development and offline play;
+// a Supabase backend implements the same interface once the staging project is approved.
+import type { HoleSpec, TeeRating } from '../domain/golf/types';
+import type { GameEvent } from '../domain/games/types';
+import type { HoleScore } from '../domain/golf/types';
+import type { Round, RoundDraft } from '../domain/round/round';
+
+export interface Me { id: string; name: string; index: number | null }
+
+export interface CourseTee { tee: TeeRating; holes: HoleSpec[] } // holes carry this tee's yards
+export interface Course { id: string; name: string; place: string; tees: CourseTee[]; verified: boolean }
+
+export interface RoundListItem { id: string; courseName: string; teeName: string | null; playDate: string; status: Round['status']; players: string[]; holes: number; scored: number }
+
+export type RoundCommand =
+  | { type: 'score'; requestId: string; expectedRevision?: number; participantId: string; holeId: string; patch: Partial<HoleScore>; at: string }
+  | { type: 'par'; requestId: string; holeId: string; par: number; at: string }
+  | { type: 'addGame'; requestId: string; gameId: string; formatId: string; settings?: unknown; playerIds: string[]; holeIds?: string[]; at: string }
+  | { type: 'gameEvent'; requestId: string; gameId: string; event: GameEvent }
+  | { type: 'status'; requestId: string; status: Round['status']; at: string };
+
+export interface PressBackend {
+  me(): Promise<Me>;
+  saveMe(m: Partial<Pick<Me, 'name' | 'index'>>): Promise<Me>;
+  courses(): Promise<Course[]>;
+  rounds(): Promise<RoundListItem[]>;
+  round(id: string): Promise<Round | null>;
+  startRound(d: RoundDraft): Promise<Round>; // idempotent on d.id
+  command(roundId: string, c: RoundCommand): Promise<Round>;
+  watch(roundId: string, cb: (r: Round) => void): () => void;
+}

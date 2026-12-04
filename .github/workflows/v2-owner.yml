@@ -7,16 +7,17 @@ name: V2 owner setup
 #   create  - opens the sealed details (email, club name, display name), creates the owner's sign-in account
 #             with a confirmed email, makes it the club's owner (press.bootstrap_owner, which works only once),
 #             sends a "set your password" email through Supabase's sender, and deletes the private key.
-#   lock    - turns off public sign-ups and anonymous sign-ins (V2 joins by invitation only).
-# prepare, create and lock run only after the owner has approved them in the chat.
+#   settings - sign-in settings for V2: email sender port 465 and name "The Press", site address = the app,
+#             public sign-ups and anonymous sign-ins off (V2 joins by invitation only).
+# prepare, create and settings run only after the owner has approved them in the chat.
 
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'check (reads only), prepare, create, or lock'
+        description: 'check (reads only), prepare, create, or settings'
         type: choice
-        options: [check, prepare, create, lock]
+        options: [check, prepare, create, settings]
         default: check
       sealed:
         description: 'create only: the owner details sealed with the public key from prepare (base64)'
@@ -40,7 +41,7 @@ jobs:
       PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       PROJECT_REF: qwamevditxxxnlndyfih
       API: https://api.supabase.com/v1
-      APP_URL: https://pmomnieaiassistant-source.github.io/BCDadsGolf/v2/app/
+      APP_URL: https://thepressgolf.vercel.app/
       MODE: ${{ inputs.mode }}
     steps:
       - name: Find the database
@@ -126,11 +127,11 @@ jobs:
           psql -qAt -c "delete from press_meta.sealed_keys where name = 'owner'" >/dev/null && echo "One-time key deleted."
           echo "- Owner made; password email: $code" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Lock sign-ups
-        if: ${{ inputs.mode == 'lock' }}
+      - name: Sign-in settings
+        if: ${{ inputs.mode == 'settings' }}
         run: |
           set -euo pipefail
           code=$(curl -s -o /dev/null -w '%{http_code}' -X PATCH -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'content-type: application/json' \
-            -d '{"disable_signup": true, "external_anonymous_users_enabled": false}' "$API/projects/$PROJECT_REF/config/auth")
+            -d "$(jq -n --arg u "$APP_URL" '{smtp_port: "465", smtp_sender_name: "The Press", site_url: ($u | rtrimstr("/")), disable_signup: true, external_anonymous_users_enabled: false}')" "$API/projects/$PROJECT_REF/config/auth")
           [ "$code" = "200" ] || { echo "Supabase answered $code"; exit 1; }
-          curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/config/auth" | jq -r '"Public sign-ups: \(if .disable_signup then "off" else "on" end); anonymous sign-ins: \(if .external_anonymous_users_enabled then "on" else "off" end)"'
+          curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/config/auth" | jq -r '"Sender port: \(.smtp_port); sender name: \(.smtp_sender_name); site address: \(.site_url); public sign-ups: \(if .disable_signup then "off" else "on" end); anonymous sign-ins: \(if .external_anonymous_users_enabled then "on" else "off" end)"'

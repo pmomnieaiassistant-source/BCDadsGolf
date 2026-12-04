@@ -81,8 +81,8 @@ decision, 2026-12-04). Each step waits for a clear yes in the chat for **that ex
 Done (each approved in the chat on 2026-12-04):
 - **V2 tables** created by the `V2 database` job (rehearsed with a rollback first; all six files recorded).
 - **API** serves `press` (`public, graphql_public, press`); signed-out visitors get "permission denied".
-- **App published** at https://pmomnieaiassistant-source.github.io/BCDadsGolf/v2/app/ (built into `v2/app/`).
-  The site root now redirects there and removes the old app's offline helper from phones.
+- **App published** first on GitHub Pages, then moved to Vercel at https://thepressgolf.vercel.app/ (owner's
+  choice). The GitHub Pages addresses forward there and remove old offline copies from phones.
 - **Server functions** `compete` and `invite` deployed with `PRESS_APP_ORIGINS`, `PRESS_APP_URL` and
   `PRESS_PUBLISHABLE_KEY`; both answer only the app's address and refuse callers who are not signed in.
 - **Sign-in redirect list** has the app's address.
@@ -99,8 +99,8 @@ Waiting:
 3. **Make the owner**: invite the owner's email, then `press.bootstrap_owner` once that account exists.
 4. Later, one at a time: turning on each flagged feature.
 
-To rebuild the published app after a change (from `v2/`):
-`VITE_PRESS_URL=https://qwamevditxxxnlndyfih.supabase.co VITE_PRESS_KEY=<publishable key> PRESS_BASE=./ npx vite build --outDir app --emptyOutDir --sourcemap false`
+Hosting: Vercel builds the app from `main` (project `v2`, root directory `v2`, settings `VITE_PRESS_URL` and
+`VITE_PRESS_KEY`) and serves it at https://thepressgolf.vercel.app/. The GitHub Pages addresses forward there.
 
 ## Open questions for you
 

@@ -109,11 +109,13 @@ Done (each approved in the chat on 2026-12-04):
   adding the app to the Home Screen (Safari clears a site's storage after a week without a visit; Home Screen apps
   are exempt). If an old Safari tab and the Home Screen app both renew the same session, the service may end it
   once; signing in again in the Home Screen app fixes it for good.
+- **Owner's past rounds imported** (owner's request): the 37 GHIN rounds (April to November 2026) as adjusted totals with
+  their GHIN ids, and 19 handicap index entries; current index 17.9. Run by the `V2 import rounds` job.
 
 Waiting, one at a time:
 1. The owner sets a password from the email and signs in.
 2. Inviting members from the Club page.
-3. Adding the home course to the course library, and the 37 GHIN rounds as past rounds.
+3. Adding the home course to the course library.
 4. Turning on each flagged feature.
 
 Hosting: Vercel builds the app from `main` (project `v2`, root directory `v2`, settings `VITE_PRESS_URL` and

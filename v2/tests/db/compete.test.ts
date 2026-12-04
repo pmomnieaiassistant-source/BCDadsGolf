@@ -59,8 +59,9 @@ describe.skipIf(!hasPg)('challenges and sealed matches', () => {
     expect(await q(ids[BOB]!, 'select status from press.challenges')).toEqual([{ status: 'accepted' }]);
     expect(await q(ids[CAROL]!, 'select status from press.challenges')).toEqual([]);
     await expect(q(ids[BOB]!, `update press.challenges set status = 'decided'`)).rejects.toThrow(/permission denied/i);
-    // cross-course stays closed on the server, not only in the app
-    await expect(call(OLIVE, { action: 'offer', requestId: 'o2', opponent: mem[BOB]!, terms: terms({ course: { kind: 'any' }, teePolicy: 'own' }) })).rejects.toThrow('not open yet');
+    // Different courses are open (owner's choice); each golfer then plays their own tees.
+    expect(await call(OLIVE, { action: 'offer', requestId: 'o2', opponent: mem[BOB]!, terms: terms({ course: { kind: 'any' }, teePolicy: 'own' }) })).toMatchObject({ status: 'offered' });
+    await expect(call(OLIVE, { action: 'offer', requestId: 'o4', opponent: mem[BOB]!, terms: terms({ course: { kind: 'any' }, teePolicy: 'same' }) })).rejects.toThrow('own tees');
     await expect(call(OLIVE, { action: 'offer', requestId: 'o3', opponent: mem[OLIVE]!, terms: terms() })).rejects.toThrow('someone else');
   });
 

@@ -34,6 +34,8 @@ export interface Challenge {
   reason: string | null;
   history: Array<{ at: string; by: string; what: string; version?: number }>;
   seen: string[];
+  /** Set when this challenge is a championship fixture: its terms are the season's and cannot be changed or called off. */
+  season?: { id: string; fixtureId: string; name: string; label: string };
 }
 
 export class ChallengeError extends Error { constructor(public code: string, msg: string) { super(msg); } }
@@ -185,4 +187,26 @@ export function waitingOn(c: Challenge, now: string): string | null {
   if (s === 'offered' || (s === 'accepted' && c.amendment)) return other(c, current(c).author);
   if (s === 'accepted') return [c.proposer, c.opponent].find((m) => !c.declared[m]) ?? null;
   return null;
+}
+
+/**
+ * A championship fixture as a challenge: already accepted on the season's terms (the golfers agreed to them by joining).
+ * The organiser is recorded as the author of the terms. Deadline checks are the season's, so the usual four-month limit
+ * does not apply.
+ */
+export function scheduled(input: { id: string; proposer: string; opponent: string; organizer: string; terms: Omit<Terms, 'version' | 'author'>; at: string; season: NonNullable<Challenge['season']> }): Challenge {
+  if (input.proposer === input.opponent) fail('invalid', 'A fixture needs two golfers.');
+  return {
+    id: input.id, proposer: input.proposer, opponent: input.opponent, status: 'accepted',
+    versions: [{ ...input.terms, version: 1, author: input.organizer }], acceptedVersion: 1, amendment: null,
+    declared: {}, result: null, reason: null, seen: [`season:${input.season.fixtureId}`],
+    history: [{ at: input.at, by: input.organizer, what: `scheduled: ${input.season.name}, ${input.season.label}`, version: 1 }],
+    season: { ...input.season },
+  };
+}
+
+/** The organiser closed a championship fixture without a played result (forfeit or void). */
+export function closeForSeason(c: Challenge, r: { requestId: string; at: string; by: string; reason: string }): Challenge {
+  if (c.seen.includes(r.requestId) || c.status === 'decided' || c.status === 'cancelled') return c;
+  return log({ ...c, status: 'cancelled', reason: r.reason.slice(0, 200) }, r.requestId, r.by, r.at, 'settled by the organiser');
 }

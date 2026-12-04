@@ -64,7 +64,13 @@ jobs:
             "Public sign-ups: \(if .disable_signup then "off" else "on" end)",
             "Anonymous sign-ins: \(if .external_anonymous_users_enabled then "on" else "off" end)",
             "Site address: \(.site_url // "-")",
-            "Redirect addresses: \((.uri_allow_list // "") | split(",") | map(select(. != "")) | length)"'
+            "Redirect addresses: \((.uri_allow_list // "") | split(",") | map(select(. != "")) | length)",
+            "Sign-in pass lasts (seconds): \(.jwt_exp // "-")",
+            "Longest session (hours, 0 = no limit): \(.sessions_timebox // 0)",
+            "Signed out after unused (hours, 0 = never): \(.sessions_inactivity_timeout // 0)",
+            "One session per person: \(.sessions_single_per_user // false)",
+            "Refresh pass rotates: \(.refresh_token_rotation_enabled // "-")",
+            "Refresh pass reuse window (seconds): \(.security_refresh_token_reuse_interval // "-")"'
           psql -qAt -c "select 'Club set up: ' || exists (select 1 from press.clubs)::text || ', members: ' || (select count(*) from press.members)"
 
       - name: Prepare a one-time key

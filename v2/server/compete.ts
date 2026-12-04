@@ -9,6 +9,7 @@ import * as C from '../src/domain/competition/challenge';
 import { planMatch, scoreMatch } from '../src/domain/competition/crossCourse';
 import { commitChaseHole, newSession, sealFirstCard, viewFor, CommandError, type MatchSession, type SideId } from '../src/domain/competition/sealed';
 import type { HoleSpec, LayoutSnapshot, TeeRating } from '../src/domain/golf/types';
+import { summarize } from '../src/data/compete';
 
 export interface Sql { q<T = Record<string, unknown>>(sql: string, args?: unknown[]): Promise<T[]> }
 export interface Deps { service: Sql; asUser: Sql; authUid: string; now(): string; uuid(): string }
@@ -110,13 +111,7 @@ async function mutate(d: Deps, me: Member, id: string, f: (c: C.Challenge) => C.
   }
 }
 
-function summary(c: C.Challenge, viewer: string, at: string) {
-  return {
-    id: c.id, proposer: c.proposer, opponent: c.opponent, status: C.statusAt(c, at), versions: c.versions, acceptedVersion: c.acceptedVersion,
-    amendment: c.amendment, declared: Object.keys(c.declared), myRound: c.declared[viewer]?.roundId ?? null, result: c.result, reason: c.reason,
-    history: c.history, waitingOn: C.waitingOn(c, at), firstToPost: C.firstToPost(c),
-  };
-}
+const summary = summarize;
 
 // ------------------------------------------------------------------ rounds for a challenge
 

@@ -163,3 +163,14 @@ table.sc sup.dots { position: absolute; top: 1px; right: 2px; font-size: 11px; l
 
 /* New version offered outside a round */
 .update-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--rule); background: var(--card); font-size: 15px; }
+
+/* Compete: terms list, standings, bracket */
+dl.terms { margin: 0; padding: 4px 14px; }
+dl.terms dd { margin: 0; text-align: right; max-width: 60%; }
+table.sc.standings { width: 100%; }
+table.sc.standings th:first-child, table.sc.standings td:first-child { position: static; min-width: 28px; max-width: none; padding-left: 8px; }
+.bracket { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; -webkit-overflow-scrolling: touch; }
+.bk-round { flex: 0 0 158px; display: flex; flex-direction: column; justify-content: space-around; gap: 8px; }
+.bk-m { margin: 0; padding: 8px 10px; }
+.bk-p { padding: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk-p.won { font-weight: 700; }

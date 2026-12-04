@@ -10,8 +10,11 @@ import { courseHandicap, indexLabel, isIndex } from '../domain/golf/handicap';
 import { selectScope, type Scope } from '../domain/golf/layout';
 import type { LayoutSnapshot } from '../domain/golf/types';
 import { checkDraft, type RoundDraft } from '../domain/round/round';
+import { ghostLabel, type GhostSource } from '../domain/ghost/ghost';
+import { GhostSheet } from '../components/GhostSheet';
+import { FLAGS } from '../app/flags';
 
-interface DraftPlayer { id: string; kind: 'member' | 'guest'; name: string; memberId: string | null; index: number | null }
+interface DraftPlayer { id: string; kind: 'member' | 'guest' | 'ghost'; name: string; memberId: string | null; index: number | null; ghost?: GhostSource }
 interface Draft { id: string; courseId: string | null; teeId: string | null; scope: Scope; playDate: string; players: DraftPlayer[]; games: Array<NewGame & { id: string }>; parChoices: Record<string, number> }
 
 const KEY = 'press2.setup';
@@ -29,6 +32,7 @@ export function Setup() {
   const [d, setD] = useState<Draft>(() => load() ?? { id: newId(), courseId: null, teeId: null, scope: 'all', playDate: today(), players: [{ id: newId(), kind: 'member', name: me.name, memberId: me.id, index: me.index }], games: [], parChoices: {} });
   const [q, setQ] = useState('');
   const [guest, setGuest] = useState<{ name: string; index: string } | null>(null);
+  const [ghosting, setGhosting] = useState(false);
   const [guestErr, setGuestErr] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -40,11 +44,12 @@ export function Setup() {
   const layout = course ? layoutOf(course, d.teeId ?? course.tees[0]!.tee.teeId) : null;
   const holes = layout ? selectScope(layout.holes, layout.holes.length === 9 ? 'all' : d.scope) : [];
   const slash = holes.filter((h) => h.altPar);
+  const ghostPool = useLoad(async () => (ghosting && layout && api.ghostPool ? api.ghostPool(layout.layoutId) : []), [ghosting, layout?.layoutId]);
 
   const roundDraft: RoundDraft | null = layout && {
     id: d.id, createdBy: me.id, createdAt: nowIso(), playDate: d.playDate, timeZone: localZone(), layout,
     scope: layout.holes.length === 9 ? 'all' : d.scope, parChoices: d.parChoices,
-    players: d.players.map((p) => ({ id: p.id, kind: p.kind, name: p.name, memberId: p.memberId, index: p.index })),
+    players: d.players.map((p) => ({ id: p.id, kind: p.kind, name: p.name, memberId: p.memberId, index: p.index, ...(p.ghost ? { ghost: p.ghost } : {}) })),
     games: d.games.map((g) => ({ id: g.id, formatId: g.formatId, settings: g.settings, playerIds: g.playerIds, holeIds: g.holeIds })),
   };
   const problems = useMemo(() => (roundDraft ? checkDraft(roundDraft) : [{ field: 'course', message: 'Pick a course.' }]), [JSON.stringify(roundDraft && { ...roundDraft, createdAt: '' })]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -117,7 +122,7 @@ export function Setup() {
       <ul className={`list card${probs('players').length ? ' has-problem' : ''}`} style={{ padding: '0 14px' }}>
         {d.players.map((p) => (
           <li key={p.id} className="row">
-            <div className="grow"><div className="title">{p.name}</div><div className="small muted num">{p.kind === 'guest' ? 'Guest · ' : ''}{p.index === null ? 'No handicap' : `Index ${indexLabel(p.index)}`}{layout && ch(p.index) !== null ? ` · plays off ${ch(p.index)}` : ''}</div></div>
+            <div className="grow"><div className="title">{p.name}</div><div className="small muted num">{p.kind === 'guest' ? 'Guest · ' : p.kind === 'ghost' ? 'Ghost · ' : ''}{p.index === null ? 'No handicap' : `Index ${indexLabel(p.index)}`}{layout && ch(p.index) !== null ? ` · plays off ${ch(p.index)}` : ''}</div></div>
             {p.memberId !== me.id && <button className="link" onClick={() => up({ players: d.players.filter((x) => x.id !== p.id), games: d.games.filter((g) => !g.playerIds.includes(p.id)) })}>Remove</button>}
           </li>
         ))}
@@ -131,7 +136,12 @@ export function Setup() {
           <div className="btns"><button className="btn primary" onClick={addGuest}>Add guest</button><button className="btn quiet" onClick={() => { setGuest(null); setGuestErr(null); }}>Cancel</button></div>
           <p className="small muted">A guest is only on this round. No email, no account.</p>
         </div>
-      ) : d.players.length < 8 && <button className="btn quiet" onClick={() => setGuest({ name: '', index: '' })}>Add a guest</button>}
+      ) : d.players.length < 8 && <div className="btns">
+        <button className="btn quiet" onClick={() => setGuest({ name: '', index: '' })}>Add a guest</button>
+        {(FLAGS.ghostPlay || import.meta.env.DEV) && api.ghostPool && <button className="btn quiet" disabled={!layout} onClick={() => setGhosting(true)}>Add a ghost</button>}
+      </div>}
+      {ghosting && layout && ghostPool.data && <GhostSheet pool={ghostPool.data} me={me.id} holes={holes} layoutId={layout.layoutId} seed={d.id} onClose={() => setGhosting(false)}
+        onAdd={(g) => { up({ players: [...d.players, { id: newId(), kind: 'ghost', name: g.ownerId === me.id ? `You · ${ghostLabel(g).split(' · ')[1]}` : ghostLabel(g), memberId: null, index: g.indexAtPlay, ghost: g }] }); setGhosting(false); }} />}
 
       <h2>Games <span className="small muted">(optional)</span></h2>
       {d.games.map((g) => (

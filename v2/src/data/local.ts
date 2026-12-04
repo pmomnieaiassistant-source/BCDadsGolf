@@ -3,6 +3,7 @@
 import { addGame, addGameEvent, choosePar, RoundError, setScore, setStatus, startRound, type Round, type RoundDraft } from '../domain/round/round';
 import { COURSES } from '../domain/fixtures/library';
 import type { Course, Me, PressBackend, RoundCommand, RoundListItem } from './backend';
+import type { PastRound } from '../domain/ghost/ghost';
 import type { KV } from './kv';
 
 export function applyCommand(r: Round, actor: string, c: RoundCommand): Round {
@@ -83,6 +84,24 @@ export class LocalBackend implements PressBackend {
       if (next !== r) { await this.kv.set(`round:${roundId}`, JSON.stringify(next)); this.emit(next); }
       return next;
     });
+  }
+
+  /** Your own finished rounds on this card (the only golfer on this phone). */
+  async ghostPool(layoutId: string): Promise<PastRound[]> {
+    const me = await this.me();
+    const out: PastRound[] = [];
+    for (const k of await this.kv.keys('round:')) {
+      const r = JSON.parse((await this.kv.get(k))!) as Round;
+      if (r.status !== 'finished' || r.layout.layoutId !== layoutId) continue;
+      for (const p of r.participants) {
+        if (p.kind !== 'member' || p.memberId !== me.id) continue;
+        const sc = r.scores[p.id] ?? {};
+        const gross = Object.fromEntries(Object.entries(sc).filter(([, s]) => s.gross != null).map(([h, s]) => [h, s.gross]));
+        const withStats = r.holes.filter((h) => { const s = sc[h.id]; return s && (s.putts != null || s.teeOutcome !== 'unknown' || s.gir.source === 'explicit'); }).length;
+        out.push({ id: r.id, ownerId: me.id, ownerName: p.name, playDate: r.playDate, layoutId, tee: r.layout.tee, holes: r.holes, indexAtPlay: p.index, gross, statsCoverage: withStats / Math.max(1, r.holes.length), source: 'app', shareable: r.visibility === 'club' });
+      }
+    }
+    return out;
   }
 
   watch(roundId: string, cb: (r: Round) => void) {

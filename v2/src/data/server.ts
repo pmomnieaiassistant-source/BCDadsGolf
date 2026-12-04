@@ -6,6 +6,7 @@ import { formatById } from '../domain/games/registry';
 import { startRound as buildRound, RoundError, type Round, type RoundDraft } from '../domain/round/round';
 import type { Course, Me, PressBackend, RoundCommand, RoundListItem } from './backend';
 import type { KV } from './kv';
+import type { PastRound } from '../domain/ghost/ghost';
 import { applyCommand } from './local';
 import { Outbox, type Queued, type SendResult } from './outbox';
 import { RpcError, type Rpc } from './rpc';
@@ -60,6 +61,11 @@ export class ServerBackend implements PressBackend {
   async members(): Promise<Me[]> {
     const ms = await this.cached('members', () => this.rpc.call<Me[]>('club_members'));
     return ms.map((m) => ({ ...m, index: m.index == null ? null : Number(m.index) }));
+  }
+
+  async ghostPool(layoutId: string): Promise<PastRound[]> {
+    const rs = await this.rpc.call<PastRound[]>('ghost_rounds', { p_layout: layoutId });
+    return rs.map((r) => ({ ...r, playDate: String(r.playDate).slice(0, 10), indexAtPlay: r.indexAtPlay == null ? null : Number(r.indexAtPlay), statsCoverage: Number(r.statsCoverage) }));
   }
 
   async courses(): Promise<Course[]> {

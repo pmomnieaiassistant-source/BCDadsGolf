@@ -4,6 +4,7 @@ import type { HoleSpec, TeeRating } from '../domain/golf/types';
 import type { GameEvent } from '../domain/games/types';
 import type { HoleScore } from '../domain/golf/types';
 import type { Round, RoundDraft } from '../domain/round/round';
+import type { PastRound } from '../domain/ghost/ghost';
 
 export interface Me { id: string; name: string; index: number | null }
 
@@ -30,6 +31,8 @@ export interface PressBackend {
   startRound(d: RoundDraft): Promise<Round>; // idempotent on d.id
   command(roundId: string, c: RoundCommand): Promise<Round>;
   watch(roundId: string, cb: (r: Round) => void): () => void;
+  /** Finished rounds on this tee card that could be replayed as a ghost (with each one's scores). */
+  ghostPool?(layoutId: string): Promise<PastRound[]>;
   /** Club members (server only; the local backend has just you). */
   members?(): Promise<Me[]>;
   /** Changes waiting for a signal, and ones the server refused (server only). */

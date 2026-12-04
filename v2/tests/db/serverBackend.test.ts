@@ -143,6 +143,31 @@ describe.skipIf(!hasPg)('ServerBackend on the real schema', () => {
     expect(r.scores.p1!.h5).toBeUndefined();
   });
 
+  it('ghost pool: my finished rounds and friends’ shared ones on this card, with their scores', async () => {
+    const api = new ServerBackend(shim(OLIVE), new MemoryKV());
+    const bob = new ServerBackend(shim(BOB), new MemoryKV());
+    const d = await draft(api, R, { players: [{ id: 'p1', kind: 'member', name: 'Olive', memberId: mem[OLIVE]!, index: null }], games: [] });
+    await api.startRound(d);
+    for (let i = 1; i <= 18; i++) await api.command(R, { type: 'score', requestId: `s${i}`, participantId: 'p1', holeId: `h${i}`, patch: { gross: PARS[i - 1]!, ...(i <= 9 ? { putts: 2 } : {}) }, at: '' });
+    expect(await api.ghostPool(d.layout.layoutId)).toEqual([]); // not finished yet
+    await api.command(R, { type: 'status', requestId: 'f', status: 'finished', at: '' });
+    const [mine] = await api.ghostPool(d.layout.layoutId);
+    expect(mine).toMatchObject({ id: R, ownerId: mem[OLIVE], ownerName: 'Olive', shareable: false, statsCoverage: 0.5, source: 'app' });
+    expect(Object.keys(mine!.gross)).toHaveLength(18);
+    expect(await bob.ghostPool(d.layout.layoutId)).toEqual([]); // private to Olive
+    await shim(OLIVE).call('set_round_visibility', { p_round: R, p_visibility: 'club' });
+    expect((await bob.ghostPool(d.layout.layoutId)).map((r) => r.ownerName)).toEqual(['Olive']);
+    // Bob plays against Olive's round; the server copies the card and reveals it hole by hole.
+    const B = '10000000-0000-4000-8000-0000000000c2';
+    const { chooseGhost } = await import('../../src/domain/ghost/ghost');
+    const pool = await bob.ghostPool(d.layout.layoutId);
+    const g = chooseGhost(pool, { kind: 'specific', roundId: R }, 'seed', d.layout.holes);
+    const bd = await draft(bob, B, { players: [{ id: 'b', kind: 'member', name: 'Bob', memberId: mem[BOB]!, index: null }, { id: 'gh', kind: 'ghost', name: 'Olive', memberId: null, index: g.indexAtPlay, ghost: g }], games: [] });
+    await bob.startRound(bd);
+    const r = await bob.command(B, { type: 'score', requestId: 'b1', participantId: 'b', holeId: 'h1', patch: { gross: 6 }, at: '' });
+    expect(r.ghosts.gh!.gross).toEqual({ h1: 4 }); // the server's copy: only the hole Bob has played
+  });
+
   it('an outsider’s phone gets nothing', async () => {
     const eve = await user(db, 9, 'eve@example.test');
     ids[9] = eve;

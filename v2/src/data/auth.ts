@@ -36,7 +36,7 @@ export class FakeAuth implements AuthPort {
     return { ok: false, message: SIGN_IN_FAILED };
   }
   async signOut() { this.signedIn = null; }
-  async requestReset(): Promise<AuthResult> { return { ok: true }; }
+  async requestReset(_email: string): Promise<AuthResult> { return { ok: true }; }
   async setNewPassword(pw: string): Promise<AuthResult> { const p = passwordProblem(pw); return p ? { ok: false, message: p } : { ok: true }; }
   async invitation(token: string): Promise<InviteState> { const e = this.tokens[token]; return e ? { state: 'valid', email: e } : { state: 'invalid' }; }
   async acceptInvitation(token: string, name: string, pw: string) {

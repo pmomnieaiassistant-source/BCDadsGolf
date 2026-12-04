@@ -45,6 +45,8 @@ sideways scroll.
 | **Invite server function**: an admin invites by email; the link works once, for 7 days, for that address only | `server/invite.ts` | Done; the link never leaves the server except in the email |
 | **Club admin** (`#/home/club`, admins only): invite, answer requests to join, resend or cancel invitations, suspend or restore members; the owner can make or remove admins | `src/screens/Club.tsx` | Done |
 | Course editor: add a course, add a tee to an existing course (a new version, so played rounds keep theirs) | `src/screens/CourseEditor.tsx` | Done; it never guesses a missing value |
+| **Courses** page (Play → Courses): every club course, search by name or town, each tee's card (par, stroke index, yards, rating and slope), add a course, add or correct tees | `src/screens/Courses.tsx` | Done |
+| **Games** guide (Play → Games): every game to scroll through, with who can play it and what can be set | `src/screens/GamesGuide.tsx` | Done; read from the game registry |
 | Past rounds: add one by total or hole by hole, with where it came from; a warning when it looks like one already saved | `src/screens/Import.tsx` | Done |
 | Home: profile, handicap index history, your stats (18 and 9 holes counted apart, partial rounds not averaged), round history with year and course filters, round detail | `src/screens/Home.tsx` | Done |
 | Private round notes (a pencil on the Hole screen and a Notes tab; only you can read them; they queue with no signal) | `src/components/Journal.tsx` | Done; typed notes only (the AI reading of notes is a later step, flag off) |

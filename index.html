@@ -458,7 +458,7 @@ const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
 });
 const app = document.getElementById('app');
-const APP_VERSION = '0.13.0';
+const APP_VERSION = '0.13.1';
 // Keep the bottom bar on the very bottom of the screen on iPhones. #app is at least one screen tall and the bar is its
 // last row (sticky), so if the phone reports a screen that is too short (after the keyboard closes, or in the app opened
 // from the Home Screen) the bar would sit above the bottom edge. --app-h is the real screen height, measured again

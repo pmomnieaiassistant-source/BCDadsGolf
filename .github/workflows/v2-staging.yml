@@ -59,8 +59,10 @@ jobs:
           org=$(jq -r '.organization_slug // .organization_id' <<<"$v1")
           region=$(jq -r '.region' <<<"$v1")
           echo "::add-mask::$org"
-          plan=$(get "/organizations/$org" "the account's plan" | jq -r '.plan // "unknown"')
-          projects=$(get "/projects")
+          plan=$(get "/organizations/$org" "the account's plan" | jq -r '.plan // "unknown"' || echo "unknown (this key may not read the account)")
+          orgs=$(get "/organizations" "the list of accounts" | jq 'length' || echo "not readable")
+          echo "Accounts this key can see: $orgs"
+          projects=$(get "/projects" "the list of projects")
           running=$(jq --arg o "$org" '[.[] | select((.organization_slug // .organization_id) == $o and (.status | IN("INACTIVE","REMOVED","GOING_DOWN","PAUSING") | not))] | length' <<<"$projects")
           existing=$(jq -r --arg n "$V2_NAME" '[.[] | select(.name == $n)][0].ref // ""' <<<"$projects")
           echo "::add-mask::$org"

@@ -1,0 +1,76 @@
+import { useEffect, useState } from 'react';
+import { LocalBackend } from '../data/local';
+import { openKV } from '../data/kv';
+import type { Me, PressBackend } from '../data/backend';
+import { BackendCtx } from './backend';
+import { FLAGS } from './flags';
+import { href, useRoute } from './router';
+import { Icon } from '../components/ui';
+import { PlayHome } from '../screens/PlayHome';
+import { Setup } from '../screens/Setup';
+import { RoundScreen } from '../screens/Round';
+import { HomeScreen } from '../screens/Home';
+import { ComingLater } from '../screens/ComingLater';
+import { FeedScreen } from '../screens/Feed';
+import { CourseEditor, CourseSaved } from '../screens/CourseEditor';
+import { ImportRound } from '../screens/Import';
+import { DesignLab } from '../design-lab/DesignLab';
+import { UpdateBar } from '../pwa/update';
+import type { CompetePort } from '../data/compete';
+import type { AdminPort } from '../data/admin';
+import { CompeteRoutes } from '../screens/Compete';
+import { useApi, useLoad } from './backend';
+
+/** Loads the club directory and course library once, then shows the Compete screens. */
+function CompeteArea({ port, route }: { port: CompetePort; route: string[] }) {
+  const { api, me } = useApi();
+  const dir = useLoad(async () => ({ members: (await api.members?.()) ?? [me], courses: await api.courses() }), [api]);
+  if (!dir.data) return <main aria-busy="true">{dir.error && <p className="problem">{dir.error}</p>}</main>;
+  const { members, courses } = dir.data;
+  const name = (id: string) => (id === me.id ? 'You' : members.find((m) => m.id === id)?.name ?? 'A member');
+  return <CompeteRoutes port={port} route={route} base="#/compete" me={me.id} name={name} members={members} courses={courses} rounds={() => api.rounds()} />;
+}
+
+export function App({ backend, compete, admin }: { backend?: PressBackend; compete?: CompetePort; admin?: AdminPort }) {
+  const [ctx, setCtx] = useState<{ api: PressBackend; me: Me } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    (async () => {
+      const api = backend ?? new LocalBackend(await openKV());
+      setCtx({ api, me: await api.me() });
+    })().catch((e: Error) => setErr(e.message));
+  }, [backend]);
+  const route = useRoute();
+  if (err) return <main><h1>Something went wrong</h1><p>{err}</p></main>;
+  if (!ctx) return <main aria-busy="true" />;
+  const [top] = route;
+  const section = top === 'feed' || top === 'compete' || top === 'home' ? top : 'play';
+  const inRound = route[0] === 'play' && route[1] === 'round';
+  let screen;
+  if (top === 'design-lab' && FLAGS.designLab) screen = <DesignLab route={route.slice(1)} />;
+  else if (top === 'feed' && FLAGS.feed) screen = <FeedScreen route={route.slice(1)} />;
+  else if (top === 'feed') screen = <ComingLater title="Feed" text="Following friends’ rounds, results and the clubhouse chat will appear here once the club’s shared server is set up." />;
+  else if (top === 'compete' && FLAGS.challenges && compete) screen = <CompeteArea port={compete} route={route.slice(1)} />;
+  else if (top === 'compete') screen = <ComingLater title="Compete" text="Challenges, tournaments and the season are built and tested, and are switched off until the owner turns them on." />;
+  else if (top === 'home') screen = <HomeScreen route={route.slice(1)} admin={admin} />;
+  else if (route[1] === 'new') screen = <Setup />;
+  else if (route[1] === 'import') screen = <ImportRound />;
+  else if (route[1] === 'courses' && route[2] === 'new') screen = <CourseEditor />;
+  else if (route[1] === 'courses' && route[2] && route[3] === 'tees') screen = <CourseEditor courseId={route[2]} back={`#/play/courses/${route[2]}/saved`} />;
+  else if (route[1] === 'courses' && route[2] && route[3] === 'saved') screen = <CourseSaved courseId={route[2]} />;
+  else if (inRound) screen = <RoundScreen id={route[2]!} tab={route[3] ?? 'hole'} arg={route[4]} />;
+  else screen = <PlayHome />;
+  return (
+    <BackendCtx.Provider value={{ ...ctx, setMe: (me) => setCtx({ ...ctx, me }) }}>
+      <div className="app">
+        {!inRound && <UpdateBar />}
+        {screen}
+        <nav className="tabs" aria-label="Main">
+          {(['feed', 'play', 'compete', 'home'] as const).map((s) => (
+            <a key={s} href={href('/' + s)} aria-current={section === s ? 'page' : undefined}><Icon name={s} />{s[0]!.toUpperCase() + s.slice(1)}</a>
+          ))}
+        </nav>
+      </div>
+    </BackendCtx.Provider>
+  );
+}

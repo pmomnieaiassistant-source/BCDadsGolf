@@ -1,0 +1,96 @@
+name: V2 staging project
+
+# Makes the separate Supabase project that The Press V2 is tested on. It never touches the V1 project; it only
+# reads V1's details to find the account's plan and region.
+#   check  - reads only: the account's plan, V1's region, how many projects are running, and whether the V2
+#            project already exists. Changes nothing.
+#   create - makes the project "the-press-v2" in V1's region, only on the free plan (so it costs nothing), only
+#            when there is room for it, and only if it does not exist yet. It then waits until it is ready.
+# Started by hand only, after the owner has approved that exact step in the chat. The repository is public, so the
+# log shows only the plan, the region, counts and the new project's id: never the account's name or any key.
+# The database password is random, never shown and not kept: later V2 steps use the Supabase management key.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'check (reads only) or create'
+        type: choice
+        options: [check, create]
+        default: check
+
+concurrency:
+  group: v2-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      V1_REF: qwamevditxxxnlndyfih
+      V2_NAME: the-press-v2
+      ACTION: ${{ inputs.action }}
+      API: https://api.supabase.com/v1
+    steps:
+      - name: Check the key is present
+        run: '[ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "SUPABASE_ACCESS_TOKEN is missing"; exit 1; }'
+
+      - name: Read the account
+        id: read
+        run: |
+          set -euo pipefail
+          get() { curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API$1"; }
+          v1=$(get "/projects/$V1_REF")
+          org=$(jq -r '.organization_slug // .organization_id' <<<"$v1")
+          region=$(jq -r '.region' <<<"$v1")
+          plan=$(get "/organizations/$org" | jq -r '.plan // "unknown"')
+          projects=$(get "/projects")
+          running=$(jq --arg o "$org" '[.[] | select((.organization_slug // .organization_id) == $o and (.status | IN("INACTIVE","REMOVED","GOING_DOWN","PAUSING") | not))] | length' <<<"$projects")
+          existing=$(jq -r --arg n "$V2_NAME" '[.[] | select(.name == $n)][0].ref // ""' <<<"$projects")
+          echo "::add-mask::$org"
+          echo "Plan: $plan"
+          echo "V1 region: $region"
+          echo "Running projects on this account: $running"
+          echo "V2 project already there: ${existing:-no}"
+          { echo "org=$org"; echo "region=$region"; echo "plan=$plan"; echo "running=$running"; echo "existing=$existing"; } >> "$GITHUB_OUTPUT"
+          { echo "### V2 staging: $ACTION"; echo "- Plan: $plan"; echo "- V1 region: $region"; echo "- Running projects: $running"; echo "- V2 project: ${existing:-not made yet}"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Make the V2 project
+        if: ${{ inputs.action == 'create' }}
+        env:
+          ORG: ${{ steps.read.outputs.org }}
+          REGION: ${{ steps.read.outputs.region }}
+          PLAN: ${{ steps.read.outputs.plan }}
+          RUNNING: ${{ steps.read.outputs.running }}
+          EXISTING: ${{ steps.read.outputs.existing }}
+        run: |
+          set -euo pipefail
+          if [ -n "$EXISTING" ]; then echo "The V2 project is already there ($EXISTING). Nothing to do."; exit 0; fi
+          [ "$PLAN" = "free" ] || { echo "Stopped: the account is on the $PLAN plan, so a new project may cost money. Ask the owner first."; exit 1; }
+          [ "$RUNNING" -lt 2 ] || { echo "Stopped: the free plan allows two running projects and $RUNNING are running."; exit 1; }
+          pass=$(openssl rand -base64 36 | tr -dc 'A-Za-z0-9' | head -c 40)
+          echo "::add-mask::$pass"
+          body=$(jq -n --arg n "$V2_NAME" --arg o "$ORG" --arg r "$REGION" --arg p "$pass" \
+            '{name:$n, organization_slug:$o, db_pass:$p, region_selection:{type:"specific", code:$r}}')
+          out=$(curl -s -w '\n%{http_code}' -X POST -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'content-type: application/json' -d "$body" "$API/projects")
+          code=$(tail -n1 <<<"$out"); json=$(sed '$d' <<<"$out")
+          if [ "$code" != "201" ] && [ "$code" != "200" ]; then
+            echo "Supabase said $code: $(jq -r '.message // .error // "no reason given"' <<<"$json" | head -c 300)"; exit 1
+          fi
+          ref=$(jq -r '.ref // .id' <<<"$json")
+          echo "Made project $ref in $REGION. Waiting until it is ready..."
+          for i in $(seq 1 60); do
+            status=$(curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$ref" | jq -r '.status' || echo UNKNOWN)
+            echo "  $status"
+            [ "$status" = "ACTIVE_HEALTHY" ] && break
+            [ "$status" = "INIT_FAILED" ] && { echo "Supabase could not start the project."; exit 1; }
+            sleep 15
+          done
+          echo "V2 project: $ref ($status)"
+          { echo "- Made: $ref ($status)"; echo "- Address: https://$ref.supabase.co"; } >> "$GITHUB_STEP_SUMMARY"

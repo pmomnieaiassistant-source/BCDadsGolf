@@ -1,0 +1,165 @@
+// Round setup as one short progressive page: course, players, games, review. The draft stays on this phone until Tee off.
+import { useEffect, useMemo, useState } from 'react';
+import { localZone, newId, nowIso, today, useApi, useLoad } from '../app/backend';
+import { go } from '../app/router';
+import { GameSheet, type NewGame } from '../components/GameSheet';
+import { Empty, Seg, Top } from '../components/ui';
+import type { Course } from '../data/backend';
+import { formatById } from '../domain/games/registry';
+import { courseHandicap, indexLabel, isIndex } from '../domain/golf/handicap';
+import { selectScope, type Scope } from '../domain/golf/layout';
+import type { LayoutSnapshot } from '../domain/golf/types';
+import { checkDraft, type RoundDraft } from '../domain/round/round';
+import { ghostLabel, type GhostSource } from '../domain/ghost/ghost';
+import { GhostSheet } from '../components/GhostSheet';
+import { FLAGS } from '../app/flags';
+
+interface DraftPlayer { id: string; kind: 'member' | 'guest' | 'ghost'; name: string; memberId: string | null; index: number | null; ghost?: GhostSource }
+interface Draft { id: string; courseId: string | null; teeId: string | null; scope: Scope; playDate: string; players: DraftPlayer[]; games: Array<NewGame & { id: string }>; parChoices: Record<string, number> }
+
+const KEY = 'press2.setup';
+const load = (): Draft | null => { try { const s = localStorage.getItem(KEY); return s ? (JSON.parse(s) as Draft) : null; } catch { return null; } };
+const save = (d: Draft | null) => { try { if (d) localStorage.setItem(KEY, JSON.stringify(d)); else localStorage.removeItem(KEY); } catch { /* private mode: draft lives in memory */ } };
+
+export const layoutOf = (c: Course, teeId: string): LayoutSnapshot => {
+  const t = c.tees.find((x) => x.tee.teeId === teeId) ?? c.tees[0]!;
+  return { layoutId: t.layoutId ?? `${c.id}:${t.tee.teeId}`, version: 1, courseName: c.name, holes: t.holes, tee: t.unrated ? null : t.tee };
+};
+
+export function Setup() {
+  const { api, me } = useApi();
+  const courses = useLoad(() => api.courses(), []);
+  const [d, setD] = useState<Draft>(() => load() ?? { id: newId(), courseId: null, teeId: null, scope: 'all', playDate: today(), players: [{ id: newId(), kind: 'member', name: me.name, memberId: me.id, index: me.index }], games: [], parChoices: {} });
+  const [q, setQ] = useState('');
+  const [guest, setGuest] = useState<{ name: string; index: string } | null>(null);
+  const [ghosting, setGhosting] = useState(false);
+  const [guestErr, setGuestErr] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => save(d), [d]);
+  const up = (p: Partial<Draft>) => setD((s) => ({ ...s, ...p }));
+
+  const course = courses.data?.find((c) => c.id === d.courseId) ?? null;
+  const layout = course ? layoutOf(course, d.teeId ?? course.tees[0]!.tee.teeId) : null;
+  const holes = layout ? selectScope(layout.holes, layout.holes.length === 9 ? 'all' : d.scope) : [];
+  const slash = holes.filter((h) => h.altPar);
+  const ghostPool = useLoad(async () => (ghosting && layout && api.ghostPool ? api.ghostPool(layout.layoutId) : []), [ghosting, layout?.layoutId]);
+
+  const roundDraft: RoundDraft | null = layout && {
+    id: d.id, createdBy: me.id, createdAt: nowIso(), playDate: d.playDate, timeZone: localZone(), layout,
+    scope: layout.holes.length === 9 ? 'all' : d.scope, parChoices: d.parChoices,
+    players: d.players.map((p) => ({ id: p.id, kind: p.kind, name: p.name, memberId: p.memberId, index: p.index, ...(p.ghost ? { ghost: p.ghost } : {}) })),
+    games: d.games.map((g) => ({ id: g.id, formatId: g.formatId, settings: g.settings, playerIds: g.playerIds, holeIds: g.holeIds })),
+  };
+  const problems = useMemo(() => (roundDraft ? checkDraft(roundDraft) : [{ field: 'course', message: 'Pick a course.' }]), [JSON.stringify(roundDraft && { ...roundDraft, createdAt: '' })]); // eslint-disable-line react-hooks/exhaustive-deps
+  const probs = (f: string) => problems.filter((p) => p.field === f);
+
+  const ch = (index: number | null) => courseHandicap({ index, tee: layout?.tee ?? null, holesPlayed: holes.length === 9 ? 9 : 18 });
+  const gamePlayers = d.players.map((p) => ({ id: p.id, name: p.name, kind: p.kind, courseHandicap: ch(p.index) }));
+
+  const addGuest = () => {
+    if (!guest) return;
+    const name = guest.name.trim();
+    if (!name) { setGuestErr('A guest needs a name.'); return; }
+    let index: number | null = null;
+    if (guest.index.trim()) {
+      const raw = guest.index.trim();
+      const n = raw.startsWith('+') ? -Number(raw.slice(1)) : Number(raw);
+      if (!isIndex(n)) { setGuestErr('A handicap index is a number like 12.4, or +1.5 for a plus handicap.'); return; }
+      index = Math.round(n * 10) / 10;
+    }
+    up({ players: [...d.players, { id: newId(), kind: 'guest', name: name.slice(0, 40), memberId: null, index }] });
+    setGuest(null); setGuestErr(null);
+  };
+
+  const teeOff = async () => {
+    if (!roundDraft || problems.length) return;
+    setBusy(true); setErr(null);
+    try {
+      const r = await api.startRound({ ...roundDraft, createdAt: nowIso() });
+      save(null);
+      go(`/play/round/${r.id}/hole`, true);
+    } catch (e) { setErr((e as Error).message); setBusy(false); }
+  };
+
+  const shown = (courses.data ?? []).filter((c) => !q.trim() || `${c.name} ${c.place}`.toLowerCase().includes(q.trim().toLowerCase()));
+
+  return (
+    <main>
+      <Top back="#/play" title="New round" right={<button className="link" onClick={() => { save(null); go('/play'); }}>Discard</button>} />
+
+      <h2>Course</h2>
+      {!course ? (
+        <>
+          <label className="field"><span>Find a course</span><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Course name" autoComplete="off" /></label>
+          <ul className="list card" style={{ padding: '0 14px' }}>
+            {shown.map((c) => <li key={c.id}><button className="row" style={{ width: '100%', border: 0, background: 'none', textAlign: 'left' }} onClick={() => up({ courseId: c.id, teeId: c.tees[0]!.tee.teeId, parChoices: {} })}>
+              <div className="grow"><div className="title">{c.name}</div><div className="small muted">{c.place}{c.verified ? '' : ' · not yet checked'}</div></div><span aria-hidden="true">›</span>
+            </button></li>)}
+          </ul>
+          {courses.data && !shown.length && <Empty title="No course by that name"><a className="btn" href="#/play/courses/new">Add it from the scorecard</a></Empty>}
+          {courses.data && shown.length > 0 && <p className="small muted">Not listed? <a href="#/play/courses/new">Add a course</a>.</p>}
+        </>
+      ) : (
+        <div className={`card${probs('course').length ? ' has-problem' : ''}`}>
+          <div className="row" style={{ minHeight: 0, padding: 0 }}><div className="grow title">{course.name}</div><button className="link" onClick={() => up({ courseId: null, parChoices: {} })}>Change</button></div>
+          {course.tees.length > 1 && <><div className="label" style={{ margin: '10px 0 6px' }}>Tees</div><Seg label="Tees" value={d.teeId ?? course.tees[0]!.tee.teeId} onChange={(v) => up({ teeId: v })} options={course.tees.map((t) => [t.tee.teeId, t.tee.name])} /></>}
+          {layout && <p className="small muted num" style={{ margin: '8px 0' }}>{layout.tee ? `${layout.tee.name}: rating ${layout.tee.rating}, slope ${layout.tee.slope}, par ${layout.tee.par}` : 'No rating: handicaps will not apply.'}</p>}
+          {layout?.holes.length === 18 && <><div className="label" style={{ margin: '10px 0 6px' }}>Holes</div><Seg label="Holes" value={d.scope} onChange={(v) => up({ scope: v, parChoices: {} })} options={[['all', 'All 18'], ['front', 'Front 9'], ['back', 'Back 9']]} /></>}
+          {slash.map((h) => (
+            <div key={h.id} style={{ marginTop: 10 }}>
+              <div className="label" style={{ marginBottom: 6 }}>Hole {h.number} plays as</div>
+              <Seg label={`Hole ${h.number} par`} value={String(d.parChoices[h.id] ?? 'unknown')} onChange={(v) => { const pc = { ...d.parChoices }; if (v === 'unknown') delete pc[h.id]; else pc[h.id] = Number(v); up({ parChoices: pc }); }}
+                options={[[String(h.par), `Par ${h.par}`], [String(h.altPar), `Par ${h.altPar}`], ['unknown', 'Don’t know']]} />
+            </div>
+          ))}
+          <label className="field"><span>Date</span><input type="date" value={d.playDate} onChange={(e) => up({ playDate: e.target.value })} /></label>
+        </div>
+      )}
+      {probs('course').map((p) => <p key={p.message} className="problem">{p.message}</p>)}
+
+      <h2>Players</h2>
+      <ul className={`list card${probs('players').length ? ' has-problem' : ''}`} style={{ padding: '0 14px' }}>
+        {d.players.map((p) => (
+          <li key={p.id} className="row">
+            <div className="grow"><div className="title">{p.name}</div><div className="small muted num">{p.kind === 'guest' ? 'Guest · ' : p.kind === 'ghost' ? 'Ghost · ' : ''}{p.index === null ? 'No handicap' : `Index ${indexLabel(p.index)}`}{layout && ch(p.index) !== null ? ` · plays off ${ch(p.index)}` : ''}</div></div>
+            {p.memberId !== me.id && <button className="link" onClick={() => up({ players: d.players.filter((x) => x.id !== p.id), games: d.games.filter((g) => !g.playerIds.includes(p.id)) })}>Remove</button>}
+          </li>
+        ))}
+      </ul>
+      {probs('players').map((p) => <p key={p.message} className="problem">{p.message}</p>)}
+      {guest ? (
+        <div className="card">
+          <label className="field"><span>Guest’s name</span><input value={guest.name} onChange={(e) => setGuest({ ...guest, name: e.target.value })} maxLength={40} /></label>
+          <label className="field"><span>Handicap index (optional)</span><input value={guest.index} inputMode="decimal" placeholder="e.g. 12.4" onChange={(e) => setGuest({ ...guest, index: e.target.value })} /></label>
+          {guestErr && <p className="problem">{guestErr}</p>}
+          <div className="btns"><button className="btn primary" onClick={addGuest}>Add guest</button><button className="btn quiet" onClick={() => { setGuest(null); setGuestErr(null); }}>Cancel</button></div>
+          <p className="small muted">A guest is only on this round. No email, no account.</p>
+        </div>
+      ) : d.players.length < 8 && <div className="btns">
+        <button className="btn quiet" onClick={() => setGuest({ name: '', index: '' })}>Add a guest</button>
+        {(FLAGS.ghostPlay || import.meta.env.DEV) && api.ghostPool && <button className="btn quiet" disabled={!layout} onClick={() => setGhosting(true)}>Add a ghost</button>}
+      </div>}
+      {ghosting && layout && ghostPool.data && <GhostSheet pool={ghostPool.data} me={me.id} holes={holes} layoutId={layout.layoutId} seed={d.id} onClose={() => setGhosting(false)}
+        onAdd={(g) => { up({ players: [...d.players, { id: newId(), kind: 'ghost', name: g.ownerId === me.id ? `You · ${ghostLabel(g).split(' · ')[1]}` : ghostLabel(g), memberId: null, index: g.indexAtPlay, ghost: g }] }); setGhosting(false); }} />}
+
+      <h2>Games <span className="small muted">(optional)</span></h2>
+      {d.games.map((g) => (
+        <div key={g.id} className="card row" style={{ padding: '8px 14px' }}>
+          <div className="grow"><div className="title">{formatById(g.formatId)?.name}</div><div className="small muted">{g.playerIds.map((id) => d.players.find((p) => p.id === id)?.name).join(', ')}</div></div>
+          <button className="link" onClick={() => up({ games: d.games.filter((x) => x.id !== g.id) })}>Remove</button>
+        </div>
+      ))}
+      {probs('games').map((p) => <p key={p.message} className="problem">{p.message}</p>)}
+      <button className="btn quiet" disabled={!layout} onClick={() => setAdding(true)}>Add a game</button>
+      {!layout && <p className="small muted">Pick a course first.</p>}
+      {adding && layout && <GameSheet players={gamePlayers} holes={holes} onClose={() => setAdding(false)} onAdd={(g) => { up({ games: [...d.games, { ...g, id: newId() }] }); setAdding(false); }} />}
+
+      <hr className="rule" />
+      {err && <p className="problem" role="alert">{err}</p>}
+      <button className="btn primary block" disabled={busy || problems.length > 0} onClick={teeOff}>{busy ? 'Starting…' : 'Tee off'}</button>
+      {problems.length > 0 && <p className="small muted" style={{ textAlign: 'center' }}>{problems[0]!.message}</p>}
+    </main>
+  );
+}

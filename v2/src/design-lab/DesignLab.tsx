@@ -1,0 +1,94 @@
+// Dev-only gallery: each screen state from a synthetic fixture, in its own in-memory backend. Creates no real records.
+import { useEffect, useState } from 'react';
+import { BackendCtx, useApi } from '../app/backend';
+import { MemoryKV } from '../data/kv';
+import { LocalBackend } from '../data/local';
+import { RoundScreen } from '../screens/Round';
+import { Top } from '../components/ui';
+import { FIXTURES, LAB_ME } from './fixtures';
+import { FakeAuth } from '../data/auth';
+import { ChaseLab, CrossLab } from './MatchLab';
+import { CompeteLab, SeasonLab } from './CompeteLab';
+import { FeedScreen } from '../screens/Feed';
+import { ClubAdmin } from '../screens/Club';
+import { FakeAdmin } from '../data/admin';
+
+const labAdmin = new FakeAdmin();
+import { AcceptInvite, CheckEmail, Forgot, LinkInvalid, NewPassword, SignIn, Suspended } from '../screens/Auth';
+
+const fakeAuth = new FakeAuth();
+const AUTH: Record<string, { label: string; el: () => React.ReactNode }> = {
+  'sign-in': { label: 'Sign in (alex@example.test / correct horse battery staple)', el: () => <SignIn auth={fakeAuth} onDone={() => alert('Signed in')} /> },
+  forgot: { label: 'Forgot password', el: () => <Forgot auth={fakeAuth} /> },
+  invite: { label: 'Accept an invitation', el: () => <AcceptInvite auth={fakeAuth} token="lab-token" /> },
+  'invite-bad': { label: 'Invitation link that no longer works', el: () => <LinkInvalid /> },
+  verify: { label: 'Check your email', el: () => <CheckEmail email="pat@example.test" /> },
+  'new-password': { label: 'New password', el: () => <NewPassword auth={fakeAuth} onDone={() => alert('Saved')} /> },
+  suspended: { label: 'Suspended', el: () => <Suspended onSignOut={() => undefined} /> },
+};
+
+export function DesignLab({ route }: { route: string[] }) {
+  const parent = useApi();
+  const [fx, tab, arg] = route;
+  const [api, setApi] = useState<LocalBackend | null>(null);
+  useEffect(() => {
+    if (!fx || !FIXTURES[fx]) { setApi(null); return; }
+    const kv = new MemoryKV();
+    const r = FIXTURES[fx].round();
+    void Promise.all([kv.set('me', JSON.stringify(LAB_ME)), kv.set(`round:${r.id}`, JSON.stringify(r))]).then(() => setApi(new LocalBackend(kv)));
+  }, [fx]);
+  if (fx === 'auth' && tab && AUTH[tab]) return <>{AUTH[tab].el()}</>;
+  if (fx === 'chase') return <ChaseLab />;
+  if (fx === 'cross') return <CrossLab />;
+  if (fx === 'compete') return <CompeteLab route={route.slice(1)} />;
+  if (fx === 'season') return <SeasonLab />;
+  if (fx === 'feed') return <FeedLab route={route.slice(1)} />;
+  if (fx === 'club') return <BackendCtx.Provider value={{ ...parent, me: { ...LAB_ME, role: 'owner' } }}><ClubAdmin admin={labAdmin} back="#/design-lab" /></BackendCtx.Provider>;
+  if (!fx || !FIXTURES[fx]) return (
+    <main>
+      <Top back="#/home" title="Design lab" ctx="Synthetic fixtures; nothing is saved" />
+      <ul className="list card" style={{ padding: '0 14px' }}>
+        {Object.entries(FIXTURES).map(([k, f]) => <li key={k}><a className="row" href={`#/design-lab/${k}/${f.tab}`}><div className="grow"><div className="title">{f.label}</div><div className="small muted">{k}</div></div>›</a></li>)}
+      </ul>
+      <h2>Head to head</h2>
+      <ul className="list card" style={{ padding: '0 14px' }}>
+        <li><a className="row" href="#/design-lab/chase"><div className="grow"><div className="title">Sealed chase (play on different days)</div></div>›</a></li>
+        <li><a className="row" href="#/design-lab/cross"><div className="grow"><div className="title">Cross-course scorecard</div></div>›</a></li>
+        <li><a className="row" href="#/design-lab/compete"><div className="grow"><div className="title">Challenges: inbox, terms, counter, sealed match</div></div>›</a></li>
+        <li><a className="row" href="#/design-lab/feed"><div className="grow"><div className="title">Feed: live and finished rounds, follow live</div></div>›</a></li>
+        <li><a className="row" href="#/design-lab/season"><div className="grow"><div className="title">Club season: standings, fixtures, playoff</div></div>›</a></li>
+      </ul>
+      <h2>Club</h2>
+      <ul className="list card" style={{ padding: '0 14px' }}>
+        <li><a className="row" href="#/design-lab/club"><div className="grow"><div className="title">Admin: invitations, requests and members</div></div>›</a></li>
+      </ul>
+      <h2>Sign-in screens</h2>
+      <ul className="list card" style={{ padding: '0 14px' }}>
+        {Object.entries(AUTH).map(([k, f]) => <li key={k}><a className="row" href={`#/design-lab/auth/${k}`}><div className="grow"><div className="title">{f.label}</div></div>›</a></li>)}
+      </ul>
+    </main>
+  );
+  if (!api) return <main aria-busy="true" />;
+  return (
+    <BackendCtx.Provider value={{ api, me: LAB_ME, setMe: parent.setMe }}>
+      <LabRound fx={fx} tab={tab ?? FIXTURES[fx].tab} arg={arg} />
+    </BackendCtx.Provider>
+  );
+}
+
+function LabRound({ fx, tab, arg }: { fx: string; tab: string; arg?: string }) {
+  return <RoundScreen id="lab-round" tab={tab} arg={arg} basePath={`/design-lab/${fx}`} />;
+}
+
+/** Feed over three fixture rounds (one live, one finished, one with a ghost). */
+function FeedLab({ route }: { route: string[] }) {
+  const parent = useApi();
+  const [api, setApi] = useState<LocalBackend | null>(null);
+  useEffect(() => {
+    const kv = new MemoryKV();
+    const rs = (['live', 'final', 'ghost'] as const).map((k, i) => ({ ...FIXTURES[k]!.round(), id: `lab-feed-${i}` }));
+    void Promise.all([kv.set('me', JSON.stringify(LAB_ME)), ...rs.map((r) => kv.set(`round:${r.id}`, JSON.stringify(r)))]).then(() => setApi(new LocalBackend(kv)));
+  }, []);
+  if (!api) return <main aria-busy="true" />;
+  return <BackendCtx.Provider value={{ api, me: LAB_ME, setMe: parent.setMe }}><FeedScreen route={route} base="#/design-lab/feed" /></BackendCtx.Provider>;
+}

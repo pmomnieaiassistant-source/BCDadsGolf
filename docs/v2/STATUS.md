@@ -47,7 +47,7 @@ sideways scroll.
 | Course editor: add a course, add a tee to an existing course (a new version, so played rounds keep theirs) | `src/screens/CourseEditor.tsx` | Done; it never guesses a missing value |
 | **Courses** page (Play → Courses): every club course, search by name or town, each tee's card (par, stroke index, yards, rating and slope), add a course, add or correct tees | `src/screens/Courses.tsx` | Done |
 | **Games** guide (Play → Games): every game to scroll through, with who can play it and what can be set | `src/screens/GamesGuide.tsx` | Done; read from the game registry |
-| **Championships** (Compete → Championships): create a season (golfers, start date, weeks, 9 or 18 holes, any course or one, handicap allowance, 2-1-0 or 3-1-0 points, playoffs top 2/4/8, one game or best of three), see the schedule before publishing; every match becomes an accepted challenge in the golfers' inbox (sealed card, different courses allowed); standings, this week, every week, playoffs bracket with replays after a halve, champion; the organiser settles unplayed matches with a reason (audited) | `src/domain/competition/season.ts`, `server/compete.ts`, `src/screens/Championships.tsx`, migration `20270101060000_seasons.sql` | Built and tested; **waiting**: the database change, the function deploy and the `championships` switch |
+| **Championships** (Compete → Championships): create a season (golfers, start date, weeks, 9 or 18 holes, any course or one, handicap allowance, 2-1-0 or 3-1-0 points, playoffs top 2/4/8, one game or best of three), see the schedule before publishing; every match becomes an accepted challenge in the golfers' inbox (sealed card, different courses allowed); standings, this week, every week, playoffs bracket with replays after a halve, champion; the organiser settles unplayed matches with a reason (audited) | `src/domain/competition/season.ts`, `server/compete.ts`, `src/screens/Championships.tsx`, migration `20270101060000_seasons.sql` | **Live** (owner's yes, 2026-12-04: table added, `compete` deployed, switch on) |
 | Past rounds: add one by total or hole by hole, with where it came from; a warning when it looks like one already saved | `src/screens/Import.tsx` | Done |
 | Home: profile, handicap index history, your stats (18 and 9 holes counted apart, partial rounds not averaged), round history with year and course filters, round detail | `src/screens/Home.tsx` | Done |
 | Private round notes (a pencil on the Hole screen and a Notes tab; only you can read them; they queue with no signal) | `src/components/Journal.tsx` | Done; typed notes only (the AI reading of notes is a later step, flag off) |
@@ -58,7 +58,7 @@ sideways scroll.
 | Design lab with made-up golfers | `#/design-lab` (dev builds only) | Every screen above in its states |
 
 Feature flags (`src/app/flags.ts`): **on** (owner's yes, 2026-12-04): challenges, sealed matches, cross-course matches
-and the ghost player. **Off**: tournaments, championships, Feed, AI notes and wagering. Wagering has no code path at all.
+(offered on the challenge form), the ghost player and championships. **Off**: tournaments, Feed, AI notes and wagering. Wagering has no code path at all.
 
 ## Not built yet
 

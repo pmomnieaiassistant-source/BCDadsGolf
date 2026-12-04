@@ -269,3 +269,162 @@ Same live Hole/Card views as ordinary play. Names italic and date ("Kev · Jul 1
 
 Design provider interface returning an immutable complete scorecard distribution for a given approved layout, tee, target handicap, random seed and model/version. Simulated pro round means a statistical opponent, not real named professional data or impersonation. Generate full card before live play; keep score hidden and do not change it based on player's score. Use course rating, slope, par, SI and calibration dataset where licensed/approved; model realistic score dispersion/correlation, variance by par/skill, plausible extreme values. Do not simply assign gross equal to par+allocated strokes every hole. Test reproducibility, total-score distribution, per-hole distributions, variance, plus/scratch/high handicap, no impossible negative scores, no result-dependent adaptation. Label synthetic/provisional and no handicap official claims. Until validated, enable only in local demo/practice with explicit label, not official competition.
 
+## 9. Game engine and Game Mode (CORE + gated extended formats)
+
+### 9.1 One engine, configurable formats
+
+A game is an independent competition instance over selected round participants and hole scope. It subscribes to canonical gross scores and explicit game events. Never creates a second physical round. Multiple games can overlap holes and participants. The same round might be a Summer Cup fixture and a three-hole side match with a playing partner. Their rules and outcomes are separate. Use a format registry rather than a growing if/else in the view. Each format definition has stable id, ruleset version, eligibility, settings schema, defaults, live decision schema, pure reducer/scorer, result serializer, explanatory help, tests and compatibility metadata.
+
+Suggested interface (illustrative TypeScript):
+```ts
+interface GameFormat<Settings, Event, Result> {
+  id: string;
+  rulesetVersion: string;
+  eligibility(ctx: GameContext): ValidationResult;
+  validateSettings(raw: unknown, ctx: GameContext): Settings;
+  requiredEvents(state: GameState, holeId: string): DecisionSpec[];
+  validateEvent(raw: unknown, state: GameState): Event;
+  compute(input: Readonly<{
+    settings: Settings;
+    layout: LayoutSnapshot;
+    participants: ParticipantSnapshot[];
+    scores: GrossScoreMap;
+    events: Event[];
+    scope: string[];
+  }>): Result;
+  compatibility: {
+    minPlayers: number;
+    maxPlayers: number;
+    teamSizes?: number[];
+    simultaneous: boolean;
+    asynchronous: boolean;
+    crossCourse: boolean;
+    ghost: boolean;
+    requiresLiveDecisions: boolean;
+  };
+}
+```
+Settings definitions drive both UI and server validation. Same reducer on client for optimistic provisional results and authoritative server. Pure computation accepts no clock, network, mutable global or model. Explicit decisions carry timestamps, actor, eligibility context and revision. Recompute deterministically after approved score correction. Do not silently change rules on old games when updating a format. Keep old scorer/version for replay.
+
+### 9.2 Add Game workflow and screens
+
+Entry from round setup or Games tab mid-round, also from an eligible tournament/season session. Show actual round and scope. Use an accessible searchable dropdown/scrollable sheet listing dozens of formats over time, with visible scroll affordance and disabled reasons (e.g. 18-hole Nassau requires full 18, live Wolf cannot use ghost). Do not show one chosen format as the only favored default. List name and short description; keep tutorial in optional help.
+
+Select format -> participants/teams -> scope -> handicaps -> game-specific rules -> review -> Add. Scope: whole round before play; remaining holes; front/back nine where legal; next 3 or selected contiguous holes. If adding during play, proposed default no retroactive competitive game creation from known outcomes; allow retrospective casual replay only if explicitly labeled and accepted. No preselected monetary stake. Optional participant-confirmation rules configurable; every formal challenge accepts terms. Scope must use actual hole IDs/order, not an assumed 1..18. Press child games have their own start hole and end scope. Game settings locked once applicable play begins; pre-start edits require agreed changes, post-start audit/void/recreate rather than rewrite history.
+
+Live view is concise: game title, eligible players, points/match status, relevant controls only. Nassau front/back/overall + active presses; Wolf current chooser and valid partner/lone/blind options; Vegas team numbers/points; last-three-putt marker if required. Show current and cumulative state, not setup settings repeated. Missing scores/events show pending, do not invent decisions. The engine should not block saving gross strokes merely because an optional side game needs another decision; keep that game's result pending and surface completion action. Completion shows outcome, points breakdown, hole-by-hole, rules version, optional settlements if enabled and explicit finish.
+
+### 9.3 Game catalog and configuration (proposed defaults must be ratified)
+
+Do not treat variant names as standardized universal rules. Show chosen rule definition in review and preserve it. Implement a broad engine/catalog, not dozens of hardcoded bespoke pages. Start with existing familiar formats; additional variations can remain gated until tests. All games can use points/bragging rights without money.
+
+| Format | Settings and calculation |
+|---|---|
+| Match play | Two players or supported teams; hole scope; gross/net; handicap allowance; lowest applicable net wins hole, ties halve; cumulative 1 up/AS, clinch when lead > remaining. Tie policy explicit (halve/replay/sudden death if new agreed holes). |
+| Stroke play | Gross or net total over identical eligible scope; no incomplete card ranked as finished; lower total wins; tie policy configurable. Cross-course requires net-to-par normalization, not raw gross across unequal pars. |
+| Skins | 2+ golfers, gross/net, carryover on/off, scope, tie on last hole (unawarded/other agreed rule); award skin to unique low; missing participant score means pending. |
+| Nassau | Standard full 18 split front 9, back 9, overall match; separate standings and outcomes; handicap allocation base policy fixed; optional manual/automatic presses. A back-nine-only side game is Match play, not standard Nassau. |
+| Presses | Child match with start hole, parent segment/end, eligible trigger, voluntary acceptance or configured automatic trigger at N down (e.g. 2); choose whether child presses may re-press, max count/depth, scope, threshold reference, starting hole convention. Trigger based on finalized preceding hole, not after seeing upcoming result. Persist event once; deterministic idempotence under reconnect/recompute. Freeze terms and never recursively explode presses. Disable discretionary press in asynchronous concealment unless declared decision policy is fair and agreed. |
+| Wolf | 3/4 players per configured variant; tee order/rotating Wolf by hole, partner selection before defined shot boundary, lone and blind options, per-side best net/gross ball, scoring matrix (partner/lone/blind win/loss/tie), alternative last holes rotation if chosen. Live only by default. Decisions explicit, no guessing from scores. Points may be non-zero-sum if rule says so; define per-player deltas and test examples. |
+| Vegas | 2v2, team pairing, order digit policy (often lower score first), base mapping, double-digit score handling, birdie flip/rollover if configured, handicap treatment and point cap if agreed; difference between combined team values yields points. Example 4+5 -> 45 vs 5+6 -> 56 gives 11-point advantage to lower team under basic rules. No implicit special rules. |
+| Stableford | Explicit point table relative to par/net par; configurable modified variants. Unknown/pickup distinction; formal gross-score eligibility remains separate. |
+| Four-ball/best ball | Teams, best eligible gross/net score per hole, partner handicaps, require score or defined pickup rule, points/match/stroke variant. Simultaneous or async only if team card and concealment policy support it. |
+| Foursomes/alternate shot | One actual team ball score per hole, alternating tee/shot order as agreed; do not pretend it supplies separate individual gross cards. Separate team score subject type and competition eligibility. No fabricated individual handicap record. |
+| Scramble | One team score, team handicap policy explicit, drive minimum optional; team-only scorecard, no fake individual rounds. |
+| Sixes | Rotate partnerships by predefined 6-hole blocks; explicit 3+ player variant, scoring, scope; draw schedule pre-start. |
+| Three-putt / snake | Track last eligible 3-putt occurrence, explicit putt stats required for this *specific side game* only; unknown putts keep side-game decision unresolved, not formal round ineligible. Tie/same-hole order and final-holder consequence specified. |
+| Junk/dots | Configurable greenies, sandies, birdies etc.; optional stats or explicit declaration, award policy/ties/carryover. Don't infer achievements from insufficient stats. |
+| Custom | Build from safe declarative supported scoring primitives, points tables, team rotations, scope, stroke policies and validated decision events. Do not eval user code or allow AI-generated arbitrary rules to execute. Unsupported custom format stays draft. |
+
+Infrastructure: format schema with field types (enum, boolean, integer, decimal, player list, team partition, points matrix, date, hole subset), conditional visibility, validation and version. Maintain metadata for incompatible combinations, missing optional input, format documentation and examples. Test all variants including no stakes, plus handicaps, ties, partial holes, edited results, two games same score, guests, scope starting at hole 10, early clinch, over-18 strokes, repeated press trigger, unknown putts and player withdrawal. Add formats as independent modules with fixtures and admin feature flag, not arbitrary dynamic JavaScript.
+
+## 10. Challenge Mode (CORE synchronous; GATED CORE asynchronous/cross-course)
+
+### 10.1 Create, negotiate, accept
+
+One-off head-to-head rivalry, declared before play. Compete -> New challenge -> choose member -> format -> rules -> timing/course policy -> optional permitted stakes -> visibility -> deadline -> send. Form includes 9/18, selected eligible layout or allowed courses, tee policy, allowance, who posts first (assigned/alternating/first valid declaration as agreed), tie resolution, whether scores/stats visible to spectators, permitted use of same physical round in other competitions. No default stakes. Invitation recipients see clear terms, Accept / Counter / Decline. Counter creates new terms version and invalidates earlier acceptance. Accepted terms immutable except mutually agreed amendment before play. Expired/canceled/withdrawn states retained with reason; not silently deleted. Notify only meaningful events; privacy rules apply.
+
+Challenge detail: names, format, dates, course/time policy, terms, accepted/awaiting state, Declare/Start match round if eligible, follow controls for authorized viewers. Avoid a prominent "card locked" banner or unnecessary lock icon for ordinary simultaneous head-to-head; show normal status/score. Concealment is only needed where asynchronous competition requires it. After match, Result includes outcome (e.g. 2 & 1, halved), actual hole comparison, ruleset, any approved recap, independent of other games.
+
+### 10.2 Same-time head-to-head
+
+Both can use same physical round or linked rounds if agreement and scoring authority support it. Shared gross scores with authorized updates; realtime projection shows progress through contiguous scored holes. Match status per finalized comparison. Spectators see only allowed shared information. If golfers jointly score, handle conflict with optimistic version checks and transparent corrections. Do not require an opponent to have the app for casual side game; formal challenge acceptance is by member (guest alternative should be explicitly separate).
+
+### 10.3 Same-course asynchronous — sealed scorecard, standard release
+
+State machine:
+draft -> offered -> accepted -> declared -> first_playing -> first_submitted -> chase_ready -> chase_in_progress -> match_decided -> finalized/archive. Terminal expired/withdrawn/void/forfeit recorded. Either can post first according to locked terms; race for first slot resolved transactionally; first declaration not necessarily first completion unless agreed. Both rounds designated before play, no retroactive selection of best known scorecard. Scorecard layout/tees and handicap snapshots immutable for competitive scoring.
+
+First golfer records normal scorecard in **private competition-aware pathway**. Existing regular shared scores/Feed/history would leak their totals; sealed data must never enter a readable table/response/log/notification/cache visible to opponent or spectator. The first golfer can see own scores; everyone else sees first round submitted (no totals/hole scores). On second golfer's start, show only authorized metadata, match AS. Opponent result revealed one matched hole at a time only after live golfer commits own gross for that hole. Server transaction validates actor, match, revision, hole, scope, deadline and exact score; writes own immutable submission, derives paired result and authorized projection; idempotent retries return same result. Do not fetch whole hidden card to browser then hide with CSS. No future hole reveal through navigation, client clock, raw realtime updates, export or indirect aggregate stats.
+
+Live screen: real current course/hole, score input, opponent name/recorded status with dash for final score until own commit. Button "Submit final score to compare" for live user. After submit show both gross, allocated strokes/net-to-par where applicable, hole result and updated cumulative match strip. Tap Next hole. Other optional details can be absent. No editable committed score unless formal correction invalidates/reconciles downstream results under audited owner/organizer process. If offline, save local pending score; reveal waits for server acknowledgment. No preloading concealed cards for offline convenience. Show "Saved on this phone — result will reveal when connected"; permit continued offline gross recording if competition policy supports ordered later submissions; never let offline mode bypass concealment.
+
+First golfer's physical round, public round history and overlapping games must not indirectly disclose hidden score. Options: embargo all derived projections until eligible reveal/finalization, or reject incompatible public game links at setup. Default to the safer embargo with clear disclosure. Do not send score notifications to followed users for the concealed card before release. Realtime subscription receives projection events, not raw state. At end, apply agreed visibility and publish permitted results/history, never private raw notes.
+
+### 10.4 Future rich replay (scaffold now; optional)
+
+Approved async mockup illustrates intermediate data such as "On green in 3" or GIR; it is conditional on both golfers supplying enough accurate, timely facts. Core release is score-only hole reveal. Stage machine can support tee -> approach/recovery -> on_green -> putting strokes -> finish, with per-shot evidence and explicit player progression. No early final scores or future facts. Only structured, reviewed, shareable facts; no raw transcript, later summary or hidden-score inference. If first golfer supplied only score, render simple concealed score and reveal on finish. If stage is unknown, say not recorded.
+
+If chaser reports tee right rough, show matching opponent tee outcome if authorized. If both report reaching green and strokes used, show known lies (e.g. "Opponent on green in 3") without future putts. During putting, reveal completed recorded stages only under agreed parity policy; calculate conditional "make this putt and opponent must make theirs to halve" from known net stroke states, not speculation. Never say "putt to win" when opponent result remains uncertain; distinguish possible vs guaranteed. If intermediate facts imply final (e.g. hole-out, holed shot), defer that fact to final reveal or agreed stage. Recovery/penalties can change stage ordering; store explicit shot ordinal and terminal markers, don't infer each sequence begins with tee. Progressive revealing must be resistant to fake advance actions; agree honor-system policy for self-reported stages, record events, do not treat as tamper-proof. Spectators receive exactly the same permitted replay progression, not raw shot chronology ahead of chaser. Do not require this data for eligibility or clutter normal rounds.
+
+## 11. Cross-course scoring and universal competition engine (GATED CORE)
+
+### 11.1 Source and handicap snapshots
+
+Each match has policy (same layout / same course different tees / cross-course), exact 9 or 18 actual holes, selected rating/slope/par, ordered actual hole IDs, SI, verified yardage where available, alternate par choices, handicap index as of declaration/play per agreed policy, allowance and ruleset version. Use immutable snapshots from canonical approved course library; do not accept arbitrary client-supplied rating for official match. First golfer may declare own course before second chooses; **pairings computed before chaser starts/reveals and independent of scores**. Ideally both course choices fixed before either round plays; if allowing first post before second chooses, enforce declared eligible course policy to avoid cherry-picking and compute before any revealed data. Never optimize pairings based on actual score, golfer's result, shot history or predicted winner.
+
+Current repo's experimental method uses course handicap from index × slope/113 + (rating − par), allowance and independent net-to-par; this is not automatically official WHS cross-course match play. Define and version separate policies for same-course standard match vs custom cross-course comparison. Preserve existing historical calculations rather than changing old results. For genuine rated 9-hole layout use applicable 9-hole rating and slope, index contribution per accepted 9-hole rules and actual SI allocation; do not silently halve arbitrary 18-hole rating/slope. If missing exact 9-hole rating, mark ineligible or explicit recreational approximation only after owner review. Confirm formula, rounding, plus-handicap and competition allowance with applicable handicap guidance before official activation. Treat this document's candidate as engineering proposal, not a certified WHS rule.
+
+Allocate signed handicap strokes over selected holes, including >N strokes and plus handicaps (deductions on easiest first under agreed policy). Normalize SI order over the selected nine (may be odd/even or 1–9), never assume contiguous 18. Test negative zero, extreme supported indices, tie rounding, total strokes, mixed tee/layout ratings. Same-course traditional match may use relative playing handicaps from lowest player; cross-course candidate independently allocates each course's playing handicap and compares net relative to each paired hole's par. Document difference in UI help. Do not adjust actual gross score. Gross remains canonical and visible when released.
+
+### 11.2 Deterministic one-to-one assignment
+
+For 9 or 18 selected holes, pair each A hole with exactly one B hole. Same identical layout maps actual hole identity, not arbitrarily same SI. For cross-course, use a deterministic minimum-cost bipartite assignment (Hungarian algorithm O(n^3) or equivalent) with lexicographic priority:
+1. Maximize same-par pairs.
+2. Minimize total absolute par mismatch among remaining pairs.
+3. Minimize relative difficulty/SI rank distance.
+4. Minimize normalized length difference within comparable par, if valid yardages exist.
+5. Deterministic stable tie-break on canonical layout IDs and hole order.
+
+Use explicit lexicographic cost bounds or exact tuple strategy ensuring lower objectives cannot dominate higher objectives over full N. Avoid missing yardage being artificially favored; define neutral missing-data policy and confidence. Snapshot actual pair IDs, source layout versions, algorithm version, costs, mismatches, input hash, allowance and signed strokes. Swapping A/B must yield inverse mapping, not a second different result; canonicalize ordering. Never use AI to choose winner or change pairings; AI may help extract draft course data or explain the deterministic result. If incompatible/too many mismatches or unresolved alternate pars, present actionable validation error or explicit proposed manual pair review before match, no after-score changes.
+
+Illustrative fictional example (not real course card): live Nantucket hole 1 par 4 SI 8 aligns with recorded Cape Cod hole 8 par 4 comparable rank. A gross 5 with one stroke -> net-to-par 0; B gross 5 with zero strokes -> +1; A wins. Distinguish net stroke count 4 from net-to-par 0. Both golfers know course handicap policy before play. Show paired physical holes and signed strokes. Test mapping bijection, par priorities, symmetry, nine-hole subsets, changed layout version, duplicate SI, missing yards, multiple par mismatch, same course, plus index, unequal ratings, swapped roles, and no dependence on scores. Validate fairness empirically with representative consented historical or synthetic cards, not just unit math. Compare win rates across handicap levels, courses, tees, 9/18, course difficulty and pairing distributions. Report limitations before real championship.
+
+### 11.3 Match result and scorecard UI
+
+For each completed paired comparison: netRelativeA = grossA − parA − strokesA, likewise B. Smaller wins; equal halves. Running lead = winsA − winsB; status AS, A n UP or B n UP; when absolute lead > remaining holes, clinch (e.g. 3 & 2); final 1 up/2 up/halved as applicable. Do not continue changing a clinched result if remaining physical round holes are later recorded. Store both hole outcome and cumulative lead at each step; distinguish isolated hole win from cumulative match status. Match order is chaser's actual playing order. Live Nantucket card on top, Connecticut Great River card below in matched order (keep explicit hole numbers even if 5,1,8,...). Both display par, SI, gross, strokes, net; unrevealed cells dashes, only paired current/previous revealed values. Use actual valid selected nine from each course, never show holes outside that declared segment.
+
+Ryder Cup-inspired strip: header physical/live hole numbers, aligned result cells, cumulative AS / 1↑ / 1↓ etc. Color reinforces status but text/arrow/accessible description is primary. Define perspective consistently (e.g. "Marquis 1 up through 6"), no M/M/V initials as outcome encoding. Where head-to-head summary shows trailing and leading rows, trailing above leading per owner's visual preference. Keep fixed course ordering in alignment view for clarity; don't reorder the cards each hole. Standings default based on actual scoring not named players; deck sample owner last. If match final early, subsequent holes blank/not part of match, not artificial wins. Show full final result only after permission. Side games can independently compare same mapping only if format supports it.
+
+## 12. Tournament Mode (CORE staging; GATED CORE shared competition)
+
+Short organized event, not a season. Organizer builds event with name, start/end, time zone, participants, teams/captains, venues/tees, sessions, pairings, formats, points, handicap rules, eligibility, visibility, tie-break and optional permitted stakes. Example in deck: **Winter Cup — Ryder Cup format at Kiawah Island** (illustrative event; no claim about booked dates or exact course). UI should say "Tournament Mode" then show this example, not make Winter Cup hardcoded app-wide event.
+
+### 12.1 Organizer flow
+Create event -> select registered members/optional invited guests -> make teams (manual or seeded/balanced suggestions with review) -> session schedule -> matches/foursomes -> rules and points -> publish invite. Support one-day/three-day, multiple courses, 9/18, simultaneous or asynchronous/cross-course by session if enabled. Sessions define window/tee time, course policy, format (singles, four-ball, alternate shot, etc.), team/player pairing, eligibility, allowance and points per win/tie/loss. Validate overlapping times, same player in incompatible fixtures, unsupported format/participant counts, missing tees/ratings, unresolved holes, uneven teams/byes and deadline. Organizer preview printable starter sheet. Confirm before publishing; version changes audited; notify affected participants, require acceptance where appropriate.
+
+### 12.2 Player and spectator views
+Tournament landing: dates, team points, current session, next assignment, team rosters, schedule, live fixtures, completed results. Player taps assigned session -> round setup prefilled, validates terms, adds guest/side games/challenges if compatible -> plays same canonical round. Side games and separate challenges available during tournament rounds; they never change tournament points unless explicitly included by tournament rules. If session is team-ball format, cannot treat as personal complete gross for individual match unless separate actual scores legitimately recorded and eligible. No forced duplicate entry.
+
+Session/match screen shows actual scorecards and live result; Ryder Cup scoreboard groups sessions and team cumulative points, singles/fourball/etc. Honor asynchronous embargo. Score-only rounds valid; other stats optional. Organizer controls postpone/reschedule/replace player (pre-play or formal adjudication), close session, resolve disputes/forfeits, audit changes. Team total computed from finalized results with fractional points represented as integers in agreed units (e.g. half-point = 1, full=2); no floating drift. Distinguish provisional score from final result. End-of-event archive, winners and recap; side games/challenges recorded separately.
+
+## 13. Championship Mode and Summer Cup (GATED CORE)
+
+Long competition over weeks/months, configurable, not hardcoded bracket-only. Organizer chooses season title, duration/time zone, participant roster, regular season structure, points, match format, hole count, timing/course policy, handicap snapshots, qualification/tiebreak, playoff format, deadlines and notification policy. Support pure knockout, round robin, repeated round robin, groups/leagues + knockout, eventual consolation; build schedule and bracket infrastructure generically. Allow simultaneous same-club season as well as asynchronous/cross-course. Side games/challenges can attach to same eligible round.
+
+### 13.1 Season creation
+Compete -> Championships -> Create -> name/dates -> players -> format -> match policy -> regular season -> playoffs -> review/publish. Config fields: start/end, week length/individual windows, number of regular-season rounds, 9/18, per-match format, eligible layouts/courses/tees, allow async/cross-course, handicap allowance/policy, declaration/first-player policy, schedule generation/manual overrides, points W/T/L (proposal 2/1/0 or 3/1/0 owner selects), byes, incomplete fixture policy, top K qualification, seeding order, best-of-1/3/5 or aggregate playoff rule, tie resolution, deadlines, spectators/visibility, capacity. Preview exact schedule and fairness before publish. Editing rules after accepted play requires explicit version/adjudication; no silent retroactive changes.
+
+### 13.2 Proposed Summer Cup format
+Twelve weeks total; ten regular-season weeks + semifinal week + final week, nine holes weekly, course of each golfer's choice subject to eligibility; different times/courses permitted. App creates round-robin match schedule adjusted to entrant count. This is a proposed configuration, not the only championship type. Do not assign members permanent courses or show "where we all play" section in app. Example weekly fixture: one golfer in Connecticut (Great River) vs another at Nantucket Golf Club; display actual illustrative paired card and final individual outcome, not generic team tournament. Names in private deck are examples; use synthetic fixture names in public code.
+
+Round-robin scheduler: circle method or deterministic equivalent, even/odd participant support and BYE distinct from win; balanced number of matches, avoid repeat pair until complete cycle when possible; if weeks do not equal cycle length, organizer reviews partial/repeated cycle and fairness. With four players there are three pairings per player per cycle, repeated cycles for 10 weeks may be uneven; do not imply everyone plays everyone exactly equal number if impossible. Give schedule preview, per-player opponent counts, rest/byes and home/first-round assignments; allow agreed adjustments before publication. Weekly window in event IANA time zone; store UTC instants, DST handled. No accidental automatic rollover due to device clock.
+
+### 13.3 Standings and bracket
+Season dashboard: title/season week, next/active fixture, standings (played/W/L/T/points, optional hole differential if explicitly agreed), fixture list/calendar, playoff preview and archive. No promotional headline. Actual rank sorted by agreed points/tiebreak; deck owner bottom example not logic. Never count an unfinished match as played; bye/forfeit separately indicated. Tie-break options: head-to-head, aggregate hole difference, strength of schedule, playoff or organizer decision per agreed rules. Deterministic tie handling; do not secretly choose alphabetically for qualification unless approved. Show unresolved tie as pending.
+
+At regular-season cutoff, freeze standings from finalized fixtures, handle missed deadlines via explicit extension/forfeit/void policy and audit. Generate top-four 1v4 / 2v3 bracket (configurable K and bye), progress winners exactly once, best-of series counts only decisive games under configured tie policy; do not let duplicate result advance bracket twice. Playoff re-seeding/fixed bracket setting explicit. Final determines champion; archive full rules, fixtures, standings, bracket and final result. Historical seasons immutable except audited adjudication. Provide admin extension/reschedule/forfeit with reason and consent per policy, no fabricated scorecard. Notifications reminders, invite, first posted, match live, result, playoff qualified, final; avoid noisy per-hole pushes unless followed.
+
+### 13.4 Competitive round linking
+One physical round may fulfill multiple declared fixtures only if explicit each accepts. Link table tracks fixture, member/subject, round, selected hole scope, declaration time, source score snapshot and terms version. Enforce no opportunistic after-the-fact round assignment or reuse of known results; if policy allows one round across events, define distinct embargo obligations and choose strictest visibility. Result calculators run independently against same canonical gross. Match completion shouldn't prevent ordinary remainder of round from being recorded.
+

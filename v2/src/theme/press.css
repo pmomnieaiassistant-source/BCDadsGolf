@@ -146,3 +146,17 @@ table.sc tr:last-child td { border-bottom: 0; }
 .lead-line { display: flex; justify-content: space-between; gap: 8px; font: 15px var(--ui); padding: 4px 0; }
 table.sc td { position: relative; white-space: nowrap; }
 table.sc sup.dots { position: absolute; top: 1px; right: 2px; font-size: 11px; line-height: 1; }
+
+/* Match strip (Ryder Cup style): one box per pair, cumulative status. Shape and text, not colour alone. */
+.mstrip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(34px, 1fr); gap: 3px; overflow-x: auto; margin: 8px 0 12px; }
+.mstrip .box { border: 1px solid var(--rule); border-radius: 4px; min-height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; font: 600 12px/1.1 var(--ui); background: var(--card); font-variant-numeric: tabular-nums; }
+.mstrip .box .n { color: var(--muted); font-weight: 500; font-size: 11px; }
+.mstrip .box.a { background: var(--green); border-color: var(--green); color: #fff; }
+.mstrip .box.a .n { color: #dfe8dc; }
+.mstrip .box.b { background: var(--rust); border-color: var(--rust); color: #fff; }
+.mstrip .box.b .n { color: #f0d9d1; }
+.mstrip .box.h { background: var(--paper-muted); }
+.mstrip .box.cur { outline: 2px solid var(--ink); outline-offset: 1px; }
+.vs { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; text-align: center; margin: 6px 0; }
+.vs .big { font: 600 40px/1 var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.lock { color: var(--muted); font: 600 28px var(--ui); }

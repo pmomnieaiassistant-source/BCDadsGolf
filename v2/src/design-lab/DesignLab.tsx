@@ -7,6 +7,7 @@ import { RoundScreen } from '../screens/Round';
 import { Top } from '../components/ui';
 import { FIXTURES, LAB_ME } from './fixtures';
 import { FakeAuth } from '../data/auth';
+import { ChaseLab, CrossLab } from './MatchLab';
 import { AcceptInvite, CheckEmail, Forgot, LinkInvalid, NewPassword, SignIn, Suspended } from '../screens/Auth';
 
 const fakeAuth = new FakeAuth();
@@ -31,11 +32,18 @@ export function DesignLab({ route }: { route: string[] }) {
     void Promise.all([kv.set('me', JSON.stringify(LAB_ME)), kv.set(`round:${r.id}`, JSON.stringify(r))]).then(() => setApi(new LocalBackend(kv)));
   }, [fx]);
   if (fx === 'auth' && tab && AUTH[tab]) return <>{AUTH[tab].el()}</>;
+  if (fx === 'chase') return <ChaseLab />;
+  if (fx === 'cross') return <CrossLab />;
   if (!fx || !FIXTURES[fx]) return (
     <main>
       <Top back="#/home" title="Design lab" ctx="Synthetic fixtures; nothing is saved" />
       <ul className="list card" style={{ padding: '0 14px' }}>
         {Object.entries(FIXTURES).map(([k, f]) => <li key={k}><a className="row" href={`#/design-lab/${k}/${f.tab}`}><div className="grow"><div className="title">{f.label}</div><div className="small muted">{k}</div></div>›</a></li>)}
+      </ul>
+      <h2>Head to head</h2>
+      <ul className="list card" style={{ padding: '0 14px' }}>
+        <li><a className="row" href="#/design-lab/chase"><div className="grow"><div className="title">Sealed chase (play on different days)</div></div>›</a></li>
+        <li><a className="row" href="#/design-lab/cross"><div className="grow"><div className="title">Cross-course scorecard</div></div>›</a></li>
       </ul>
       <h2>Sign-in screens</h2>
       <ul className="list card" style={{ padding: '0 14px' }}>

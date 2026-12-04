@@ -1,7 +1,7 @@
 // Phone-width walk-through of a casual round on the production build: setup, guest, game, scoring, card, finish.
 // Run: npx vite build && (cd dist && python3 -m http.server 5181) & node tests/e2e/flow.cjs /tmp/shots
 const { chromium } = require('playwright');
-const S = process.argv[2];
+const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outside the repo unless a folder is given
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 402, height: 874 } });

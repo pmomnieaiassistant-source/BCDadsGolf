@@ -23,7 +23,7 @@ The GitHub workflow **V2 build and test** (`.github/workflows/v2-build.yml`) doe
 started by hand only, reads the code and nothing else: no secrets, no database, no deploy. It keeps the built app
 and functions as a download for 14 days.
 
-**Counts at this commit:** 153 tests in 19 files (110 unit, 43 on real Postgres), type check clean, app build
+**Counts at this commit:** 194 tests in 26 files, type check clean, app build
 clean, function build clean. The phone-width walk-throughs (round from setup to finish and reload; course editor,
 past rounds, notes, Home, Feed and the follow view; the Club admin screen) passed with no console errors and no
 sideways scroll.
@@ -48,6 +48,7 @@ sideways scroll.
 | **Courses** page (Play → Courses): every club course, search by name or town, each tee's card (par, stroke index, yards, rating and slope), add a course, add or correct tees | `src/screens/Courses.tsx` | Done |
 | **Games** guide (Play → Games): every game to scroll through, with who can play it and what can be set | `src/screens/GamesGuide.tsx` | Done; read from the game registry |
 | **Championships** (Compete → Championships): create a season (golfers, start date, weeks, 9 or 18 holes, any course or one, handicap allowance, 2-1-0 or 3-1-0 points, playoffs top 2/4/8, one game or best of three), see the schedule before publishing; every match becomes an accepted challenge in the golfers' inbox (sealed card, different courses allowed); standings, this week, every week, playoffs bracket with replays after a halve, champion; the organiser settles unplayed matches with a reason (audited) | `src/domain/competition/season.ts`, `server/compete.ts`, `src/screens/Championships.tsx`, migration `20270101060000_seasons.sql` | **Live** (owner's yes, 2026-12-04: table added, `compete` deployed, switch on) |
+| **Tournaments** (Compete → Tournaments): two teams with names and captains, a few days at most a month; sessions (a day, singles, four-ball, foursomes or two-man scramble, 18 holes or a nine, 1 to 5 points a match) and pairings; a golfer in the match, either captain or the organiser enters who won and by how much (only real match-play scores, like 3 & 2 or 1 up); the team score with half points, what it takes to win and when a team has won it; the organiser changes the plan (a match with a result keeps its golfers) and corrects a result with a reason, kept in the history | `src/domain/competition/tournament.ts`, `server/compete.ts`, `src/screens/Tournaments.tsx`, migration `20270101070000_tournaments.sql` | **Live** (owner's yes, 2026-12-04: table added, `compete` deployed, switch on) |
 | Past rounds: add one by total or hole by hole, with where it came from; a warning when it looks like one already saved | `src/screens/Import.tsx` | Done |
 | Home: profile, handicap index history, your stats (18 and 9 holes counted apart, partial rounds not averaged), round history with year and course filters, round detail | `src/screens/Home.tsx` | Done |
 | Private round notes (a pencil on the Hole screen and a Notes tab; only you can read them; they queue with no signal) | `src/components/Journal.tsx` | Done; typed notes only (the AI reading of notes is a later step, flag off) |
@@ -58,13 +59,14 @@ sideways scroll.
 | Design lab with made-up golfers | `#/design-lab` (dev builds only) | Every screen above in its states |
 
 Feature flags (`src/app/flags.ts`): **on** (owner's yes, 2026-12-04): challenges, sealed matches, cross-course matches
-(offered on the challenge form), the ghost player and championships. **Off**: tournaments, Feed, AI notes and wagering. Wagering has no code path at all.
+(offered on the challenge form), the ghost player, championships and tournaments. **Off**: Feed, AI notes and wagering. Wagering has no code path at all.
 
 ## Not built yet
 
 - Feed chat and reactions (the Feed shows rounds only).
 - AI reading of round notes, Coach and round summaries.
-- Simulated golfers. Tournaments (team events with sessions and team points) are next.
+- Simulated golfers.
+- Tournament results are entered as the match result (who won and by how much), not scored hole by hole in the app.
 - Scorecard photo scan for courses and past rounds.
 - Bundled fonts (the app uses serif fallbacks, so it makes no outside font requests) and final artwork.
 
@@ -116,7 +118,7 @@ Waiting, one at a time:
 1. The owner sets a password from the email and signs in.
 2. Inviting members from the Club page.
 3. Adding the home course to the course library.
-4. Turning on each flagged feature.
+4. Turning on the other flagged features (Feed, AI notes).
 
 Hosting: Vercel builds the app from `main` (project `v2`, root directory `v2`, settings `VITE_PRESS_URL` and
 `VITE_PRESS_KEY`) and serves it at https://thepressgolf.vercel.app/. The GitHub Pages addresses forward there.

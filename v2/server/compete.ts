@@ -7,10 +7,12 @@
 // Member text (reasons) is stored as plain data and capped; it is never interpreted.
 import * as C from '../src/domain/competition/challenge';
 import * as S from '../src/domain/competition/season';
+import * as T from '../src/domain/competition/tournament';
 import { planMatch, scoreMatch } from '../src/domain/competition/crossCourse';
 import { commitChaseHole, newSession, sealFirstCard, viewFor, CommandError, type MatchSession, type SideId } from '../src/domain/competition/sealed';
 import type { HoleSpec, LayoutSnapshot, TeeRating } from '../src/domain/golf/types';
 import { summarize } from '../src/data/compete';
+import { summaryOf } from '../src/data/tournaments';
 
 export interface Sql { q<T = Record<string, unknown>>(sql: string, args?: unknown[]): Promise<T[]> }
 export interface Deps { service: Sql; asUser: Sql; authUid: string; now(): string; uuid(): string }
@@ -32,7 +34,14 @@ export type CompeteCommand =
   | { action: 'season_list' }
   | { action: 'season_view'; seasonId: string }
   | { action: 'season_playoffs'; requestId: string; seasonId: string; seeds: string[] }
-  | { action: 'season_settle'; requestId: string; seasonId: string; fixtureId: string; outcome: 'A' | 'B' | 'void'; reason: string };
+  | { action: 'season_settle'; requestId: string; seasonId: string; fixtureId: string; outcome: 'A' | 'B' | 'void'; reason: string }
+  | { action: 'tour_create'; requestId: string; plan: TourPlan }
+  | { action: 'tour_list' }
+  | { action: 'tour_view'; tournamentId: string }
+  | { action: 'tour_update'; requestId: string; tournamentId: string; plan: TourPlan }
+  | { action: 'tour_result'; requestId: string; tournamentId: string; matchId: string; winner: 0 | 1 | null; label: string }
+  | { action: 'tour_correct'; requestId: string; tournamentId: string; matchId: string; result: { winner: 0 | 1 | null; label: string } | null; reason: string };
+export type TourPlan = Pick<T.Tournament, 'name' | 'startDate' | 'endDate' | 'teams' | 'sessions'>;
 
 export class CompeteError extends Error { constructor(public code: 'forbidden' | 'conflict' | 'invalid' | 'state' | 'not_found', msg: string) { super(msg); } }
 
@@ -51,6 +60,7 @@ export async function compete(d: Deps, cmd: CompeteCommand): Promise<unknown> {
     if (e instanceof C.ChallengeError) throw new CompeteError(e.code === 'forbidden' ? 'forbidden' : e.code === 'stale' ? 'conflict' : e.code === 'invalid' ? 'invalid' : 'state', e.message);
     if (e instanceof CommandError) throw new CompeteError(e.code, e.message);
     if (e instanceof S.SeasonError) throw new CompeteError(e.code, e.message);
+    if (e instanceof T.TournamentError) throw new CompeteError(e.code, e.message);
     throw e;
   }
 }
@@ -95,6 +105,15 @@ async function run(d: Deps, me: Member, cmd: CompeteCommand): Promise<unknown> {
     case 'season_view': return { season: (await loadSeason(d, cmd.seasonId, me)).doc, now: at };
     case 'season_playoffs': return mutateSeason(d, me, cmd.seasonId, (x) => S.startPlayoffs(x, me.id, { requestId: cmd.requestId, seeds: cmd.seeds, at, days: x.config.weekDays }, seasonIds(d)));
     case 'season_settle': return seasonSettle(d, me, cmd);
+    case 'tour_create': return tourCreate(d, me, cmd);
+    case 'tour_list': {
+      const rows = await d.service.q<{ doc: T.Tournament }>('select doc from press.tournaments where club_id = $1 order by created_at desc limit 50', [me.club_id]);
+      return rows.map(({ doc }) => summaryOf(doc));
+    }
+    case 'tour_view': return { tournament: (await loadTour(d, cmd.tournamentId, me)).doc, now: at };
+    case 'tour_update': await checkGolfers(d, me, cmd.plan); return mutateTour(d, me, cmd.tournamentId, (t) => T.update(t, me.id, { requestId: cmd.requestId, at, ...cmd.plan }));
+    case 'tour_result': return mutateTour(d, me, cmd.tournamentId, (t) => T.record(t, me.id, { requestId: cmd.requestId, matchId: cmd.matchId, winner: cmd.winner, label: cmd.label, at }));
+    case 'tour_correct': return mutateTour(d, me, cmd.tournamentId, (t) => T.correct(t, me.id, { requestId: cmd.requestId, matchId: cmd.matchId, result: cmd.result, reason: cmd.reason, at }));
   }
 }
 
@@ -348,4 +367,42 @@ async function seasonSettle(d: Deps, me: Member, cmd: Extract<CompeteCommand, { 
     }
   }
   return out;
+}
+
+// ------------------------------------------------------------------ tournaments
+
+interface TourRow { id: string; club_id: string; doc: T.Tournament; revision: number }
+
+async function loadTour(d: Deps, id: string, me: Member): Promise<TourRow> {
+  const r = (await d.service.q<TourRow>('select id, club_id, doc, revision from press.tournaments where id = $1', [id]))[0];
+  if (!r || r.club_id !== me.club_id) throw new CompeteError('not_found', 'No such tournament.');
+  return r;
+}
+
+/** Every golfer on a team is an active member of the organiser's club. */
+async function checkGolfers(d: Deps, me: Member, plan: TourPlan) {
+  const all = [...new Set(plan.teams.flatMap((x) => x.players))];
+  const found = await d.service.q<{ id: string }>(`select id from press.members where club_id = $1 and status = 'active' and id = any($2::uuid[])`, [me.club_id, all]);
+  if (found.length !== all.length) throw new CompeteError('invalid', 'Pick active members of your club.');
+}
+
+async function tourCreate(d: Deps, me: Member, cmd: Extract<CompeteCommand, { action: 'tour_create' }>) {
+  const prior = (await d.service.q<TourRow>(`select id, club_id, doc, revision from press.tournaments where organizer = $1 and doc->'seen' ? $2`, [me.id, cmd.requestId]))[0];
+  if (prior) return { tournament: prior.doc, now: d.now() }; // a retried create
+  await checkGolfers(d, me, cmd.plan);
+  const t = T.create({ id: d.uuid(), requestId: cmd.requestId, organizer: me.id, at: d.now(), ...cmd.plan });
+  await d.service.q('insert into press.tournaments (id, club_id, organizer, doc) values ($1, $2, $3, $4::jsonb)', [t.id, me.club_id, me.id, JSON.stringify(t)]);
+  return { tournament: t, now: d.now() };
+}
+
+/** Load, apply a tournament rule, save with a revision check (one quiet retry). */
+async function mutateTour(d: Deps, me: Member, id: string, f: (t: T.Tournament) => T.Tournament) {
+  for (let attempt = 0; ; attempt++) {
+    const r = await loadTour(d, id, me);
+    const t = f(r.doc);
+    if (t === r.doc) return { tournament: t, now: d.now() };
+    const ok = await d.service.q('update press.tournaments set doc = $1::jsonb, revision = revision + 1, updated_at = now() where id = $2 and revision = $3 returning 1', [JSON.stringify(t), r.id, r.revision]);
+    if (ok.length) return { tournament: t, now: d.now() };
+    if (attempt > 0) throw new CompeteError('conflict', 'This tournament changed on another device. Refresh and try again.');
+  }
 }

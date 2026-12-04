@@ -13,6 +13,8 @@ import { HomeScreen } from '../screens/Home';
 import { ComingLater } from '../screens/ComingLater';
 import { FeedScreen } from '../screens/Feed';
 import { CourseEditor, CourseSaved } from '../screens/CourseEditor';
+import { CourseDetail, CoursesList } from '../screens/Courses';
+import { GamesGuide } from '../screens/GamesGuide';
 import { ImportRound } from '../screens/Import';
 import { DesignLab } from '../design-lab/DesignLab';
 import { UpdateBar } from '../pwa/update';
@@ -58,6 +60,9 @@ export function App({ backend, compete, admin }: { backend?: PressBackend; compe
   else if (route[1] === 'courses' && route[2] === 'new') screen = <CourseEditor />;
   else if (route[1] === 'courses' && route[2] && route[3] === 'tees') screen = <CourseEditor courseId={route[2]} back={`#/play/courses/${route[2]}/saved`} />;
   else if (route[1] === 'courses' && route[2] && route[3] === 'saved') screen = <CourseSaved courseId={route[2]} />;
+  else if (route[1] === 'courses' && route[2]) screen = <CourseDetail courseId={route[2]} />;
+  else if (route[1] === 'courses') screen = <CoursesList />;
+  else if (route[1] === 'games') screen = <GamesGuide />;
   else if (inRound) screen = <RoundScreen id={route[2]!} tab={route[3] ?? 'hole'} arg={route[4]} />;
   else screen = <PlayHome />;
   return (

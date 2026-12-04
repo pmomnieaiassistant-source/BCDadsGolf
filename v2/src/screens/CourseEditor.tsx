@@ -88,7 +88,7 @@ export function CourseSaved({ courseId }: { courseId: string }) {
   const c = courses.data?.find((x) => x.id === courseId);
   return (
     <main>
-      <Top back="#/play" title="Course saved" />
+      <Top back={`#/play/courses/${courseId}`} title="Course saved" />
       {c && <div className="card"><div className="title">{c.name}</div><p className="small muted">{c.tees.map((t) => `${t.tee.name}${t.unrated ? ' (no rating)' : ` ${t.tee.rating}/${t.tee.slope}`}`).join(' · ')}</p><p className="small">Marked “not yet checked” until an admin compares it with the club’s card.</p></div>}
       <div className="btns"><a className="btn primary" href="#/play/new">Start a round</a><a className="btn" href={`#/play/courses/${courseId}/tees`}>Add other tees</a></div>
     </main>

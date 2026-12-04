@@ -53,8 +53,10 @@ None of these has been done, and none will be without a clear yes in the chat fo
 2. **Auth settings on that project:** email and password on, public sign-ups **off**, email confirmation on, a
    short recovery link expiry. Without sign-ups off, the database still gives an uninvited account no access, but
    it is cleaner to block it at the door too.
-3. **Migration `v2/db/migrations/20270101000000_identity.sql`** on the staging project. It lives outside
-   `supabase/migrations` on purpose, so the existing `Database migrate` workflow can never apply it to V1.
+3. **Create the empty member and invitation tables** on the staging project (the setup script
+   `v2/db/migrations/20270101000000_identity.sql`). This moves no one: V2 starts fresh and every member joins by
+   invitation (owner's decision, 2026-12-04). The script lives outside `supabase/migrations` on purpose, so the
+   existing `Database migrate` workflow can never apply it to V1.
 4. **Bootstrapping the owner account** (one server-side call, `press.bootstrap_owner`, with your verified email).
    It works once and refuses after that.
 5. **An invitation email sender** (an edge function that sends the link). Until then an admin can copy the link.

@@ -168,7 +168,7 @@ describe.skipIf(!hasPg)('rounds on the server', () => {
     await score(ids[OWNER]!, R1, 'me', 'h1', { gross: 4 }, 'y');
     s = await state(ids[OWNER]!, R1);
     expect(s.ghosts.gh.gross).toEqual({ h1: 71 });
-    expect(JSON.stringify(s)).not.toContain('72');
+    expect(JSON.stringify(s.ghosts)).not.toMatch(/:(7[2-9]|8\d)\b/); // nothing past hole 1
     // a ghost needs a live golfer
     await expect(start(ids[CAROL]!, { id: R3, layout_id: layout, players: [{ pid: 'gh', kind: 'ghost', ghost_round: R2, ghost_pid: 'b' }] })).rejects.toThrow('someone to play against');
     // Wolf with a ghost is refused

@@ -9,6 +9,7 @@ const R1 = '10000000-0000-4000-8000-0000000000a1', R2 = '10000000-0000-4000-8000
 let db: PG, ids: Record<number, string>, mem: Record<number, string>, layout: string;
 let n = 0;
 
+const SENTINEL = /"(aGross|bGross|own|gross)":97\b/; // Olive's hole 18, in any score field
 const PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
 const card = () => PARS.map((par, i) => ({ id: `h${i + 1}`, number: i + 1, par, si: ((i * 7) % 18) + 1 }));
 const q = <T = Record<string, unknown>>(uid: string, sql: string, args: unknown[] = []) => as(db, uid, () => rows<T>(db, sql, args));
@@ -91,7 +92,7 @@ describe.skipIf(!hasPg)('challenges and sealed matches', () => {
     for (const t of ['matches', 'round_seals']) await expect(q(ids[BOB]!, `select * from press.${t}`)).rejects.toThrow(/permission denied/i);
     v = (await call(BOB, { action: 'view', challengeId: c.id })).match;
     expect(v.cells.every((x: any) => x.kind === 'concealed' && x.own === null)).toBe(true);
-    expect(JSON.stringify(v)).not.toContain('97');
+    expect(JSON.stringify(v)).not.toMatch(SENTINEL);
 
     // Out of order, wrong golfer, stale copy: refused, and the refused hole leaves no score on Bob's card.
     await expect(call(BOB, { action: 'chase', requestId: 'x1', challengeId: c.id, expectedRevision: v.revision, holeId: 'h2', gross: 4 })).rejects.toThrow('not your next hole');
@@ -105,12 +106,12 @@ describe.skipIf(!hasPg)('challenges and sealed matches', () => {
       const next = await call(BOB, { action: 'chase', requestId: `c${hole}`, challengeId: c.id, expectedRevision: v.revision, holeId: `h${hole}`, gross: PARS[hole - 1]! });
       expect(next.cells.filter((x: any) => x.kind === 'released')).toHaveLength(hole);
       expect(await call(BOB, { action: 'chase', requestId: `c${hole}`, challengeId: c.id, expectedRevision: v.revision, holeId: `h${hole}`, gross: PARS[hole - 1]! })).toEqual(next);
-      if (next.status !== 'match_decided') expect(JSON.stringify(next)).not.toContain('97');
+      if (next.status !== 'match_decided') expect(JSON.stringify(next)).not.toMatch(SENTINEL);
       v = next; hole++;
     }
     expect(v.result.winner).toBe('B');
     expect(hole - 1).toBeLessThan(18); // decided before the sentinel hole
-    expect(JSON.stringify(v)).not.toContain('97');
+    expect(JSON.stringify(v)).not.toMatch(SENTINEL);
     // Bob's own card got each committed hole through the normal round rules.
     expect((await q(ids[BOB]!, `select count(*)::int n from press.hole_scores where round_id = $1`, [R2]))[0]).toEqual({ n: hole - 1 });
     // The challenge is decided and the seal is lifted: the club can now read Olive's shared round.

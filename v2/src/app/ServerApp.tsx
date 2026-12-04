@@ -40,7 +40,7 @@ export function ServerApp({ cfg }: { cfg: ServerConfig }) {
 
   const { auth, api, compete, admin } = useMemo(() => {
     let a: SupabaseAuth;
-    const rpc = restRpc({ url: cfg.url, publishableKey: cfg.publishableKey, schema: 'press', token: () => a.token() });
+    const rpc = restRpc({ url: cfg.url, publishableKey: cfg.publishableKey, schema: 'press', token: (fresh) => a.token(fresh) });
     a = new SupabaseAuth({ url: cfg.url, publishableKey: cfg.publishableKey, store, rpc, redirectTo: `${location.origin}${location.pathname}` });
     const compete = remoteCompete({ url: cfg.url, publishableKey: cfg.publishableKey, token: () => a.token() });
     const admin = remoteAdmin(rpc, { url: cfg.url, publishableKey: cfg.publishableKey, token: () => a.token() });
@@ -65,6 +65,9 @@ export function ServerApp({ cfg }: { cfg: ServerConfig }) {
       setState(e instanceof RpcError && (e.code === 'forbidden' || e.code === 'invalid') ? 'not_member' : 'member');
     });
   }, [signedIn, api, auth]);
+
+  // Ask the phone to keep this app's storage (and so the sign-in) even when space runs low.
+  useEffect(() => { if (signedIn) void navigator.storage?.persist?.().catch(() => false); }, [signedIn]);
 
   const enter = () => { setSignedIn(true); go('/play', true); };
   const leave = async () => { await auth.signOut(); setSignedIn(false); go('/auth/sign-in', true); };

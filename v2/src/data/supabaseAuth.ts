@@ -8,9 +8,47 @@ export interface Session { access_token: string; refresh_token: string; expires_
 export interface SessionStore { get(): Session | null; set(s: Session | null): void }
 
 export const memoryStore = (): SessionStore => { let s: Session | null = null; return { get: () => s, set: (x) => { s = x; } }; };
-export const localStore = (key = 'press2.session'): SessionStore => ({
-  get: () => { try { const r = localStorage.getItem(key); return r ? (JSON.parse(r) as Session) : null; } catch { return null; } },
-  set: (s) => { try { if (s) localStorage.setItem(key, JSON.stringify(s)); else localStorage.removeItem(key); } catch { /* private mode: session lasts this tab */ } },
+/**
+ * The session lives in this phone's storage. A copy also goes in a cookie for one reason: when an iPhone adds the app
+ * to the Home Screen, Safari copies its cookies (not its storage) into the Home Screen app, so the golfer stays signed
+ * in there instead of being asked again. The cookie is only for this site, only over HTTPS, and never sent elsewhere.
+ */
+const COOKIE_DAYS = 7; // Safari keeps cookies written by the page for at most 7 days anyway
+const doc = (): Document | null => (typeof document === 'undefined' ? null : document);
+function readCookie(name: string): string | null {
+  const d = doc(); if (!d) return null;
+  for (const part of d.cookie.split(';')) {
+    const i = part.indexOf('='); if (i < 0) continue;
+    if (part.slice(0, i).trim() === name) { try { return decodeURIComponent(part.slice(i + 1).trim()); } catch { return null; } }
+  }
+  return null;
+}
+function writeCookie(name: string, value: string | null) {
+  const d = doc(); if (!d) return;
+  const secure = typeof location !== 'undefined' && location.protocol === 'https:' ? '; Secure' : '';
+  d.cookie = value === null
+    ? `${name}=; Path=/; Max-Age=0; SameSite=Strict${secure}`
+    : `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=${COOKIE_DAYS * 86400}; SameSite=Strict${secure}`;
+}
+const parse = (raw: string | null): Session | null => {
+  if (!raw) return null;
+  try { const s = JSON.parse(raw) as Session; return s && typeof s.access_token === 'string' && typeof s.refresh_token === 'string' ? s : null; } catch { return null; }
+};
+
+export const localStore = (key = 'press2.session', cookie = 'press2_session'): SessionStore => ({
+  get: () => {
+    let raw: string | null = null;
+    try { raw = localStorage.getItem(key); } catch { /* private mode */ }
+    const kept = parse(raw);
+    if (kept) return kept;
+    const handed = parse(readCookie(cookie)); // a Home Screen app just added on an iPhone: take Safari's session
+    if (handed) { try { localStorage.setItem(key, JSON.stringify(handed)); } catch { /* private mode */ } }
+    return handed;
+  },
+  set: (s) => {
+    try { if (s) localStorage.setItem(key, JSON.stringify(s)); else localStorage.removeItem(key); } catch { /* private mode: session lasts this tab */ }
+    try { writeCookie(cookie, s ? JSON.stringify(s) : null); } catch { /* cookies off: the Home Screen app asks once */ }
+  },
 });
 
 /**
@@ -48,17 +86,26 @@ export class SupabaseAuth implements AuthPort {
 
   signedIn() { return this.cfg.store.get() !== null; }
 
-  /** A fresh access token for the database, refreshing it a minute before it runs out. null when signed out. */
-  async token(): Promise<string | null> {
+  /**
+   * A fresh access token for the database, refreshing it a minute before it runs out (or now, when `fresh` is set
+   * because the server turned the old one down). null only when the session is truly over; a busy server or no
+   * signal keeps the golfer signed in.
+   */
+  async token(fresh = false): Promise<string | null> {
     const s = this.cfg.store.get();
     if (!s) return null;
-    if (s.expires_at - 60 > this.now()) return s.access_token;
+    if (!fresh && s.expires_at - 60 > this.now()) return s.access_token;
     this.refreshing ??= (async () => {
       try {
         const res = await this.post('token?grant_type=refresh_token', { refresh_token: s.refresh_token });
-        if (!res.ok) { if (res.status === 400 || res.status === 401) this.cfg.store.set(null); return null; }
-        this.keep(await res.json());
-        return this.cfg.store.get()!.access_token;
+        if (res.ok) { this.keep(await res.json()); return this.cfg.store.get()!.access_token; }
+        if (res.status === 400 || res.status === 401) {
+          const now = this.cfg.store.get(); // another window may have refreshed it meanwhile
+          if (now && now.refresh_token !== s.refresh_token) return now.access_token;
+          this.cfg.store.set(null);
+          return null;
+        }
+        return s.access_token; // busy or down: stay signed in and try again on the next call
       } catch { return s.access_token; } // no signal: the old token may still work for a moment; calls will queue
       finally { this.refreshing = null; }
     })();

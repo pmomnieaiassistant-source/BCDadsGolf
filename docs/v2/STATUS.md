@@ -98,6 +98,14 @@ Done (each approved in the chat on 2026-12-04):
 - **Owner made** by the `V2 owner setup` job: a sign-in account with a confirmed email, made the club's owner with
   `press.bootstrap_owner`, and sent a "set your password" email. The owner's details were sealed before they reached
   the public job log, and the one-time key was deleted afterwards. Check: club set up, 1 member.
+- **Staying signed in** (owner's request): a phone stays signed in until the golfer signs out. The server has no
+  session time limit (checked by `V2 owner setup` check). The app renews its pass quietly, keeps the session through
+  no signal or a busy server, and signs out only when the sign-in service refuses the session. On an iPhone the
+  session also goes in a 7-day cookie for this site, because Safari copies cookies (not storage) into a Home Screen
+  app when it is added, so the Home Screen app starts signed in. The sign-in screen in Safari on an iPhone suggests
+  adding the app to the Home Screen (Safari clears a site's storage after a week without a visit; Home Screen apps
+  are exempt). If an old Safari tab and the Home Screen app both renew the same session, the service may end it
+  once; signing in again in the Home Screen app fixes it for good.
 
 Waiting, one at a time:
 1. The owner sets a password from the email and signs in.

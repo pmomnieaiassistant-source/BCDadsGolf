@@ -47,8 +47,16 @@ export function SignIn({ auth, onDone }: { auth: AuthPort; onDone: () => void })
         <button className="btn primary block" disabled={busy || !email || !pw}>{busy ? 'Signing in…' : 'Sign in'}</button>
       </form>
       <p style={{ textAlign: 'center' }}><a className="link" href="#/auth/forgot">Forgot password?</a></p>
+      {iPhoneBrowser() && <p className="small muted" style={{ textAlign: 'center', marginTop: 24 }}>On iPhone, tap Share, then Add to Home Screen, and open The Press from there. You stay signed in.</p>}
     </Frame>
   );
+}
+
+/** An iPhone or iPad in Safari, not the Home Screen app. (Safari clears a site's storage after a week without a visit.) */
+export function iPhoneBrowser(nav: Pick<Navigator, 'userAgent' | 'maxTouchPoints'> & { standalone?: boolean } = navigator, standaloneQuery = () => matchMedia('(display-mode: standalone)').matches): boolean {
+  const ios = /iPhone|iPad|iPod/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1);
+  if (!ios) return false;
+  try { return !(nav.standalone === true || standaloneQuery()); } catch { return nav.standalone !== true; }
 }
 
 export function Forgot({ auth }: { auth: AuthPort }) {

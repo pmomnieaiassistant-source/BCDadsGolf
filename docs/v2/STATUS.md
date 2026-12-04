@@ -78,7 +78,10 @@ championships, Feed, AI notes and wagering **off**. Wagering has no code path at
 None of these has been done, and none will be without a clear yes in the chat for **that exact step**.
 
 1. **A new Supabase project for V2 staging.** V2 uses a fresh database (`press` schema). It must not share the V1
-   project.
+   project. *Approved 2026-12-04, not done:* the Supabase key in GitHub can read V1 (region `us-east-2`) but not
+   the account (`organizations_read` is missing), so the `V2 staging project` job cannot tell whether a new
+   project would be free, and stops. The owner makes the project by hand (name `the-press-v2`, region
+   `us-east-2`), or gives the key that permission.
 2. **Sign-in settings on that project:** email and password on, public sign-ups **off**, email confirmation on,
    a short recovery link expiry, and the V2 app address on the redirect allowlist (it is `PRESS_APP_URL` below).
 3. **Create the V2 tables on staging only**, by running the six files in `v2/db/migrations` in order:

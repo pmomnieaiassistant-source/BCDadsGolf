@@ -1,0 +1,120 @@
+name: V2 database
+
+# Sets up The Press V2's database (the `press` schema) on the existing Supabase project, from v2/db/migrations.
+# It never touches V1's tables or V1's migration history (that is the `Database migrate` job's), and keeps its own
+# record of which V2 files have run in `press_meta.applied_files`.
+#   list     - reads only: which V2 files have run, which would run, and which schemas the app's API serves.
+#   rehearse - runs every waiting V2 file inside one transaction and then ROLLS IT ALL BACK, to prove the SQL works
+#              on the real database. Nothing is kept.
+#   apply    - runs every waiting V2 file in one transaction (all or nothing) and records them. Only after the
+#              owner has approved that exact change in the chat.
+# A V2 file that has already run must never be edited: the job stops if one has changed.
+# The repository is public, so the log shows file names, counts and Postgres's own messages only: never a key.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'list (reads only), rehearse (runs and rolls back), or apply'
+        type: choice
+        options: [list, rehearse, apply]
+        default: list
+
+concurrency:
+  group: v2-db
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  db:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      PROJECT_REF: qwamevditxxxnlndyfih
+      MODE: ${{ inputs.mode }}
+      API: https://api.supabase.com/v1
+      DIR: v2/db/migrations
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the secrets are present
+        run: |
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "SUPABASE_ACCESS_TOKEN is missing"; exit 1; }
+          [ -n "$PGPASSWORD" ] || { echo "SUPABASE_DB_PASSWORD is missing"; exit 1; }
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.3.0
+
+      - name: Find the database
+        run: |
+          set -euo pipefail
+          out=$(curl -s -w '\n%{http_code}' -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/config/database/pooler")
+          code=$(tail -n1 <<<"$out"); json=$(sed '$d' <<<"$out")
+          if [ "$code" = "200" ]; then
+            cfg=$(jq -c '[.[] | select((.database_type // "PRIMARY") == "PRIMARY")][0]' <<<"$json")
+            host=$(jq -r '.db_host' <<<"$cfg"); user=$(jq -r '.db_user' <<<"$cfg"); name=$(jq -r '.db_name // "postgres"' <<<"$cfg")
+            echo "Found the database through the management API."
+          else
+            echo "The management API answered $code for the database address; asking the Supabase CLI instead."
+            supabase link --project-ref "$PROJECT_REF" --password "$PGPASSWORD" >/dev/null
+            url=$(cat supabase/.temp/pooler-url)
+            host=$(sed -E 's#^[a-z]+://([^:@]+)(:[^@]*)?@([^:/]+).*#\3#' <<<"$url")
+            user=$(sed -E 's#^[a-z]+://([^:@]+).*#\1#' <<<"$url")
+            name=postgres
+          fi
+          [ -n "$host" ] && [ "$host" != null ] || { echo "Could not find the database address."; exit 1; }
+          # Session mode (5432): one real connection, so a transaction and a rollback hold.
+          { echo "PGHOST=$host"; echo "PGPORT=5432"; echo "PGUSER=$user"; echo "PGDATABASE=$name"; echo "PGSSLMODE=require"; echo "PGCONNECT_TIMEOUT=20"; } >> "$GITHUB_ENV"
+
+      - name: What has run and what would run
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -qAt -c "select 'Connected as ' || current_user || ', Postgres ' || current_setting('server_version')"
+          psql -qAt -c "select 'Schema press exists: ' || (to_regnamespace('press') is not null)::text"
+          applied=$(psql -v ON_ERROR_STOP=1 -qAt -F ' ' -c "select version, sha256 from press_meta.applied_files order by version" 2>/dev/null || true)
+          pending=""; changed=""
+          for f in $(ls "$DIR"/*.sql | sort); do
+            base=$(basename "$f"); v=${base%%_*}; sha=$(sha256sum "$f" | cut -d' ' -f1)
+            got=$(awk -v v="$v" '$1==v {print $2}' <<<"$applied")
+            if [ -z "$got" ]; then echo "  waiting  $base"; pending="$pending $f"
+            elif [ "$got" = "$sha" ]; then echo "  ran      $base"
+            else echo "  CHANGED  $base (it already ran; a V2 file must never be edited after that)"; changed=1; fi
+          done
+          [ -z "$changed" ] || exit 1
+          echo "PENDING=$pending" >> "$GITHUB_ENV"
+          echo "Files waiting: $(wc -w <<<"$pending")"
+          api=$(curl -s -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/postgrest" | jq -r '.db_schema // "not readable with this key"')
+          echo "Schemas the app's API serves: $api"
+          { echo "### V2 database: $MODE"; echo "- Files waiting: $(wc -w <<<"$pending")"; echo "- API schemas: $api"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Rehearse (everything is rolled back)
+        if: ${{ inputs.mode == 'rehearse' }}
+        run: |
+          set -euo pipefail
+          [ -n "${PENDING// /}" ] || { echo "Nothing waiting."; exit 0; }
+          args=(-v ON_ERROR_STOP=1 -q -c "begin" -f v2/db/press_meta.sql)
+          for f in $PENDING; do args+=(-c "\\echo running $(basename "$f")" -f "$f"); done
+          args+=(-c "select 'press functions: ' || count(*) from pg_proc where pronamespace = 'press'::regnamespace" -c "rollback")
+          psql "${args[@]}"
+          echo "Rehearsal passed. Everything was rolled back; nothing was kept."
+          echo "- Rehearsal passed, all rolled back" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Apply (one transaction, all or nothing)
+        if: ${{ inputs.mode == 'apply' }}
+        run: |
+          set -euo pipefail
+          [ -n "${PENDING// /}" ] || { echo "Nothing waiting."; exit 0; }
+          args=(-v ON_ERROR_STOP=1 -q --single-transaction -f v2/db/press_meta.sql)
+          for f in $PENDING; do
+            base=$(basename "$f"); v=${base%%_*}; sha=$(sha256sum "$f" | cut -d' ' -f1)
+            args+=(-c "\\echo running $base" -f "$f" -c "insert into press_meta.applied_files (version, file, sha256) values ('$v', '$base', '$sha')")
+          done
+          psql "${args[@]}"
+          psql -qAt -c "select 'Recorded: ' || string_agg(file, ', ' order by version) from press_meta.applied_files"
+          echo "- Applied" >> "$GITHUB_STEP_SUMMARY"

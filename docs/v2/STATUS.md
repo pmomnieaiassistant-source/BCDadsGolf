@@ -87,7 +87,8 @@ migration history. Each step below waits for a clear yes in the chat for **that 
    member joins by invitation. **Done 2026-12-04** (approved in the chat): rehearsed with a rollback, then applied; all six files are
    recorded and a later check shows nothing waiting.
 3. **Let the app reach V2:** add `press` to the schemas the project's API serves (now `public, graphql_public`).
-   Adding one does not change what V1 sees.
+   Adding one does not change what V1 sees. **Done 2026-12-04** (approved in the chat): the API serves
+   `public, graphql_public, press`; a signed-out visitor still gets "permission denied" on V2's tables.
 4. **Sign-in settings:** add the V2 app's address to the allowed redirect addresses. Public sign-ups stay **on**
    while V1 is in use (V1's join screen needs them; V2 already refuses anyone without an invitation) and go off
    when V1 is retired.

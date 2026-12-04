@@ -75,7 +75,7 @@ championships, Feed, AI notes and wagering **off**. Wagering has no code path at
 
 ## Live setup and what needs your approval
 
-V2 uses the **existing Supabase project** in its own `press` schema. V1 was a test and is being removed (owner's
+V2 uses the **existing Supabase project** in its own `press` schema. V1 was a test and has been removed (owner's
 decision, 2026-12-04). Each step waits for a clear yes in the chat for **that exact step**.
 
 Done (each approved in the chat on 2026-12-04):
@@ -86,18 +86,18 @@ Done (each approved in the chat on 2026-12-04):
 - **Server functions** `compete` and `invite` deployed with `PRESS_APP_ORIGINS`, `PRESS_APP_URL` and
   `PRESS_PUBLISHABLE_KEY`; both answer only the app's address and refuse callers who are not signed in.
 - **Sign-in redirect list** has the app's address.
+- **V1 removed** from Supabase by the `V1 remove` job: its 33 tables, 45 database functions, `photos` bucket, three
+  server functions and two keys, 26 migration history rows and all 17 sign-in accounts. Kept: the `pdm_*` tables
+  (another project, not V1's) and their 4 history rows. V1's files are gone from the repository (git history keeps
+  them); the owner's 37 GHIN rounds are in `data/rounds/paul-ghin.csv` to add to V2 as past rounds.
 
 Waiting:
-1. **Remove V1 from Supabase** with the `V1 remove` job: its tables and database functions, photos, server
-   functions and their settings, its migration history, and every sign-in account (V2 has no members yet). It cannot
-   be undone. V1's files are already gone from the repository (they stay in git history); the owner's 37 GHIN rounds
-   stay in `data/rounds/paul-ghin.csv` to add to V2 as past rounds.
-2. **Email through Resend** (owner's choice). Resend needs a domain the owner controls, verified in Resend; then
-   Resend's Supabase integration (or the project's SMTP settings) sends the sign-in and invitation emails. The key
-   never passes through the chat.
-3. **Public sign-ups off** once V1 is removed (V2 accepts only invited addresses anyway).
-4. **Make the owner**: invite the owner's email, then `press.bootstrap_owner` once that account exists.
-5. Later, one at a time: turning on each flagged feature.
+1. **Email through a new Gmail account** (owner's choice, instead of Resend): the owner turns on 2-Step
+   Verification, makes an app password and enters it in Supabase (Authentication, Emails, SMTP Settings: host
+   `smtp.gmail.com`, port 465). The password never passes through the chat.
+2. **Public sign-ups off** (V1 is gone; V2 accepts only invited addresses anyway).
+3. **Make the owner**: invite the owner's email, then `press.bootstrap_owner` once that account exists.
+4. Later, one at a time: turning on each flagged feature.
 
 To rebuild the published app after a change (from `v2/`):
 `VITE_PRESS_URL=https://qwamevditxxxnlndyfih.supabase.co VITE_PRESS_KEY=<publishable key> PRESS_BASE=./ npx vite build --outDir app --emptyOutDir --sourcemap false`

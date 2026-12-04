@@ -8,6 +8,8 @@ name: V2 database
 #              on the real database. Nothing is kept.
 #   apply    - runs every waiting V2 file in one transaction (all or nothing) and records them. Only after the
 #              owner has approved that exact change in the chat.
+#   expose   - adds `press` to the schemas the project's API serves (keeps every schema already there). Only after
+#              the owner's yes. Runs no SQL.
 # A V2 file that has already run must never be edited: the job stops if one has changed.
 # The repository is public, so the log shows file names, counts and Postgres's own messages only: never a key.
 
@@ -15,9 +17,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'list (reads only), rehearse (runs and rolls back), or apply'
+        description: 'list (reads only), rehearse (runs and rolls back), apply, or expose (API serves press)'
         type: choice
-        options: [list, rehearse, apply]
+        options: [list, rehearse, apply, expose]
         default: list
 
 concurrency:
@@ -118,3 +120,18 @@ jobs:
           psql "${args[@]}"
           psql -qAt -c "select 'Recorded: ' || string_agg(file, ', ' order by version) from press_meta.applied_files"
           echo "- Applied" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Let the app's API serve press
+        if: ${{ inputs.mode == 'expose' }}
+        run: |
+          set -euo pipefail
+          now=$(curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/postgrest" | jq -r '.db_schema')
+          echo "Before: $now"
+          if tr ',' '\n' <<<"$now" | tr -d ' ' | grep -qx press; then echo "press is already served. Nothing to do."; exit 0; fi
+          body=$(jq -n --arg s "$now,press" '{db_schema: $s}')
+          out=$(curl -s -w '\n%{http_code}' -X PATCH -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'content-type: application/json' -d "$body" "$API/projects/$PROJECT_REF/postgrest")
+          code=$(tail -n1 <<<"$out")
+          [ "$code" = "200" ] || { echo "Supabase answered $code: $(sed '$d' <<<"$out" | jq -r '.message // empty' | head -c 200)"; exit 1; }
+          after=$(curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/postgrest" | jq -r '.db_schema')
+          echo "After: $after"
+          echo "- API schemas now: $after" >> "$GITHUB_STEP_SUMMARY"

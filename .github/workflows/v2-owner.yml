@@ -1,0 +1,136 @@
+name: V2 owner setup
+
+# One-time setup of The Press V2's owner, without the owner's email or name ever appearing in this public log:
+#   check   - reads only: whether Supabase's own email sender (SMTP) is set up, and whether sign-ups are open.
+#   prepare - makes a one-time key pair. The private half goes into press_meta.sealed_keys (no member can read it);
+#             the public half is printed, so the owner's details can be sealed with it before they are sent here.
+#   create  - opens the sealed details (email, club name, display name), creates the owner's sign-in account
+#             with a confirmed email, makes it the club's owner (press.bootstrap_owner, which works only once),
+#             sends a "set your password" email through Supabase's sender, and deletes the private key.
+#   lock    - turns off public sign-ups and anonymous sign-ins (V2 joins by invitation only).
+# prepare, create and lock run only after the owner has approved them in the chat.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'check (reads only), prepare, create, or lock'
+        type: choice
+        options: [check, prepare, create, lock]
+        default: check
+      sealed:
+        description: 'create only: the owner details sealed with the public key from prepare (base64)'
+        type: string
+        default: ''
+
+concurrency:
+  group: v2-owner
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  owner:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      PROJECT_REF: qwamevditxxxnlndyfih
+      API: https://api.supabase.com/v1
+      APP_URL: https://pmomnieaiassistant-source.github.io/BCDadsGolf/v2/app/
+      MODE: ${{ inputs.mode }}
+    steps:
+      - name: Find the database
+        run: |
+          set -euo pipefail
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$PGPASSWORD" ] || { echo "A secret is missing"; exit 1; }
+          cfg=$(curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/config/database/pooler" | jq -c '[.[] | select((.database_type // "PRIMARY") == "PRIMARY")][0]')
+          { echo "PGHOST=$(jq -r .db_host <<<"$cfg")"; echo "PGPORT=5432"; echo "PGUSER=$(jq -r .db_user <<<"$cfg")"; echo "PGDATABASE=$(jq -r '.db_name // "postgres"' <<<"$cfg")"; echo "PGSSLMODE=require"; } >> "$GITHUB_ENV"
+
+      - name: Email sender and sign-up settings (reads only)
+        run: |
+          set -euo pipefail
+          curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/config/auth" | jq -r '
+            "Email sender host: \(.smtp_host // "none (Supabase built-in)")",
+            "Email sender port: \(.smtp_port // "-")",
+            "Email sender login set: \((.smtp_user // "") != "")",
+            "Sender address set: \((.smtp_admin_email // "") != "")",
+            "Sender name: \(.smtp_sender_name // "-")",
+            "Emails allowed per hour: \(.rate_limit_email_sent // "-")",
+            "Public sign-ups: \(if .disable_signup then "off" else "on" end)",
+            "Anonymous sign-ins: \(if .external_anonymous_users_enabled then "on" else "off" end)",
+            "Site address: \(.site_url // "-")",
+            "Redirect addresses: \((.uri_allow_list // "") | split(",") | map(select(. != "")) | length)"'
+          psql -qAt -c "select 'Club set up: ' || exists (select 1 from press.clubs)::text || ', members: ' || (select count(*) from press.members)"
+
+      - name: Prepare a one-time key
+        if: ${{ inputs.mode == 'prepare' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$RUNNER_TEMP/k.pem" 2>/dev/null
+          psql -v ON_ERROR_STOP=1 -q <<SQL
+          create table if not exists press_meta.sealed_keys (name text primary key, private_pem text not null, created_at timestamptz not null default now());
+          revoke all on press_meta.sealed_keys from public, anon, authenticated;
+          \set pem \`cat "$RUNNER_TEMP/k.pem"\`
+          insert into press_meta.sealed_keys (name, private_pem) values ('owner', :'pem')
+            on conflict (name) do update set private_pem = excluded.private_pem, created_at = now();
+          SQL
+          echo "Public key (seal the owner details with RSA-OAEP, SHA-256):"
+          openssl pkey -in "$RUNNER_TEMP/k.pem" -pubout
+          rm -f "$RUNNER_TEMP/k.pem"
+
+      - name: Create the owner
+        if: ${{ inputs.mode == 'create' }}
+        env:
+          SEALED: ${{ inputs.sealed }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [ -n "$SEALED" ] || { echo "No sealed details given."; exit 1; }
+          psql -v ON_ERROR_STOP=1 -qAt -c "select private_pem from press_meta.sealed_keys where name = 'owner'" > "$RUNNER_TEMP/k.pem"
+          [ -s "$RUNNER_TEMP/k.pem" ] || { echo "No key: run prepare first."; exit 1; }
+          base64 -d <<<"$SEALED" > "$RUNNER_TEMP/sealed.bin"
+          details=$(openssl pkeyutl -decrypt -inkey "$RUNNER_TEMP/k.pem" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$RUNNER_TEMP/sealed.bin")
+          rm -f "$RUNNER_TEMP/k.pem" "$RUNNER_TEMP/sealed.bin"
+          email=$(jq -r '.email' <<<"$details"); club=$(jq -r '.club' <<<"$details"); name=$(jq -r '.name' <<<"$details")
+          echo "::add-mask::$email"; echo "::add-mask::$club"; echo "::add-mask::$name"; echo "::add-mask::${email%@*}"
+          [[ "$email" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || { echo "The email does not look right."; exit 1; }
+          [ -n "$club" ] && [ -n "$name" ] || { echo "Club name and display name are needed."; exit 1; }
+
+          keys=$(curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/api-keys?reveal=true")
+          service=$(jq -r '[.[] | select(.name == "service_role")][0].api_key // empty' <<<"$keys")
+          publishable=$(jq -r '[.[] | select(.type == "publishable")][0].api_key // ([.[] | select(.name == "anon")][0].api_key) // empty' <<<"$keys")
+          echo "::add-mask::$service"
+          [ -n "$service" ] && [ -n "$publishable" ] || { echo "Could not get the project's keys."; exit 1; }
+          AUTH="https://$PROJECT_REF.supabase.co/auth/v1"
+
+          body=$(jq -n --arg e "$email" '{email: $e, email_confirm: true}')
+          out=$(curl -s -w '\n%{http_code}' -X POST -H "apikey: $service" -H "Authorization: Bearer $service" -H 'content-type: application/json' -d "$body" "$AUTH/admin/users")
+          code=$(tail -n1 <<<"$out"); uid=$(sed '$d' <<<"$out" | jq -r '.id // empty')
+          if [ "$code" != "200" ] && [ "$code" != "201" ]; then
+            echo "Account not created ($code); looking for an existing one."
+            uid=$(curl -sf -H "apikey: $service" -H "Authorization: Bearer $service" "$AUTH/admin/users?per_page=1000" | jq -r --arg e "${email,,}" '[.users[] | select((.email // "" | ascii_downcase) == $e)][0].id // empty')
+          fi
+          [ -n "$uid" ] || { echo "Could not create or find the owner's account."; exit 1; }
+          echo "Sign-in account ready."
+
+          m=$(psql -v ON_ERROR_STOP=1 -qAt -v uid="$uid" -v club="$club" -v name="$name" <<< "select press.bootstrap_owner(:'uid'::uuid, :'club', :'name')")
+          echo "Owner made: member $m"
+
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "apikey: $publishable" -H 'content-type: application/json' -d "$(jq -n --arg e "$email" '{email: $e}')" "$AUTH/recover?redirect_to=$(jq -rn --arg u "$APP_URL" '$u|@uri')")
+          [ "$code" = "200" ] && echo "Set-your-password email sent." || echo "The password email was not sent ($code): use Forgot password on the app instead."
+          psql -qAt -c "delete from press_meta.sealed_keys where name = 'owner'" >/dev/null && echo "One-time key deleted."
+          echo "- Owner made; password email: $code" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Lock sign-ups
+        if: ${{ inputs.mode == 'lock' }}
+        run: |
+          set -euo pipefail
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X PATCH -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'content-type: application/json' \
+            -d '{"disable_signup": true, "external_anonymous_users_enabled": false}' "$API/projects/$PROJECT_REF/config/auth")
+          [ "$code" = "200" ] || { echo "Supabase answered $code"; exit 1; }
+          curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/config/auth" | jq -r '"Public sign-ups: \(if .disable_signup then "off" else "on" end); anonymous sign-ins: \(if .external_anonymous_users_enabled then "on" else "off" end)"'

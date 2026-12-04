@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { FakeCompete } from '../data/compete';
 import { FakeSeasons } from '../data/seasons';
+import { FakeTournaments } from '../data/tournaments';
 import { COURSES } from '../domain/fixtures/library';
 import * as C from '../domain/competition/challenge';
 import { bracket, recordGame, roundRobin, standings, type FinalResult } from '../domain/competition/schedule';
@@ -19,6 +20,7 @@ const card = (fn: (par: number, i: number) => number) => Object.fromEntries(harb
 
 let shared: FakeCompete | null = null;
 const labSeasons = new FakeSeasons('lab-me');
+const labTournaments = new FakeTournaments('lab-me');
 function lab() {
   if (shared) return shared;
   const f = new FakeCompete('kev', harborBlue, { kev: card((p, i) => p + (i % 4 === 0 ? 1 : 0)), 'lab-me': card((p) => p + 1) }, { kev: 9.8, 'lab-me': 12.4 });
@@ -30,6 +32,7 @@ function lab() {
 export function CompeteLab({ route }: { route: string[] }) {
   const [who, setWho] = useState<'lab-me' | 'kev'>('lab-me');
   const port = useMemo(() => lab().as(who), [who]);
+  const tours = useMemo(() => labTournaments.as(who), [who]);
   // Each golfer has one round ready to name; once named it counts as played and finished.
   const rounds = async (): Promise<RoundListItem[]> => {
     const named = new Set((await port.list()).map((c) => c.myRound).filter(Boolean));
@@ -42,7 +45,7 @@ export function CompeteLab({ route }: { route: string[] }) {
         <div className="label" style={{ marginBottom: 6 }}>Design lab · acting as</div>
         <Seg label="Acting as" value={who} onChange={setWho} options={[['lab-me', 'Alex'], ['kev', 'Kev']]} />
       </div>
-      <CompeteRoutes key={who} port={port} seasons={labSeasons} route={route} base="#/design-lab/compete" me={who} name={nameOf} members={PEOPLE} courses={COURSES} rounds={rounds} />
+      <CompeteRoutes key={who} port={port} seasons={labSeasons} tournaments={tours} route={route} base="#/design-lab/compete" me={who} name={nameOf} members={PEOPLE} courses={COURSES} rounds={rounds} />
     </>
   );
 }

@@ -14,7 +14,9 @@ import { go } from '../app/router';
 import { useLoad } from '../app/backend';
 import { FLAGS } from '../app/flags';
 import type { SeasonPort } from '../data/seasons';
+import type { TournamentPort } from '../data/tournaments';
 import { ChampionshipDetail, ChampionshipsList, NewChampionship } from './Championships';
+import { EditTournament, NewTournament, TournamentDetail, TournamentsList } from './Tournaments';
 
 export interface CompeteEnv {
   port: CompetePort;
@@ -25,6 +27,7 @@ export interface CompeteEnv {
   rounds(): Promise<RoundListItem[]>; // the golfer's own rounds, to declare one
   base: string; // '#/compete' or the design lab's path
   seasons?: SeasonPort; // championships, when switched on
+  tournaments?: TournamentPort; // tournaments, when switched on
 }
 
 const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -83,6 +86,7 @@ export function CompeteHome({ env }: { env: CompeteEnv }) {
     <main>
       <Top title="Compete" />
       <a className="btn primary block" href={`${env.base}/new`}>Challenge someone</a>
+      {env.tournaments && <a className="card row" href={`${env.base}/tournaments`} style={{ marginTop: 12 }}><div className="grow"><div className="title">Tournaments</div><div className="small muted">Two teams, a few sessions of matches, team points</div></div><span aria-hidden="true">›</span></a>}
       {env.seasons && <a className="card row" href={`${env.base}/seasons`} style={{ marginTop: 12 }}><div className="grow"><div className="title">Championships</div><div className="small muted">Seasons of weekly matches, standings and playoffs</div></div><span aria-hidden="true">›</span></a>}
       {list.error && <p className="problem" role="alert">{list.error}</p>}
       {section('Your move', groups.move, (c) => (c.amendment ? 'They proposed a change' : c.versions.length > 1 ? 'They changed the terms' : 'New challenge'))}
@@ -298,8 +302,15 @@ function labelFor(k: string) {
 // ------------------------------------------------------------------ routes
 
 /** #/compete, #/compete/new, #/compete/c/<id>[/counter|/amend] for the signed-in golfer. */
-export function CompeteRoutes({ port, seasons, route, base, me, name, members, courses, rounds }: { port: CompetePort; seasons?: SeasonPort; route: string[]; base: string } & Omit<CompeteEnv, 'port' | 'base' | 'seasons'>) {
-  const env: CompeteEnv = { port, base, me, name, members, courses, rounds, seasons };
+export function CompeteRoutes({ port, seasons, tournaments, route, base, me, name, members, courses, rounds }: { port: CompetePort; seasons?: SeasonPort; tournaments?: TournamentPort; route: string[]; base: string } & Omit<CompeteEnv, 'port' | 'base' | 'seasons' | 'tournaments'>) {
+  const env: CompeteEnv = { port, base, me, name, members, courses, rounds, seasons, tournaments };
+  if (route[0] === 'tournaments' && tournaments) {
+    const tenv = { tournaments, base, me, name, members };
+    if (route[1] === 'new') return <NewTournament env={tenv} />;
+    if (route[1] && route[2] === 'edit') return <EditTournament key={route[1]} env={tenv} id={route[1]} />;
+    if (route[1]) return <TournamentDetail key={route[1]} env={tenv} id={route[1]} />;
+    return <TournamentsList env={tenv} />;
+  }
   if (route[0] === 'seasons' && seasons) {
     const senv = { seasons, base, me, name, members, courses };
     if (route[1] === 'new') return <NewChampionship env={senv} />;

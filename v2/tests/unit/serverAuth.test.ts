@@ -20,7 +20,7 @@ function fakeFetch(reply: (c: Call) => { status: number; body?: unknown } | 'off
 describe('restRpc', () => {
   const make = (reply: Parameters<typeof fakeFetch>[0], token: string | null = 'user-token') => {
     const net = fakeFetch(reply);
-    return { rpc: restRpc({ url: 'https://db.example.test/', publishableKey: 'pk_test', schema: 'press', token: async () => token, fetch: net.f }), calls: net.calls };
+    return { rpc: restRpc({ url: 'https://db.example.test/', publishableKey: 'pk_test', schema: 'press', token: async (fresh) => (fresh ? null : token), fetch: net.f }), calls: net.calls };
   };
 
   it('posts named arguments to the function, as the member, in the press schema', async () => {

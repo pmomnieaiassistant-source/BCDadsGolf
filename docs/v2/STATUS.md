@@ -73,37 +73,34 @@ championships, Feed, AI notes and wagering **off**. Wagering has no code path at
 - A sealed match's first poster can reopen their round. The sealed card they posted is what the match uses.
 - On a long Hole screen the pencil button can sit over content while scrolling; a spacer clears the end of the page.
 
-## Needs your approval before anything goes live
+## Live setup and what needs your approval
 
-V2 uses the **existing Supabase project** (owner's decision, 2026-12-04: V1 is to be retired and rebuilt, so no
-second project). V2 lives in its own `press` schema next to V1 and does not touch V1's tables, functions or
-migration history. Each step below waits for a clear yes in the chat for **that exact step**.
+V2 uses the **existing Supabase project** in its own `press` schema. V1 was a test and is being removed (owner's
+decision, 2026-12-04). Each step waits for a clear yes in the chat for **that exact step**.
 
-1. ~~A new Supabase project~~: not needed (decision above). The `V2 staging project` job stays unused.
-2. **Create the V2 tables** with the `V2 database` job (`.github/workflows/v2-db.yml`). It runs the six files in
-   `v2/db/migrations` in one transaction, then records them in `press_meta.applied_files`:
-   identity (`20270101000000`), rounds (`…010000`), compete (`…020000`), app reads (`…030000`),
-   history (`…040000`), admin (`…050000`). They create empty tables and move no one: V2 starts fresh and every
-   member joins by invitation. **Done 2026-12-04** (approved in the chat): rehearsed with a rollback, then applied; all six files are
-   recorded and a later check shows nothing waiting.
-3. **Let the app reach V2:** add `press` to the schemas the project's API serves (now `public, graphql_public`).
-   Adding one does not change what V1 sees. **Done 2026-12-04** (approved in the chat): the API serves
-   `public, graphql_public, press`; a signed-out visitor still gets "permission denied" on V2's tables.
-4. **Sign-in settings:** add the V2 app's address to the allowed redirect addresses. Public sign-ups stay **on**
-   while V1 is in use (V1's join screen needs them; V2 already refuses anyone without an invitation) and go off
-   when V1 is retired.
-5. **An email service for invitations.** Supabase's built-in email only reaches the Supabase team's own
-   addresses, a few an hour, so invitations need a real sender (custom SMTP).
-6. **Make you the owner** (one server-side call, `press.bootstrap_owner`, with your email). It works once and
-   refuses after that.
-7. **Deploy the two server functions**, `compete` and `invite`, with `PRESS_APP_ORIGINS` (the V2 app's address,
-   for the browser check) and `PRESS_APP_URL` (where the invitation link points). Invite uses the platform's own
-   service key only to send the email; that key is never in the repo or the app.
-8. **Publish the V2 app** at its own address.
-9. **Retire V1**: switch off its app and functions, then (separately, and only with a yes for that exact change)
-   remove its data. The owner's 37 GHIN rounds are kept in `data/rounds/paul-ghin.csv` and can be added to V2 as
-   past rounds first.
-10. Later, one at a time: turning on each flagged feature.
+Done (each approved in the chat on 2026-12-04):
+- **V2 tables** created by the `V2 database` job (rehearsed with a rollback first; all six files recorded).
+- **API** serves `press` (`public, graphql_public, press`); signed-out visitors get "permission denied".
+- **App published** at https://pmomnieaiassistant-source.github.io/BCDadsGolf/v2/app/ (built into `v2/app/`).
+  The site root now redirects there and removes the old app's offline helper from phones.
+- **Server functions** `compete` and `invite` deployed with `PRESS_APP_ORIGINS`, `PRESS_APP_URL` and
+  `PRESS_PUBLISHABLE_KEY`; both answer only the app's address and refuse callers who are not signed in.
+- **Sign-in redirect list** has the app's address.
+
+Waiting:
+1. **Remove V1 from Supabase** with the `V1 remove` job: its tables and database functions, photos, server
+   functions and their settings, its migration history, and every sign-in account (V2 has no members yet). It cannot
+   be undone. V1's files are already gone from the repository (they stay in git history); the owner's 37 GHIN rounds
+   stay in `data/rounds/paul-ghin.csv` to add to V2 as past rounds.
+2. **Email through Resend** (owner's choice). Resend needs a domain the owner controls, verified in Resend; then
+   Resend's Supabase integration (or the project's SMTP settings) sends the sign-in and invitation emails. The key
+   never passes through the chat.
+3. **Public sign-ups off** once V1 is removed (V2 accepts only invited addresses anyway).
+4. **Make the owner**: invite the owner's email, then `press.bootstrap_owner` once that account exists.
+5. Later, one at a time: turning on each flagged feature.
+
+To rebuild the published app after a change (from `v2/`):
+`VITE_PRESS_URL=https://qwamevditxxxnlndyfih.supabase.co VITE_PRESS_KEY=<publishable key> PRESS_BASE=./ npx vite build --outDir app --emptyOutDir --sourcemap false`
 
 ## Open questions for you
 

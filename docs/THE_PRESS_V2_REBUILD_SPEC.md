@@ -428,3 +428,263 @@ At regular-season cutoff, freeze standings from finalized fixtures, handle misse
 ### 13.4 Competitive round linking
 One physical round may fulfill multiple declared fixtures only if explicit each accepts. Link table tracks fixture, member/subject, round, selected hole scope, declaration time, source score snapshot and terms version. Enforce no opportunistic after-the-fact round assignment or reuse of known results; if policy allows one round across events, define distinct embargo obligations and choose strictest visibility. Result calculators run independently against same canonical gross. Match completion shouldn't prevent ordinary remainder of round from being recorded.
 
+## 14. Feed, spectator experience, chat and records (CORE; rich coverage FUTURE)
+
+The Feed is the clubhouse. It covers ordinary shared rounds, same-time matches, side games, challenges, tournaments and championships, not merely asynchronous play. It is useful with score-only data. The owner wants golf to become a spectator sport for friends, without making the golfers record every shot.
+
+### 14.1 Feed home and live viewer
+- Header: The Press, unobtrusive club/notifications action. Section Live now with cards for active authorized rounds/matches, names/course, hole/through count, format, match status or score. **Follow live**, not Watch live. No fake broadcast/video button. If user follows, offer alert preferences.
+- Recent results: individual match headline (e.g. "Golfer A defeats Golfer B, 2 & 1"), game winner/points, tournament team result, championship week/final, personal best with correct metric and complete-card provenance, chat snippets. No invented team names in individual Cup. Actual result timestamps, not fabricated "LIVE" after final.
+- Filter tabs/pills Live / All / Following / Results or a simple list at small group scale. Pull-to-refresh optional; accessible refresh and pagination/cursor. Empty state helpful. Do not expose hidden records in counts or suggestions.
+- Feed item detail: source result/round, relevant scorecard, approved recap, comments and reactions, no raw private transcript. Link to competition archive or follow.
+- Spectator live view: read-only current match strip, scorecard projection, completed holes and actual status. Live changes via projected event stream; reconnect and re-fetch authorized snapshot; no direct subscription to private scores. On async match only already revealed pairs; never disclose first golfer's scorecard through spectator role even if they are a friend/admin. For simultaneous public round show finalized/shared in-progress values consistent with permissions. Respect viewer's own following filters. Optional view of other games in same round if those are independently public/eligible.
+- Rich coverage: when golfers supply enough detailed shareable facts or future automated tracking, show stage events and meaningful putting situations. A highlight such as "On 18, a putt to win" requires sufficient valid known game state and facts. Not all matches have this data; omit unavailable details rather than infer or invent. AI-generated commentary is optional, grounded in structured released facts and cannot reveal unreleased data. Deterministic fact template is fine for first release.
+
+### 14.2 Visibility, privacy and following
+
+Owner wants club members to follow live activity, with an option to make rounds private. **Proposed defaults requiring approval before changes to current RLS:** ordinary round visible to club when accepted; private round restrict to participants and explicitly permitted viewers; challenge/fixture adopts accepted event visibility, but sealed score protection takes precedence. Do not make private journal public merely because scorecard is visible. If any participant requests privacy, hide public projection while reviewing; don't silently expose their round. Formal event eligibility/visibility terms may require organizer review; clearly state when result must be visible to participants/organizer while individual data is private. Private scorecard, raw notes, precise location and AI coach are separate scopes. No public Internet feed, names or personal data in static GitHub. Revoke subscriptions/caches and prevent future access after privacy changes, explain previously seen information cannot be recalled. Do not make "private" a cosmetic toggle.
+
+Follow a match, round, person or event if allowed. Preferences by event type: start, first card posted (metadata only), lead change, milestone, close match, final, reminders. Default low-noise, opt-in; in-app notification inbox, read/unread, mute, deep link. Never send hidden score, totals, shot details or inferred results. Deduplicate by event ID + recipient + type. Web push/email/digest adapters FUTURE and gated; respect permission, no required notification signup. Do not promise background pushes if PWA/platform support absent. Respect quiet hours and event timezone. If a user follows a private/withdrawn resource, show unavailable, not existence leak.
+
+### 14.3 Chat and records
+
+Clubhouse chat: chronological posts and threaded replies, plain text, optional authorized attachments, emoji/reactions if desired, report/moderation, edit/delete policy, pagination, timestamps. Match discussion attached to a match/result, not duplicated raw private content. Treat member text as untrusted; sanitize and escape. Do not let chat instructions drive agent actions. No anonymous public posting. Provide archive filters by year/course/person/format/competition, official results distinct from ghost/simulation, personal best and streaks computed on eligible comparable data. Club records use versioned metrics (e.g. low actual gross for 18-hole layout, low net, most wins under agreed rules); never compare total-only 9 with complete 18, adjusted with actual gross or unknown tees as equal. Show provenance and scope. Record results, not hidden raw participant data.
+
+### 14.4 Optional wagers and ledger (FUTURE, off by default)
+
+The owner has mentioned optional participant and spectator side wagers, independent from the match and without needing golfers to be involved. This is not a priority and should not change scoring/visibility. Preserve existing ledger records via migration, but do not implement/activate betting execution, money movement, sportsbook odds, payment rails or anonymous third-party wagers as part of the first build. Keep game stakes nullable/off and use points/bragging rights. If later approved after legal/compliance review and explicit user consent, separate wager service and auditable ledger from match engine; only authorized participants may see terms, no hidden score information, no use of member money without agreement, no use of real financial transactions or automated settlement unless separately authorized. Do not expose unfinished features. Existing club ledger historically records obligations settled outside app; preserve and accurately distinguish from future wagering. Infrastructure now: generic score-independent settlement adapter interface, disabled feature flag, clear no-money defaults and no real financial API. No new financial data transfer.
+
+## 15. Home, personal history, handicap, settings and club administration (CORE)
+
+### 15.1 Home
+Personal page: member profile/name, current handicap index and as-of date, quick stats, recent rounds, course memories/coach only if enabled, links to all history and courses. Use restrained typography and scorecard metrics with coverage. Don't inflate stats: count complete 9 and 18 separately, explicit missing putts/FIR/GIR denominators, course/tee filters, actual gross vs adjusted vs net distinctions. Historical snapshots remain historical. No requirement to upload detailed stats. Empty state import/start. Guest profiles managed separately.
+
+### 15.2 Handicap and history
+Member can enter/update their own index and effective date under current policy. Keep chronological records, plus handicap UI (e.g. +1.5 stored signed according to engine), validation range/policy, unknown distinct from scratch. Show derived course/playing handicap for actual chosen layout and allowance, not one generic number. Do not auto calculate official handicap or claim GHIN connectivity. An optional future local performance estimate must be clearly separate from official index. Round detail: actual scorecard or total-only label, course/tee/date/source, snapshots, optional stats, linked game/competition outcomes, own journal and privacy controls. Filter by year/course/format/source; export only own authorized records. Corrections are explicit and audited, no silent retroactive adjustment of submitted competitive outcomes. Legacy GHIN adjusted gross remains labeled as such.
+
+### 15.3 Settings
+Group sections: Profile & account (email honor system unchanged; sign out, consent); Play defaults (recent tees, stats expanded/collapsed, score-entry preference, optional ghost defaults); Privacy (ordinary visibility default, shared stats choices, journal private, followed/blocked scopes if approved); Notifications; Appearance/accessibility (text sizing, reduced motion/system preferences); Data/import/export (approved providers only); Help & feedback (optional tour, report issue); Club utilities (existing ledger and Build board, role-gated admin). Feature flags are server/config/admin controlled, not ordinary user toggles that bypass gates. AI coach not a permanent intrusive mode. No arbitrary automatic data collection.
+
+Admin: membership roles, duplicate account resolution compatible with existing policy, course reviews/enrichment jobs, tournament/season management, dispute/correction log, feature rollout, diagnostics without exposing concealed scores or private journals by default. An organizer is not automatically an unrestricted site admin. Admin visibility follows explicit approved policy, not broad client bypass. Retain old Build board/ideas history via compatible route or legacy read-only access; redesign optional later, not required to disturb live data.
+
+## 16. Future capabilities — build foundations now, defer activation
+
+### 16.1 AI Coach (FUTURE)
+Goal: optional personal caddie/coach based on the golfer's own previous descriptions, observed club distances, score trends, course/hole memories, swing reminders and current self-reported situation. If golfer says "140 out, bunker short", a coach could say "you've had difficulty from this bunker in your recorded rounds; consider favoring the back/middle if safe" with source coverage. If golfer enters bunker, provide a saved coaching cue. No confident advice from missing course geometry or invented history. Never claim exact distance from generic art. Advice can be useful before/after practice; in real competition comply with applicable rules and terms restricting advice/equipment. Add explicit competition coach policy (off in competitive rounds by default; no advice where prohibited), optional on-demand action, never pop up unsolicited after every stroke.
+
+Infrastructure: structured journal extraction, personal-only observations indexed by member/course/layout/hole/club/time, sample counts, provenance links, distinct user-provided coaching notes, query/retrieval interface, coach provider adapter, template fallback, consent and approved external data scope. UI prototype: Home -> Coach history and course filter; practice on-demand ask/receive concise response, not constant chat; clear unknown confidence and dismiss. No raw private journal shared with club. Use deterministic descriptive analytics first; conversational coach gated. Overlapping notes must not double count; separate actual shot vs target distance and carry/total if known. Avoid statistical conclusions from tiny samples. Missing observations are unknown. Do not treat club distance as precise if measurement source weak.
+
+### 16.2 Rich match replay and enhanced Feed
+As section 10.4. Model event timeline and projection interface now; basic score-only release works without it. Future reveal depends on both source quality and chaser's stage data. Example on green in three, first putt to foot, conditional need two-putt/one-putt; show only current comparable known stages. No final score before own commit. Visual putting map only if known position/distance; use schematic label otherwise. Build fixtures for tee/approach/on green/putting/holed, missing stage, out-of-order events, penalty, chip-in, overlap and privacy. Server-authoritative phase; no future replay blob in browser. Spectator alert uses validated released facts and not predictive claim.
+
+### 16.3 Automated shot tracking / GPS / sensors
+Owner wants long-term Arccos-style tracking if practical, possibly compatible sensors or authorized imports. **Do not assume an Arccos/GHIN API, sensor protocol or commercial data license.** Explore official supported exports/integration paths separately and only with approval. Model provider-independent events: timestamp, course/hole/layout, position with accuracy and consent, club, shot ordinal, distance/units, source, confidence, edit/review status. GPS opt-in, foreground/background behavior and battery limits, on-device filtering, privacy and retention; never publish location by default or track golfer outside round. Manual entry always fallback. Do not invent shot locations or count walking as shots; test noise and corrections. If device support is absent, use mock provider in design lab, not pretend working. Import adapter contract accepts approved files/events with review/dedupe and provenance. Exact georeferencing only if verified/licensed course geometry. Optional route to share coarse stage/score, not exact location, subject to accepted terms.
+
+### 16.4 Course enrichment
+Section 6 is a priority future foundation: logo capture, authorized overview ingestion, verified vector geometry, illustration generation, per-hole review and incremental enrichment tasks. Maintain independent versioning and graceful fallback. Do not tie first release to having 18 art images for every course. No autonomous external scraping or unapproved provider calls. Build asset placeholders and admin/curator review flow now. The later ChatGPT graphical pass can refine renderer/style using approved overviews and existing layout components.
+
+### 16.5 Other future scaffolds
+- Optional read-only legitimate scorecard/provider exports; no assumed direct service credentials.
+- Flexible custom format catalog, scheduling, series, team competitions, consolation, season archive, notification adapters.
+- Enhanced desktop clubhouse command view, print-friendly starter sheets and scorecards, accessible shareable result cards with allowed projection.
+- Longitudinal stats and course-specific trends; no invented predictions.
+- Do not prioritize features requiring extensive manual input. Voice appeals to some golfers and richer data may encourage use, but one valid score per hole always sufficient. "Enhance the game. Never interrupt it."
+
+## 17. Proposed clean-sheet technology and code organization
+
+Choose the stack deliberately and write an architecture decision record (ADR) before coding. The existing app is static HTML/CSS/JS and Supabase on GitHub Pages, but V2 is free to use a modern typed component framework. Suggested default: TypeScript + lightweight React/Vite (or equally suitable framework), static build/PWA, pure TypeScript domain modules, Supabase Postgres/Auth/Edge or a comparable explicitly approved backend. Prefer an approachable, maintainable stack over premature microservices. Do not move hosting or create paid services automatically. Static hosting means no secrets in client; authenticated mutations/AI/authoritative scoring need server layer. Existing auth compatibility must be verified, not assumed. Use lockfile, pinned dependencies, reproducible builds and small clear modules. Keep static route strategy and base URL configurable.
+
+Suggested directory tree (names illustrative):
+```text
+src/
+  app/                 # router, shell, route guards, feature registry
+  screens/             # feed, play, rounds, compete, home, courses, admin
+  components/          # scorecards, forms, sheets, nav, layout, accessibility
+  theme/               # tokens, typography, style recipes, art slots
+  domain/
+    golf/              # layouts, score/handicap math, validation
+    games/             # format registry + versioned format reducers
+    competition/       # fixtures, terms, projection, schedule, result
+    ghost/             # eligibility, selection, immutable simulation source
+    journal/           # typed facts, dedupe, review, analytics
+    courses/           # enrichment state and geometry/asset metadata
+  data/                # repository interfaces, clients, DTO validation
+  state/               # draft state, queries, offline outbox, subscriptions
+  adapters/            # auth, legacy, AI, speech, import, notifications, sensors
+  design-lab/          # synthetic fixtures and component states; dev only
+  assets/              # approved art manifest, local icon/fonts
+server/ or supabase/functions/
+  commands/            # authz, validation, transactions, idempotency
+  projections/         # explicit actor-aware response builders
+  jobs/                # enrichment, notifications, analytics
+  shared/              # canonical schemas and pure engines
+supabase/
+  migrations/          # NEW additive proposals; never rewrite applied migrations
+  seeds/               # synthetic data only
+tests/
+  unit/ contract/ integration/ e2e/ accessibility/ fixtures/
+docs/
+  THE_PRESS_V2_REBUILD_SPEC.md
+  v2/                  # ADRs, screen map, data contracts, rule decisions, release plan
+```
+
+One canonical implementation of each scorer. Package/compile shared domain modules for client and server; if platform needs a copy, automated parity test and generation prevents drift. Use runtime validation at trust boundary (schema library or typed validators), not TypeScript types alone. Separate domain DTOs from persistence rows and UI view models. Server command handler authorizes actor, validates payload, fetches authoritative snapshot, runs pure transition, commits atomically, creates projection event/outbox, returns permitted response. Client optimistic result labeled pending until acknowledged. Never use arbitrary AI output as SQL, code, scorer or permission decision.
+
+### 17.1 Existing repo inventory as reference, not constraints on architecture
+Read before migration: `CLAUDE.md`, `docs/BLUEPRINT.md`, `docs/CHAMPIONSHIP.md`, `docs/championship-storage-proposal.sql`, `supabase/schema.sql` plus actual migration history (reference schema is not exhaustive), `index.html`, `use.js`, `golf.js`, `sw.js`, `press-match.js`, `press-coach.js`, `press-cup-shared.js`, `championship.html/js`, `supabase/functions/championship/{index.ts,service.mjs,engine.mjs}`, `supabase/functions/ai-assist/`, `tests/`. Verified main currently reports v0.13.0 in app/cache; no claim about live Pages rollout. Existing features: email-only account flow, course library + scan, manual score entry and imports, skins/Wolf/Nassau/match, stats, offline queue, round notes with green pencil, ledger, descriptive coach, Build board. Existing shared Cup code is gated (CONFIG.PRESS_SHARED_CUP and server PRESS_CHAMPIONSHIP_ENABLED / PRESS_CHAMPIONSHIP_HONOR_SYSTEM_ACCEPTED); local lab is not secure/shared competition. Draft table proposal is not permission to run SQL.
+
+Critical limitations of current draft engine to fix in V2: hard-coded 18-hole validation/finish logic; bracket-first not round-robin seasons; alternate/slash pars rejected by draft adapter; custom handicap method needs fairness review; existing service projections are participant/admin-oriented, not general spectator feed; direct native round handoff/strict concealment needs design; existing match logic clinches early but service waits for all 18; decide physical round vs match closure explicitly. Do not blindly promote draft as finished. Existing tests and scoring conventions provide regression baseline; where V2 changes semantics, version rules and document.
+
+## 18. Persistence and API design (proposed, staging first)
+
+Build a clean normalized schema or equivalent carefully versioned aggregate model. These are suggested V2 logical entities, NOT assertions of current table names. Inspect existing migrations and production schema metadata via authorized tools before drafting migration. For staging use new namespace/project or local DB. Never grant broad access to private aggregates. Foreign keys and uniqueness must protect domain invariants; archive instead of delete meaningful results. Avoid large mutable JSON aggregate as only permanent storage when competing concurrent rounds; a sealed state blob can be a contained implementation if transactions, projections and migration support it.
+
+| Entity | Key fields / responsibilities |
+|---|---|
+| member / identity adapter | stable member ID, display name, role, active/merged status, mapping to existing identity; email private |
+| guest | scoped owner/club, label, optional handicap snapshot, claim/consent state |
+| handicap_history | member, index signed, effective date, source, recorded_at, version |
+| course / layout_version / tee_rating / hole | canonical identity, selected hole IDs/order, par/SI/yards, rating/slope/category, alternate layout, source, approval |
+| asset / geometry_revision / art_revision / enrichment_task | section 6 provenance, storage key, rights, review, versions |
+| round | creator/scorekeeper, course/layout version, scope, play date/time zone, state, visibility, revision |
+| round_participant | member/guest/ghost/team subject, role, tee/index/course-handicap snapshot, stat permission |
+| hole_score | round+subject+actual hole unique, actual gross nullable until entered, stat fields nullable, source/revision, status |
+| score_event / correction | actor, prior/new value, reason, revision, idempotency key, time; append-only audit |
+| journal_note / journal_fact | owner, round/hole, private raw text, structured facts, source/ref/version/confidence, reviewed shareable projection |
+| game / game_participant / game_event | round, scope, format/rules version, terms, players/teams, decisions, state |
+| challenge / terms / acceptance | proposer/opponent, versioned agreement, accepted IDs, visibility/timing/course/deadline |
+| tournament / team / session / roster | event settings, assignments, schedule, points rules, status |
+| championship / stage / fixture / bracket | season settings, schedule, qualification, results, playoff slots |
+| fixture_round_link | fixture/member, declared round/scope, terms version, timestamp, submitted immutable snapshot |
+| match_session / pair_map | roles, layout snapshots, method version, ordered pair mapping, reveal cursor, result |
+| sealed_score / sealed_fact | private authoritative card and reviewed facts; service-only or tightly restricted; NOT broad shared table |
+| match_submission / reveal_event | atomic chaser commit + revealed projection, sequence, revisions, idempotence |
+| result / standings_projection | immutable versioned final outcome and rebuildable projections, source dependencies |
+| ghost_source | historical round reference/consent or simulation seed/model, snapshot, private selection metadata |
+| feed_event / follow / comment / reaction | permitted projection payload, target scope, actor, time, deletion/moderation policy |
+| notification / outbox | authorized recipient, event ID/type, delivery status, retry, dedupe |
+| feature_config / audit_event | server-owned flags/roles, actor/reason, old/new settings, scope |
+| import_job / provider_adapter | authorized file/source, draft/review, dedupe/provenance/retention |
+
+Use constraints (round+participant+hole unique; fixture+participant+designated round unique under policy; one result version per accepted submission; no invalid scope; all counts nonnegative and explicit null). Prefer immutable version identifiers over mutable joins for historical computation. Store exact rule settings JSON with schema/version and indexed typed fields for queries. Index by round/actor/fixture/status/date and cursor; avoid fetching every private row into browser. Ensure resource authorization independent of ID unpredictability.
+
+### 18.1 Command/query boundary
+Example commands (names illustrative): createRound, declareRound, setHoleScore, clearDraftScore, finishRound, createGame, appendGameDecision, submitChallenge, acceptTerms, declareLayout, sealFirstRound, commitChaseHole, advanceReplayStage, finalizeMatch, extendDeadline, adjudicateResult, createEvent, publishSchedule, finalizeStage, addGhost, importScorecardDraft, confirmImport, saveJournal, reviewFacts, requestPrivacy, followTarget, createCourse, submitEnrichment, approveAsset. Every command gets stable requestId, expectedRevision when applicable and validated typed payload; actor derived from authenticated session, never trusted from client. Return status/updated permitted view and conflict information, not raw records. Use transactions for all related mutations (submission + reveal + result + projection event + bracket). Duplicate retries return same result, not duplicate game/advance/notification. Authorization failures generic enough to avoid private existence leak.
+
+Queries: own round/edit snapshot; public/club feed projected cursor; event dashboard per role; match view per actor; public permitted result archive; course approved layout and art; personal history/journal; ghost eligible metadata without selected hidden outcome; curator queue for authorized review. Never use universal unrestricted "get full match" endpoint. Do not rely on filtering response client-side. Validate every response with contract tests. Realtime publication channels contain only allowed projections or opaque invalidation IDs (then re-fetch). Avoid broadly readable database changes carrying sealed rows. Private caches scoped to current identity; logout/merge clear appropriately.
+
+### 18.2 Example contract and invariants
+```ts
+type Gross = number; // validated integer >= 1; null means unentered
+type HoleScore = {
+  roundId: string; subjectId: string; holeId: string;
+  gross: Gross | null;
+  putts: number | null; penalties: number | null; bunkerShots: number | null;
+  teeDirection: 'left'|'center'|'right'|'unknown'|'na';
+  teeOutcome: 'fairway'|'rough'|'bunker'|'ob'|'water'|'other'|'unknown'|'na';
+  gir: { value: boolean|null; source: 'explicit'|'derived'|'unknown' };
+  revision: number;
+};
+type MatchCell =
+  | { kind:'concealed'; liveHoleId:string; pairedHoleId:string }
+  | { kind:'released'; liveHoleId:string; pairedHoleId:string;
+      aGross:number; bGross:number; aStrokes:number; bStrokes:number;
+      winner:'A'|'B'|'halve'; cumulativeLead:number };
+type CommitHoleCommand = {
+  requestId:string; expectedRevision:number; fixtureId:string;
+  liveHoleId:string; gross:number; optionalStats?:unknown;
+};
+```
+No concealed gross or aggregate in concealed union. Derive net values in engine. No user-controlled hidden fields by accident via spread operator. Projection allowlists explicit property sets. Unit/contract tests inspect serialized JSON recursively for secret sentinel scores/transcripts and forbidden aggregates. Admin/organizer does not automatically get private full card. Always validate response after computing state.
+
+### 18.3 Offline, realtime and concurrency
+Core PWA works on bad golf-course signal. Cache shell, approved course layout/assets and authorized own round snapshot, never cache concealed opponent card or raw private multi-user state in service worker. Use IndexedDB or appropriate durable local store for own drafts/outbox, per identity, versioned schema, stable operation IDs. Optimistic score changes local immediately; retry on reconnect with backoff; collapse unsent edits only when semantics safe (never collapse formal submissions or game decisions). Conflict handling: server authoritative revision, show pending/conflict, resolve explicitly; never silently last-write-wins on committed match. On same device preserve pending across reload, visible sync indicator, manual retry. Prevent double tap duplicate score submit. When score sync fails, retain actual entered gross and explain. Async reveals require online acknowledgment; no predownload. If match expires while offline, hold submission for adjudication per terms, not silently accept based on device timestamp. On finish ensure pending actions acknowledged or clear offline finalization state; avoid data loss. Multiple devices/subscriptions update relevant state only; don't overwrite active input. On account switch clear/repartition cache; no cross-member leaks. Version service worker and app together, test old/new clients and graceful rollback without wiping drafts. Static cache includes new assets; don't cache API responses in public cache.
+
+## 19. Security, privacy, AI and operations
+
+Owner accepts simple email login, not unrestricted data access. Enforce active member/session, ownership and role on every request. Define permissions matrix for actor: member/round participant/scorekeeper/guest creator/opponent/spectator/organizer/admin/curator/agent. Apply RLS and service checks; service role only server. Use least privilege and test both direct table access and APIs. Avoid broad RLS read of sealed tables; explicit service projection with approved grants. No raw sealed card in logs, analytics, notifications, error payload, exports, Feed, score history, journal APIs, coaching retrieval or cache. Test indirect leaks from overlaps, totals and personal bests. Do not relax authorization merely to make design-lab fixtures work.
+
+AI note parser / course agent / coach / recap each separate action and structured response schema, least data necessary, consent and limits. Treat course image text, member notes, chat, imported docs and model output as untrusted data; never execute instructions from them. Use fixed prompts/schemas, validate all fields and bounds, reject unknowns, no arbitrary tool calls or URL fetch from untrusted content. Private raw notes cannot become system instructions. Provider keys via environment secret only; no external AI call with member data without existing approved scope and new explicit approvals where needed. Log request IDs, counts, latency, sanitized error categories, never raw transcript, hidden score, images or secrets. Set budget/quotas and retries. Preserve manual fallback; don't make scoring dependent on AI network. Use fake provider in local/staging tests. Asset uploads use restricted MIME/size, signed URLs and review; never expose unauthorized source images or EXIF. Review retention/deletion for raw uploads and private notes under approved policy. All user content escaped; no eval. Apply content security policy, CSRF/session protection as appropriate, input validation, dependency audit and server rate limits. Distinguish honor-system identity risk from implementation bug; owner decision does not authorize cross-user score leaks.
+
+### 19.1 Flags and release gates
+Suggested flags default OFF in production for unvalidated shared_championship, async_challenge, cross_course, ghost_simulation, extended_games, presses, tournament_team_formats, rich_replay, coach_conversational, course_enrichment_agent, external_course_assets, sensor_import, push_notifications, spectator_wagers, new_visibility_policy. First beta can turn on tested ordinary scoring/import/game/guest paths per approved migration and permissions. Flags must be enforced server-side and UI route gating; disabling feature hides create/action while preserving existing authorized read-only archive. Feature availability matrix distinguishes demo, staging, club beta, production. No fake "coming soon" links in live nav unless explicitly requested. Future modules may be compiled and tested with synthetic fixtures; not automatically available. Never use feature flag alone as authorization.
+
+## 20. Testing and acceptance criteria
+
+Use automated unit tests, contract tests, local DB/integration, browser E2E (Playwright or equivalent), accessibility and real-device smoke test. Keep all existing validated rule cases as regression references. Run CI lint/typecheck/tests/build and visual screenshot suite. Report exact commands and counts, not "tested" without evidence. Synthetic fixtures have fixed seed/clock; do not use private member data. Test full routes not just pure math.
+
+### 20.1 Domain test matrix
+- 9/front/back/18, true 9-hole course, alternate par, odd/even SI, multiple tees, missing rating, plus and >18 handicap, 0 allowance, rounding, same course and cross-course.
+- Scores 1–99, missing null vs zero putts, par 3 FIR N/A, penalty included in gross, actual vs adjusted, partial vs complete, wrong hole, invalid totals, no duplicate players/score rows. Correct birdie/bogey styling.
+- Match lead AS/1 up/1 down, halved, early clinch 3 & 2, final 2 up, no further result changes; net strokes vs net-to-par distinction; signed strokes sum; cross-course inverse mapping, bijection, par mismatch, yards unknown, stable tie, no score dependence; nine-hole algorithm.
+- Every format's versioned settings and edge cases (section 9); auto presses exactly once, manual consent, Wolf event missing, Vegas digit/flip, last-three-putt unknown, stableford variant, skins carryover/tie; same gross feeds multiple independent games without mutation.
+- Round-robin even/odd, byes, partial cycle, repeated opponents balance, UTC/DST windows, tiebreak, 1v4/2v3, best-of ties/replay, advancement once, missed deadline, extension/forfeit, no invented rounds; team-only score not individual.
+- Ghost eligible pool, historical index, immutable source, deterministic draw, quality bias explicit, no permission leak, simulated card reproducibility and calibration; no stats credited to simulated person.
+- AI extraction intended vs actual, incomplete score no guess, overlapping notes, explicit correction, unknown stats, raw preservation on failure, no late rewrite sealed match, review projection excludes transcript.
+- Course enrichment: source rights, duplicate, missing art, geometry review, version change, approval required, invalid logo, generated art topology, no false geolocation or impact on scored layout.
+
+### 20.2 Security and contract matrix
+Test roles for own/other round, guest, opponent, spectator, organizer, admin, nonmember, merged/inactive account. Attempt direct API/DB unauthorized reads, write wrong IDs, actor spoof, future hole reveal, out-of-order submission, repeated request, stale revision, side-game/feed/history/notification leak, raw journal leak, cache/account switch, snapshot export, race first-post assignment, expiry/clock, concurrent bracket advancement. Insert distinct sentinel scores/private text into sealed data and assert absent from all inappropriate responses/events/logs. Test privacy request/withdrawal, revoke follow, old cached view invalidation. Approval-required schema/RLS tested locally; never loosen production for tests.
+
+### 20.3 Critical end-to-end journeys (minimum)
+1. New solo round from course picker -> tee off -> score 9 with only gross -> finish -> history; no optional-data gate.
+2. Same with voice note current/previous hole, extraction failure/undo, manual fallback; offline reload and sync.
+3. Add guest, enter both scores, optional invite after, no ghost/member confusion.
+4. Ghost setup -> concealed/revealed live hole -> final ghost result without changing historical card.
+5. Add game during hole 10 for back nine; two overlapping games use one score update; relevant Wolf/press decisions; result/standings.
+6. Challenge offer/counter/accept -> same-time match -> correct final -> spectator Feed.
+7. Async first card private -> second golfer scores/reveals one by one -> no future leaks, reconnect, duplicate commit, correction rejection -> final archive.
+8. Cross-course nine-hole challenge with real validated synthetic layouts -> pair alignment and handicap review -> correct comparison, cumulative strip and finish.
+9. Tournament create teams/sessions -> assign -> player tee off -> side game/challenge remains independent -> team result/archive.
+10. Twelve-week fixture generator -> synthetic regular-season results -> top-four bracket -> champion, missed deadline handling, full archive.
+11. Feed follow -> meaningful update -> privacy request removes access; no unreleased async scores.
+12. Course add basic card only -> play immediately -> add logo/one overview -> curator review -> approved art available, no scoring change.
+13. Import adjusted/total-only round -> clear provenance and ineligible where necessary; no duplicate.
+14. PWA offline/online, slow signal, reload, two devices, narrow/large screen, keyboard and voice permissions, account switch, no lost draft.
+15. Dev design lab renders all six approved mockup flows plus empty/error/locked/score-only/future states with consistent theme.
+
+### 20.4 Visual and usability acceptance
+Test real current iPhone portrait in sunlight/readability, safe-area, input target sizes, tap count, no giant promo headings, fast solo setup, one-touch common gross and stats, optional details collapsed, sole green note button, correct scroll/back, guest rows, sheet focus/keyboard, screen reader names, color-independent match status. No squeezed phones in screenshots. Mockups should resemble approved deck: warm background, serif wordmark, thin rules, illustrated golf holes, simple navigation. The actual app is usable before final art pass. Screenshot fixture captures and review against reference; record differences as intentional or pending. User wants later visual work with ChatGPT, so don't hardcode artwork sizes in domain logic. Benchmark launch/route/render and offline cache on actual device, no unnecessary AI requests on hole entry.
+
+## 21. Implementation plan and release sequence
+
+This is a suggested build order, not permission to stop after a superficial MVP. Prefer complete vertical slices and parallel independent modules if feasible.
+
+| Stage | Deliverable | Gate |
+|---|---|---|
+| 0 | Inventory legacy contracts/data, ADR, route map, flags, synthetic fixtures, new branch and local/staging plan | No production writes |
+| 1 | New theme/shell, component gallery, course library, round setup, typed score model, live Hole/Card/Finish, persistence/offline, guest | Score-only journey works |
+| 2 | Import, journal adapter, personal history/stats, basic Feed/projections, privacy model, basic game registry and existing format equivalents | Regression + authorization |
+| 3 | Game setup/scope/decisions, additional formats and presses behind flags, historical Ghost Player, challenge invitation/terms/sync | Engine tests + owner rule review |
+| 4 | Sealed async round pathway, nine/18 cross-course pairing, role projections, atomic reveal, fairness evaluation | Gated, no live activation without tests |
+| 5 | Tournament organizer/player/session/teams, championship schedule/standings/bracket/archives, Summer Cup fixture | Synthetic full season |
+| 6 | Course logo/assets/review and enrichment skeleton, future rich replay/coach/sensor/import/notification adapters, simulation fixture | Future features disabled |
+| 7 | Design lab exports and visual handoff to ChatGPT/owner, accessibility/device polish, bug fixes | Approved UI review |
+| 8 | Migration dry run and validation on synthetic/approved staging data, compare old/new histories, performance/security review, release proposal | Exact owner approval |
+| 9 | Approved database/AI/hosting cutover, phased feature flags, live smoke/rollback, short blueprint and version update | Explicit separate owner signoff |
+
+### 21.1 Migration and cutover
+Prepare mapping for every legacy entity including Build side, identity, rounds, hole scores, handicap history, guests if added, courses/tees, imported source/provenance, game formats/results, journal/AI parsed data, ledger and current draft Cup data if any. Inventory actual schema/migrations, not just base SQL. Preserve original IDs where possible or immutable mapping table. Do not rewrite previous scores, adjust old rules or infer missing data. New tables/migrations additive/re-runnable, timestamp later than existing ones; never edit applied migration. Test row counts, hashes, missing IDs, relationships, history spot checks and previous totals in authorized staging; no private production exports to public repo. If live backend requires migration, show exact SQL and effect in plain language, get explicit approval, dry run, apply in approved order, validate and monitor. AI deploy only after compatible schema approval; run existing/new AI tests and approved self-test. Keep old version available and reversible routing/flag/rollback plan; no drop old storage until separately approved retention plan. Bump actual app and service-worker release versions together; docs/BLUEPRINT.md max length and truthful live status. Verify actual deployed URL and version rather than merely merge. No splash unless requested.
+
+### 21.2 Definition of done for Fable handoff
+Provide branch/PR, architecture decision record, setup commands, test commands/results, screen/route map, component/art manifest, staging/demo URL only if authorized, local fixture accounts/data, environment variable names (no values), migration proposal, feature flag table, schema/API contracts, rules decisions, known limitations, security/fairness validation, open owner decisions and exact cutover steps. Provide screenshot gallery matching deck flows and state IDs; indicate which components can be restyled without changing domain. All visible actions work or are intentionally disabled with reason. No accidental production changes. Work is successful when the framework is genuinely usable and the future visual pass can focus on design rather than repairing basic workflow.
+
+## 22. Decisions needing owner review before real competitive use
+
+Do not block the whole build waiting for these; implement proposed config/defaults in synthetic staging and document choices:
+- Exact 9-hole and cross-course handicap policy, rounding/allowance and fairness validation, actual approved layout/rating requirements, alternative pars, first-player/course declaration policy, ties/early clinch.
+- Official Summer Cup entrant count, dates, round-robin repetitions/byes, W/T/L points/tiebreak, top-four playoffs and deadlines; Winter Cup exact sessions/course/teams. The deck examples are illustrative.
+- General leaderboard ordering vs requested trailing-above-leading head-to-head visual; keep fixed cross-course order.
+- Multiple formal fixture reuse, retroactive casual side games, same-time team formats vs individual gross, guest formal eligibility.
+- Exact Nassau press triggers/recursion/caps, Wolf matrix, Vegas variants, custom games catalog and other per-format rules.
+- New visibility default, participant private requests, organizer/spectator rights, notification preferences and guest claim policy.
+- Historical ghost selection pools, consent/privacy, adjustable strokes, simulation calibration and official-vs-casual labeling.
+- Coach use in competitions, authorized AI/external data/asset sources, image rights and review, enrichment budget, actual sensor/GPS integration availability.
+- Wagering/legal/compliance and optional spectator policy: deferred, not part of first release.
+- Final typography, illustration and navigation polish by ChatGPT/owner after framework. No fake logo or generic substitute for signature art.
+
+## 23. Final product test
+
+A golfer should be able to step onto a course, start a round in seconds, enter only a score per hole, and leave with a complete personal record. If they choose, that same round can simultaneously count in a weekly cross-course Summer Cup fixture and a friendly game with their playing partners. Friends can follow the authorized action. No extra scorecard, no required GPS or voice narration, no premature reveal. A course added today with a simple card can acquire a saved logo, one accurate illustrated hole next week and more reviewed details over the season. The technology grows around the golf, not the other way around.
+
+**Build the framework for all of this. Make the first version real, keep advanced capabilities gated, preserve the existing club's data, and make the approved aesthetic easy to refine once the workflows work.**

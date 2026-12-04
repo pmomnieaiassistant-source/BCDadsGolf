@@ -1,73 +1,104 @@
 # The Press V2: build status and what needs the owner's approval
 
-Last updated: 2026-12-04. Branch `claude/confident-franklin-tpm57t`. Code in `v2/`; nothing here is deployed.
+Last updated: 2026-12-04. Branch `claude/confident-franklin-tpm57t`. Code in `v2/`. **Nothing here is deployed**,
+no live database has been touched, and V1 is unchanged.
 
 ## How to run it
 
 ```
 cd v2
 npm install
-npx vitest run          # unit tests (domain, games, rounds, challenges, auth rules)
+npx vitest run          # every test (the database tests need PGlite, see below)
 npx tsc -b              # type check
 npm run dev             # http://localhost:5173/#/play   and   #/design-lab (dev only)
-npx vite build          # static build in v2/dist
+npx vite build          # the app, as static files in v2/dist
+npm run build:edge      # the two server functions, bundled in v2/dist-edge
 ```
 
-The database tests need PGlite: `PGLITE_DIR=/path/to/node_modules/@electric-sql/pglite npx vitest run tests/db`.
-Without it they are skipped, not failed. The browser walk-through is `tests/e2e/flow.cjs` (see the comment at its top).
+The database tests run on an in-process Postgres (PGlite 0.6.0), installed outside `package.json`:
+`PGLITE_DIR=/path/to/node_modules/@electric-sql/pglite npx vitest run`. Without it they are skipped, not failed.
+The browser walk-through is `node tests/e2e/flow.cjs` (screenshots go to the system temp folder, never the repo).
 
-Counts at this commit: 81 tests (72 unit, 9 real-Postgres), type check clean, build clean. The phone-width
-walk-through (setup, guest, game, scoring, card, standings, finish, reload) passed with no console errors and no sideways scroll.
+The GitHub workflow **V2 build and test** (`.github/workflows/v2-build.yml`) does all of the above on GitHub. It is
+started by hand only, reads the code and nothing else: no secrets, no database, no deploy. It keeps the built app
+and functions as a download for 14 days.
+
+**Counts at this commit:** 153 tests in 19 files (110 unit, 43 on real Postgres), type check clean, app build
+clean, function build clean. The phone-width walk-throughs (round from setup to finish and reload; course editor,
+past rounds, notes, Home, Feed and the follow view; the Club admin screen) passed with no console errors and no
+sideways scroll.
 
 ## What is built
 
 | Area | Where | State |
 |---|---|---|
-| Golf core: handicaps (plus, 9-hole, allowance), stroke allocation, layouts, slash holes, scores, match engine | `src/domain/golf` | Done, tests use V1's hand-worked numbers |
-| Games: match, stroke, skins, Nassau with presses, Stableford, Vegas, Wolf, Snake (points only) | `src/domain/games` | Done; picker explains why a game is unavailable |
+| Golf core: handicaps (plus, 9-hole, allowance), stroke allocation, layouts, slash holes, scores, match engine | `src/domain/golf` | Done; tests use V1's hand-worked numbers |
+| Games: match, stroke, skins, Nassau with presses, Stableford, Vegas, Wolf, Snake (points only) | `src/domain/games` | Done; the picker explains why a game is unavailable |
 | Round: one gross per player and hole, audited, idempotent commands, games on part of a round, finish review | `src/domain/round` | Done |
-| Local backend (IndexedDB), offline outbox | `src/data` | Done; the server backend is not written yet (needs the staging project) |
-| Screens: Play, setup, Hole, Card, Games, Standings, Finish, Home | `src/screens` | Done for solo and casual rounds on one phone |
-| Cross-course pairing, sealed async match, round robin, standings, bracket | `src/domain/competition` | Engines done and tested |
-| Challenges: offer, counter, accept, mutual change, declare, result, expiry | `src/domain/competition/challenge.ts` | Engine done; inbox screens not yet |
-| Ghost player from a past round (pool with reasons, seeded draw, read-only, reveal after each hole) | `src/domain/ghost`, round screens | Done; in the design lab, flag off |
-| Sealed chase screen, cross-course card | `src/screens/Match.tsx` | In the design lab |
-| Invitation-only membership (SQL, row level security) | `v2/db/migrations` | Done, 9 tests on real Postgres |
-| Sign in, forgot password, accept invitation, check email, new password, suspended | `src/screens/Auth.tsx` | In the design lab against a fake |
-| Design lab with synthetic fixtures | `#/design-lab` (dev only) | Round states, ghost, auth, chase, cross-course |
+| Screens: Play, setup, Hole, Card, Games, Standings, Notes, Finish | `src/screens` | Done |
+| Phone backend (IndexedDB) and offline queue | `src/data/local.ts` | Done |
+| **Server backend**: the same screens against the real schema, with the offline queue replayed safely | `src/data/server.ts` | Done; tested against the SQL on real Postgres |
+| **Database** (`press` schema): invitation-only members, courses, handicap history, rounds, scores, games, ghosts, challenges, sealed matches, past rounds, notes, Feed, admin reads | `db/migrations` (six files) | Done; row level security, members read only what they may, every write goes through a checked function |
+| Sign in, forgot password, accept invitation, check email, new password, suspended | `src/screens/Auth.tsx` | Done; wired to Supabase sign-in |
+| Installable app that opens with no signal and updates safely | `public/`, service worker | Done |
+| **Compete server function** (challenges and sealed matches) behind one checked door | `server/compete.ts`, `server/http.ts` | Done; tested over HTTP against real Postgres |
+| **Invite server function**: an admin invites by email; the link works once, for 7 days, for that address only | `server/invite.ts` | Done; the link never leaves the server except in the email |
+| **Club admin** (`#/home/club`, admins only): invite, answer requests to join, resend or cancel invitations, suspend or restore members; the owner can make or remove admins | `src/screens/Club.tsx` | Done |
+| Course editor: add a course, add a tee to an existing course (a new version, so played rounds keep theirs) | `src/screens/CourseEditor.tsx` | Done; it never guesses a missing value |
+| Past rounds: add one by total or hole by hole, with where it came from; a warning when it looks like one already saved | `src/screens/Import.tsx` | Done |
+| Home: profile, handicap index history, your stats (18 and 9 holes counted apart, partial rounds not averaged), round history with year and course filters, round detail | `src/screens/Home.tsx` | Done |
+| Private round notes (a pencil on the Hole screen and a Notes tab; only you can read them; they queue with no signal) | `src/components/Journal.tsx` | Done; typed notes only (the AI reading of notes is a later step, flag off) |
+| Feed: club rounds, live and finished, with a read-only follow view | `src/screens/Feed.tsx` | Done; **flag off**. Private rounds and sealed matches never appear |
+| Ghost player from a past round (pool with reasons, seeded draw, read-only, revealed hole by hole) | `src/domain/ghost`, setup | Done; **flag off** |
+| Compete: challenge inbox, offer, counter, accept, declare, sealed chase, cross-course card | `src/screens/Compete.tsx`, `Match.tsx` | Done; **flag off** |
+| Season standings, fixtures and knockout bracket | `src/domain/competition`, `src/screens/Season.tsx` | Engines and views done; **flag off** |
+| Design lab with made-up golfers | `#/design-lab` (dev builds only) | Every screen above in its states |
 
-Feature flags (`src/app/flags.ts`) keep ghost play, challenges, sealed play, cross-course, tournaments, championships,
-Feed, AI notes and wagering **off**. Wagering has no code path at all.
+Feature flags (`src/app/flags.ts`) keep ghost play, challenges, sealed play, cross-course, tournaments,
+championships, Feed, AI notes and wagering **off**. Wagering has no code path at all.
 
 ## Not built yet
 
-Ghost setup screens (the engine is done), simulated golfers, challenge inbox screens, Feed, tournaments and championship screens, course library editing, round import, voice journal, the
-Supabase backend adapter, the service worker and offline caching of the app shell, artwork. Real fonts are not
-bundled yet (the app uses serif fallbacks, so it makes no external font requests).
+- Feed chat and reactions (the Feed shows rounds only).
+- AI reading of round notes, Coach and round summaries.
+- Simulated golfers, championship screens, the season admin (creating a season and entering fixtures).
+- Scorecard photo scan for courses and past rounds.
+- Bundled fonts (the app uses serif fallbacks, so it makes no outside font requests) and final artwork.
+
+## Known limits
+
+- The ghost's random draw is seeded on the phone. Fine for friendly play; a challenge never uses it.
+- If two phones change the same hole at once, the last one wins. Every change is kept in the audit history.
+- The server's ghost pool uses app rounds only; past rounds added by hand are ghosts on the phone backend only.
+- A sealed match's first poster can reopen their round. The sealed card they posted is what the match uses.
+- On a long Hole screen the pencil button can sit over content while scrolling; a spacer clears the end of the page.
 
 ## Needs your approval before anything goes live
 
-None of these has been done, and none will be without a clear yes in the chat for that exact step.
+None of these has been done, and none will be without a clear yes in the chat for **that exact step**.
 
-1. **A new Supabase project for V2 staging.** V2 uses a fresh database (`press` schema). It must not share the V1 project.
-2. **Auth settings on that project:** email and password on, public sign-ups **off**, email confirmation on, a
-   short recovery link expiry. Without sign-ups off, the database still gives an uninvited account no access, but
-   it is cleaner to block it at the door too.
-3. **Create the empty member and invitation tables** on the staging project (the setup script
-   `v2/db/migrations/20270101000000_identity.sql`). This moves no one: V2 starts fresh and every member joins by
-   invitation (owner's decision, 2026-12-04). The script lives outside `supabase/migrations` on purpose, so the
-   existing `Database migrate` workflow can never apply it to V1.
-4. **Bootstrapping the owner account** (one server-side call, `press.bootstrap_owner`, with your verified email).
-   It works once and refuses after that.
-5. **An invitation email sender** (an edge function that sends the link). Until then an admin can copy the link.
-6. **A build and deploy workflow for `v2/`** to a separate Pages path or domain. V1 stays as it is.
-7. Later, separately: the rounds and competition tables, turning on each flagged feature, and any real-member data.
+1. **A new Supabase project for V2 staging.** V2 uses a fresh database (`press` schema). It must not share the V1
+   project.
+2. **Sign-in settings on that project:** email and password on, public sign-ups **off**, email confirmation on,
+   a short recovery link expiry, and the V2 app address on the redirect allowlist (it is `PRESS_APP_URL` below).
+3. **Create the V2 tables on staging only**, by running the six files in `v2/db/migrations` in order:
+   identity (`20270101000000`), rounds (`…010000`), compete (`…020000`), app reads (`…030000`),
+   history (`…040000`), admin (`…050000`). They create empty tables and move no one: V2 starts fresh and every
+   member joins by invitation (your decision, 2026-12-04). They live outside `supabase/migrations` on purpose, so
+   the existing `Database migrate` workflow can never apply them to V1.
+4. **Make you the owner** (one server-side call, `press.bootstrap_owner`, with your email). It works once and
+   refuses after that.
+5. **Deploy the two server functions**, `compete` and `invite`, with two settings: `PRESS_APP_ORIGINS` (the V2
+   app's address, for the browser check) and `PRESS_APP_URL` (where the invitation link points). Invite uses the
+   platform's own service key only to send the email; that key is never in the repo or the app.
+6. **Publish the V2 app** to its own Pages path or domain. V1 stays where it is.
+7. Later, one at a time: turning on each flagged feature.
 
 ## Open questions for you
 
-- Leaderboard direction: the spec asks to confirm whether head-to-head summaries list the trailing player first.
-  The app currently lists the leader first in standings and keeps each course in its natural order on cross-course cards.
-- Tie in a challenge: the terms offer "halved" or "playoff". How should a playoff work (sudden death on the next
-  hole, or a replay)?
-- Slash holes and ratings: in V2, choosing the longer par for a round does not yet change the course handicap.
-  V1 used the long layout's rating when one was recorded. Keep that rule?
+- **Leaderboard direction:** the spec asks whether head-to-head summaries list the trailing player first. The app
+  lists the leader first in standings and keeps each course in its natural order on cross-course cards.
+- **A tied challenge:** the terms offer "halved" or "playoff". How should a playoff work: sudden death on the
+  next hole, or a replay?
+- **Slash holes and ratings:** choosing the longer par for a round does not yet change the course handicap in V2.
+  V1 used the long layout's rating when one was recorded (and an estimate otherwise). Keep that rule?

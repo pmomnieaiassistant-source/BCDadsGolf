@@ -83,7 +83,7 @@ jobs:
           psql -qAt -c "select 'Storage bucket ' || b.id || ': ' || (select count(*) from storage.objects o where o.bucket_id = b.id) || ' files' from storage.buckets b order by 1"
           psql -qAt -c "select 'Sign-in accounts: ' || count(*) || ' (V1 members or anonymous: ' || count(*) filter (where is_anonymous or id in (select id from public.members)) || ')' from auth.users"
           psql -qAt -c "select 'V2 members (must be 0 before accounts are removed): ' || count(*) from press.members"
-          psql -qAt -v m="$V1_MIGRATIONS" -c "select 'Migration history rows: ' || count(*) || ' (V1: ' || count(*) filter (where version = any(:'m'::text[])) || ')' from supabase_migrations.schema_migrations" 2>/dev/null || echo "Migration history: none"
+          psql -qAt -v m="$V1_MIGRATIONS" <<< "select 'Migration history rows: ' || count(*) || ' (V1: ' || count(*) filter (where version = any(:'m'::text[])) || ')' from supabase_migrations.schema_migrations" 2>&1 || echo "Migration history: not readable"
           echo "== Server functions =="
           curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/functions" | jq -r '.[].slug' | sort
           echo "== Function settings (names only) =="
@@ -95,7 +95,7 @@ jobs:
           set -euo pipefail
           [ "$(psql -qAt -c 'select count(*) from press.members')" = "0" ] || { echo "Stopped: V2 already has members, so sign-in accounts will not be removed."; exit 1; }
 
-          bad=$(psql -qAt -v t="$V1_TABLES" -c "select count(*) from pg_constraint c join pg_class r on r.oid = c.confrelid where c.contype = 'f' and r.relnamespace = 'public'::regnamespace and r.relname = any(:'t'::text[]) and not exists (select 1 from pg_class o where o.oid = c.conrelid and o.relnamespace = 'public'::regnamespace and o.relname = any(:'t'::text[]))")
+          bad=$(psql -v ON_ERROR_STOP=1 -qAt -v t="$V1_TABLES" <<< "select count(*) from pg_constraint c join pg_class r on r.oid = c.confrelid where c.contype = 'f' and r.relnamespace = 'public'::regnamespace and r.relname = any(:'t'::text[]) and not exists (select 1 from pg_class o where o.oid = c.conrelid and o.relnamespace = 'public'::regnamespace and o.relname = any(:'t'::text[]))")
           [ "$bad" = "0" ] || { echo "Stopped: a table outside V1 refers to a V1 table."; exit 1; }
           out=$(psql -v ON_ERROR_STOP=1 -qAt -v t="$V1_TABLES" -v f="$V1_FNS" -f .github/v1-outside-deps.sql)
           [ "$out" = "none" ] || { echo "Stopped: something outside V1 uses V1: $out"; exit 1; }

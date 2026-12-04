@@ -4,14 +4,17 @@
 // never dropped silently. Resending is safe: every function on the server ignores a request id it has seen.
 import { formatById } from '../domain/games/registry';
 import { startRound as buildRound, RoundError, type Round, type RoundDraft } from '../domain/round/round';
-import type { Course, Me, PressBackend, RoundCommand, RoundListItem } from './backend';
+import type { Course, Me, NewCourseCard, PressBackend, RoundCommand, RoundListItem } from './backend';
+import type { ImportDraft, ImportedRound, IndexEntry } from '../domain/history/history';
+import { upsertNote, type JournalNote } from '../domain/journal/journal';
+import { feedItem, orderFeed, type FeedItem } from '../domain/feed/feed';
 import type { KV } from './kv';
 import type { PastRound } from '../domain/ghost/ghost';
 import { applyCommand } from './local';
 import { Outbox, type Queued, type SendResult } from './outbox';
 import { RpcError, type Rpc } from './rpc';
 
-export type SyncCommand = RoundCommand | { type: 'start'; requestId: string; draft: RoundDraft };
+export type SyncCommand = RoundCommand | { type: 'start'; requestId: string; draft: RoundDraft } | { type: 'note'; requestId: string; note: JournalNote };
 
 const SCORE_FIELDS = ['gross', 'putts', 'penalties', 'bunkerShots', 'teeDirection', 'teeOutcome'] as const;
 
@@ -134,6 +137,53 @@ export class ServerBackend implements PressBackend {
     });
   }
 
+  /** Needs a signal: the library is shared, so a card is checked by the server before anyone can play it. */
+  async addCourse(c: NewCourseCard): Promise<Course> {
+    const res = await this.rpc.call<{ courseId: string }>('save_course_card', { p_course: c.courseId ?? null, p_name: c.name, p_place: c.place, p_tee: c.teeName, p_holes: c.holes, p_rating: c.rating, p_slope: c.slope });
+    const found = (await this.courses()).find((x) => x.id === res.courseId);
+    if (!found) throw new RpcError('server', 'The course was saved but could not be read back. Try again in a moment.', true);
+    return found;
+  }
+
+  async imports(): Promise<ImportedRound[]> {
+    const xs = await this.cached('imports', () => this.rpc.call<ImportedRound[]>('my_imports'));
+    return xs.map((x) => ({ ...x, playDate: String(x.playDate).slice(0, 10), indexAtPlay: x.indexAtPlay == null ? null : Number(x.indexAtPlay) }));
+  }
+  async saveImport(d: ImportDraft): Promise<ImportedRound> {
+    const { holes: _ignored, ...rest } = d; // the server copies the card from the library itself
+    void _ignored;
+    const x = await this.rpc.call<ImportedRound>('save_import', { p: rest });
+    return { ...x, playDate: String(x.playDate).slice(0, 10), indexAtPlay: x.indexAtPlay == null ? null : Number(x.indexAtPlay) };
+  }
+  async removeImport(id: string) { await this.rpc.call('remove_import', { p_id: id }); }
+
+  async indexHistory(): Promise<IndexEntry[]> {
+    const xs = await this.cached('hcp', () => this.rpc.call<IndexEntry[]>('my_index_history'));
+    return xs.map((x) => ({ ...x, index: Number(x.index), effectiveOn: String(x.effectiveOn).slice(0, 10) }));
+  }
+
+  async feed(): Promise<FeedItem[]> {
+    const xs = await this.rpc.call<Array<{ updatedAt: string; round: Round }>>('club_feed', { p_limit: 30 });
+    return orderFeed(xs.map((x) => feedItem(x.round, x.updatedAt)).filter((x) => x !== null));
+  }
+
+  /** Notes are written on the course, often with no signal: kept on the phone and sent with the round's other changes. */
+  async journal(roundId: string): Promise<JournalNote[]> {
+    const key = `journal:${roundId}`;
+    if ((await this.outbox.pending()).some((q) => q.roundId === roundId && q.command.type === 'note')) return JSON.parse((await this.kv.get(key)) ?? '[]') as JournalNote[];
+    return this.cached(key, () => this.rpc.call<JournalNote[]>('my_journal', { p_round: roundId }));
+  }
+  saveNote(n: JournalNote) {
+    return this.serial(async () => {
+      const key = `journal:${n.roundId}`;
+      const next = upsertNote(JSON.parse((await this.kv.get(key)) ?? '[]') as JournalNote[], n);
+      await this.kv.set(key, JSON.stringify(next));
+      await this.outbox.enqueue(n.roundId, { type: 'note', requestId: `note:${n.id}:${n.updatedAt}`, note: n }, this.now());
+      await this.flushNow();
+      return next;
+    });
+  }
+
   /** Send everything waiting, in order. Call when the app comes back online or to the front. */
   sync() { return this.serial(() => this.flushNow()); }
 
@@ -207,5 +257,6 @@ export function toCall(roundId: string, c: SyncCommand): [string, Record<string,
     case 'addGame': return ['add_game', { p_round: roundId, p_game: c.gameId, p_format: c.formatId, p_ruleset: formatById(c.formatId)?.rulesetVersion ?? c.formatId, p_settings: c.settings ?? {}, p_players: c.playerIds, p_holes: c.holeIds ?? null, p_request: c.requestId }];
     case 'gameEvent': return ['add_game_event', { p_round: roundId, p_game: c.gameId, p_event: c.event, p_request: c.requestId }];
     case 'status': return ['set_round_status', { p_round: roundId, p_status: c.status, p_request: c.requestId }];
+    case 'note': return ['save_journal_note', { p_id: c.note.id, p_round: roundId, p_hole: c.note.holeId, p_body: c.note.text }];
   }
 }

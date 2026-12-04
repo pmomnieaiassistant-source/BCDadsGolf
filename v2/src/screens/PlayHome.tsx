@@ -16,7 +16,7 @@ export function PlayHome() {
           <span aria-hidden="true">›</span>
         </a>
       ))}
-      <div className="btns" style={{ margin: '12px 0' }}><a className="btn primary block" href="#/play/new">Start a round</a></div>
+      <div className="btns" style={{ margin: '12px 0' }}><a className="btn primary block" href="#/play/new">Start a round</a><a className="btn quiet block" href="#/play/import">Add a past round</a></div>
       {error && <p className="problem">{error}</p>}
       <h2>Recent rounds</h2>
       {data && !past.length && <Empty title="No finished rounds yet"><p className="small">Rounds you finish on this phone show up here.</p></Empty>}

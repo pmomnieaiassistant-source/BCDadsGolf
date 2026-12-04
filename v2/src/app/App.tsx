@@ -11,6 +11,9 @@ import { Setup } from '../screens/Setup';
 import { RoundScreen } from '../screens/Round';
 import { HomeScreen } from '../screens/Home';
 import { ComingLater } from '../screens/ComingLater';
+import { FeedScreen } from '../screens/Feed';
+import { CourseEditor, CourseSaved } from '../screens/CourseEditor';
+import { ImportRound } from '../screens/Import';
 import { DesignLab } from '../design-lab/DesignLab';
 import { UpdateBar } from '../pwa/update';
 import type { CompetePort } from '../data/compete';
@@ -44,11 +47,16 @@ export function App({ backend, compete }: { backend?: PressBackend; compete?: Co
   const inRound = route[0] === 'play' && route[1] === 'round';
   let screen;
   if (top === 'design-lab' && FLAGS.designLab) screen = <DesignLab route={route.slice(1)} />;
+  else if (top === 'feed' && FLAGS.feed) screen = <FeedScreen route={route.slice(1)} />;
   else if (top === 'feed') screen = <ComingLater title="Feed" text="Following friends’ rounds, results and the clubhouse chat will appear here once the club’s shared server is set up." />;
   else if (top === 'compete' && FLAGS.challenges && compete) screen = <CompeteArea port={compete} route={route.slice(1)} />;
   else if (top === 'compete') screen = <ComingLater title="Compete" text="Challenges, tournaments and the season are built and tested, and are switched off until the owner turns them on." />;
   else if (top === 'home') screen = <HomeScreen route={route.slice(1)} />;
   else if (route[1] === 'new') screen = <Setup />;
+  else if (route[1] === 'import') screen = <ImportRound />;
+  else if (route[1] === 'courses' && route[2] === 'new') screen = <CourseEditor />;
+  else if (route[1] === 'courses' && route[2] && route[3] === 'tees') screen = <CourseEditor courseId={route[2]} back={`#/play/courses/${route[2]}/saved`} />;
+  else if (route[1] === 'courses' && route[2] && route[3] === 'saved') screen = <CourseSaved courseId={route[2]} />;
   else if (inRound) screen = <RoundScreen id={route[2]!} tab={route[3] ?? 'hole'} arg={route[4]} />;
   else screen = <PlayHome />;
   return (

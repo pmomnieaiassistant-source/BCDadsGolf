@@ -174,3 +174,21 @@ table.sc.standings th:first-child, table.sc.standings td:first-child { position:
 .bk-m { margin: 0; padding: 8px 10px; }
 .bk-p { padding: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bk-p.won { font-weight: 700; }
+
+/* Course editor: a compact hole table that fits a phone */
+table.sc.edit { width: 100%; }
+table.sc.edit select, table.sc.edit input { width: 100%; min-height: 40px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--card); font: 16px var(--ui); padding: 0 6px; }
+table.sc.edit tr.has-problem td, table.sc.edit tr.has-problem th { background: color-mix(in srgb, var(--rust) 10%, transparent); }
+.has-problem input, .has-problem select { border-color: var(--rust); }
+table.sc.edit th:first-child, table.sc.edit td:first-child { min-width: 44px; }
+
+/* Journal: the one green pencil and private notes */
+.fab { position: fixed; right: max(16px, calc(50vw - 264px)); bottom: calc(84px + env(safe-area-inset-bottom)); width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--green); color: #fff; display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0, 0, 0, .22); z-index: 5; }
+.fab svg { width: 24px; height: 24px; }
+.field textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--card); font: 17px/1.4 var(--ui); resize: vertical; }
+button.note { display: block; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--rule); background: none; padding: 10px 0; font: 16px/1.4 var(--text, var(--ui)); white-space: pre-wrap; color: var(--ink); }
+button.note:first-of-type { border-top: 0; }
+a.feed-card { display: block; color: inherit; text-decoration: none; }
+a.feed-card ul.lines { list-style: none; margin: 6px 0; padding: 0; }
+table.sc.edit td:nth-child(2) select, table.sc.edit td:nth-child(3) select { min-width: 64px; }
+table.sc.edit td:nth-child(4) { width: 34%; }

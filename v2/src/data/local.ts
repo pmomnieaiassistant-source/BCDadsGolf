@@ -2,8 +2,13 @@
 // security boundary; sealed competition, invitations and anything shared needs the server backend.
 import { addGame, addGameEvent, choosePar, RoundError, setScore, setStatus, startRound, type Round, type RoundDraft } from '../domain/round/round';
 import { COURSES } from '../domain/fixtures/library';
-import type { Course, Me, PressBackend, RoundCommand, RoundListItem } from './backend';
+import type { Course, Me, NewCourseCard, PressBackend, RoundCommand, RoundListItem } from './backend';
 import type { PastRound } from '../domain/ghost/ghost';
+import { checkImport, duplicateOf, finishImport, type ImportDraft, type ImportedRound, type IndexEntry } from '../domain/history/history';
+import { upsertNote, type JournalNote } from '../domain/journal/journal';
+import { feedItem, orderFeed } from '../domain/feed/feed';
+import { teeOf } from '../domain/courses/editor';
+import { validateHoles } from '../domain/golf/layout';
 import type { KV } from './kv';
 
 export function applyCommand(r: Round, actor: string, c: RoundCommand): Round {
@@ -43,13 +48,85 @@ export class LocalBackend implements PressBackend {
   }
 
   async saveMe(p: Partial<Pick<Me, 'name' | 'index'>>) {
-    const m = { ...(await this.me()), ...p };
+    const before = await this.me();
+    const m = { ...before, ...p };
     if (!m.name.trim()) throw new Error('Your name cannot be blank.');
     await this.kv.set('me', JSON.stringify(m));
+    if (p.index !== undefined && p.index !== null && p.index !== before.index) {
+      const now = new Date().toISOString();
+      await this.kv.set('hcp', JSON.stringify([...(await this.indexHistory()), { index: p.index, effectiveOn: now.slice(0, 10), source: 'self', recordedAt: now } satisfies IndexEntry]));
+    }
     return m;
   }
 
-  async courses() { return this.library; }
+  async indexHistory(): Promise<IndexEntry[]> { return JSON.parse((await this.kv.get('hcp')) ?? '[]') as IndexEntry[]; }
+
+  private async custom(): Promise<Course[]> {
+    return Promise.all((await this.kv.keys('course:')).map(async (k) => JSON.parse((await this.kv.get(k))!) as Course));
+  }
+  async courses() { return [...this.library, ...(await this.custom()).sort((a, b) => a.name.localeCompare(b.name))]; }
+
+  addCourse(c: NewCourseCard) {
+    return this.serial(async () => {
+      const problems = validateHoles(c.holes);
+      if (problems.length) throw new Error(problems[0]!.message);
+      const all = await this.courses();
+      let course: Course;
+      if (c.courseId) {
+        const found = (await this.custom()).find((x) => x.id === c.courseId);
+        if (!found) throw new Error(this.library.some((x) => x.id === c.courseId) ? 'The sample courses cannot be changed.' : 'No such course.');
+        course = found;
+      } else {
+        if (all.some((x) => x.name.trim().toLowerCase() === c.name.trim().toLowerCase())) throw new Error('That course is already in the library.');
+        course = { id: this.uuid(), name: c.name, place: c.place, tees: [], verified: false };
+      }
+      // Same tee name again: a corrected card (a new version). Rounds already played keep the card they used.
+      const same = course.tees.filter((t) => t.tee.name.toLowerCase() === c.teeName.toLowerCase());
+      const version = same.length ? Math.max(...same.map((t) => Number(/-v(\d+)$/.exec(t.layoutId ?? '')?.[1] ?? 1))) + 1 : 1;
+      const layoutId = `${course.id}-${c.teeName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-v${version}`;
+      const tee = teeOf(layoutId, c.teeName, c.holes, c.rating, c.slope);
+      const entry = { tee: tee ?? { teeId: layoutId, name: c.teeName, holes: (c.holes.length === 9 ? 9 : 18) as 9 | 18, rating: 0, slope: 0, par: c.holes.reduce((a, h) => a + h.par, 0) }, holes: c.holes, layoutId, unrated: !tee };
+      const next: Course = { ...course, verified: false, tees: [...course.tees.filter((t) => t.tee.name.toLowerCase() !== c.teeName.toLowerCase()), entry] };
+      await this.kv.set(`course:${next.id}`, JSON.stringify(next));
+      return next;
+    });
+  }
+
+  async imports(): Promise<ImportedRound[]> {
+    const xs = await Promise.all((await this.kv.keys('import:')).map(async (k) => JSON.parse((await this.kv.get(k))!) as ImportedRound));
+    return xs.sort((a, b) => (a.playDate < b.playDate ? 1 : -1));
+  }
+
+  saveImport(d: ImportDraft) {
+    return this.serial(async () => {
+      const problems = checkImport(d, new Date().toISOString().slice(0, 10));
+      if (problems.length) throw new Error(problems[0]!.message);
+      const dup = duplicateOf(d, await this.imports());
+      if (dup?.kind === 'same') throw new Error('That round from the same record is already saved.');
+      const x = finishImport(d, new Date().toISOString());
+      await this.kv.set(`import:${x.id}`, JSON.stringify(x));
+      return x;
+    });
+  }
+
+  async removeImport(id: string) { await this.kv.del(`import:${id}`); }
+
+  async journal(roundId: string): Promise<JournalNote[]> { return JSON.parse((await this.kv.get(`journal:${roundId}`)) ?? '[]') as JournalNote[]; }
+
+  saveNote(n: JournalNote) {
+    return this.serial(async () => {
+      if (!(await this.round(n.roundId))) throw new Error('That round is not on this phone.');
+      const next = upsertNote(await this.journal(n.roundId), n);
+      await this.kv.set(`journal:${n.roundId}`, JSON.stringify(next));
+      return next;
+    });
+  }
+
+  /** On this phone alone the feed is your own rounds (nothing is shared without the club server). */
+  async feed() {
+    const rs = await Promise.all((await this.kv.keys('round:')).map(async (k) => JSON.parse((await this.kv.get(k))!) as Round));
+    return orderFeed(rs.map((r) => feedItem({ ...r, visibility: 'club' }, r.audit.at(-1)?.at ?? r.createdAt)).filter((x) => x !== null));
+  }
 
   async rounds() {
     const ks = await this.kv.keys('round:');
@@ -100,6 +177,10 @@ export class LocalBackend implements PressBackend {
         const withStats = r.holes.filter((h) => { const s = sc[h.id]; return s && (s.putts != null || s.teeOutcome !== 'unknown' || s.gir.source === 'explicit'); }).length;
         out.push({ id: r.id, ownerId: me.id, ownerName: p.name, playDate: r.playDate, layoutId, tee: r.layout.tee, holes: r.holes, indexAtPlay: p.index, gross, statsCoverage: withStats / Math.max(1, r.holes.length), source: 'app', shareable: r.visibility === 'club' });
       }
+    }
+    for (const x of await this.imports()) {
+      if (x.kind !== 'holes' || x.layoutId !== layoutId || !x.holes) continue;
+      out.push({ id: x.id, ownerId: me.id, ownerName: me.name, playDate: x.playDate, layoutId, tee: null, holes: x.holes, indexAtPlay: x.indexAtPlay, gross: x.gross ?? {}, statsCoverage: 0, source: 'import_holes', shareable: false });
     }
     return out;
   }

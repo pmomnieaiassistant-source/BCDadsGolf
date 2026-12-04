@@ -5,6 +5,9 @@ import type { GameEvent } from '../domain/games/types';
 import type { HoleScore } from '../domain/golf/types';
 import type { Round, RoundDraft } from '../domain/round/round';
 import type { PastRound } from '../domain/ghost/ghost';
+import type { ImportDraft, ImportedRound, IndexEntry } from '../domain/history/history';
+import type { JournalNote } from '../domain/journal/journal';
+import type { FeedItem } from '../domain/feed/feed';
 
 export interface Me { id: string; name: string; index: number | null }
 
@@ -22,6 +25,9 @@ export type RoundCommand =
   | { type: 'gameEvent'; requestId: string; gameId: string; event: GameEvent }
   | { type: 'status'; requestId: string; status: Round['status']; at: string };
 
+/** A card typed in by a member. courseId: add these tees to an existing course (same tee name = a corrected card). */
+export interface NewCourseCard { courseId?: string; name: string; place: string; teeName: string; holes: HoleSpec[]; rating: number | null; slope: number | null }
+
 export interface PressBackend {
   me(): Promise<Me>;
   saveMe(m: Partial<Pick<Me, 'name' | 'index'>>): Promise<Me>;
@@ -33,6 +39,19 @@ export interface PressBackend {
   watch(roundId: string, cb: (r: Round) => void): () => void;
   /** Finished rounds on this tee card that could be replayed as a ghost (with each one's scores). */
   ghostPool?(layoutId: string): Promise<PastRound[]>;
+  /** Add a course or a set of tees to the library. Old rounds keep the card they were played on. */
+  addCourse(c: NewCourseCard): Promise<Course>;
+  /** Your rounds from outside the app. */
+  imports(): Promise<ImportedRound[]>;
+  saveImport(d: ImportDraft): Promise<ImportedRound>; // idempotent on d.id (saving again edits it)
+  removeImport(id: string): Promise<void>; // only your own imports; app rounds are never removed this way
+  /** Your private notes for a round (nobody else can read them). Saving empty text removes a note. */
+  journal(roundId: string): Promise<JournalNote[]>;
+  saveNote(n: JournalNote): Promise<JournalNote[]>;
+  /** Your handicap index over time. */
+  indexHistory(): Promise<IndexEntry[]>;
+  /** Rounds the club can follow, live first. */
+  feed(): Promise<FeedItem[]>;
   /** Club members (server only; the local backend has just you). */
   members?(): Promise<Me[]>;
   /** Changes waiting for a signal, and ones the server refused (server only). */

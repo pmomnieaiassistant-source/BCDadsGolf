@@ -12,11 +12,14 @@ import { markOf, quickScores, toParText } from '../domain/golf/scores';
 import type { HoleScore, HoleSpec } from '../domain/golf/types';
 import { canWrite, finishReview, gameResult, ghostGross, nextHole, participantSummary, type Participant, type Round } from '../domain/round/round';
 import { ghostLabel } from '../domain/ghost/ghost';
+import { NoteFab, NotesTab } from '../components/Journal';
 
 const grossAt = (r: Round, pid: string, holeId: string) => (r.ghosts?.[pid] ? ghostGross(r, pid, holeId) : r.scores[pid]?.[holeId]?.gross ?? null);
 const nameOf = (r: Round, p: Participant) => (r.ghosts?.[p.id] ? ghostLabel(r.ghosts[p.id]!) : p.name);
 
 type Send = (c: RoundCommand) => Promise<boolean>;
+/** Only golfers in the round keep a journal on it (a guest or ghost has no account). */
+const isPlayer = (r: Round, meId: string) => r.participants.some((p) => p.kind === 'member' && p.memberId === meId);
 /** Where this round's screens live (no leading #). The design lab mounts rounds under its own path. */
 const Base = createContext('');
 
@@ -49,7 +52,7 @@ export function RoundScreen({ id, tab, arg, basePath }: { id: string; tab: strin
   if (r === null) return <main><Top back="#/play" /><Empty title="This round is not on this phone"><p className="small">Rounds are kept on the phone that started them until the shared server is switched on.</p><a className="btn" href="#/play">Back to Play</a></Empty></main>;
 
   const base = '#' + (basePath ?? `/play/round/${r.id}`);
-  const tabs: Array<[string, string]> = [['hole', 'Hole'], ['card', 'Card'], ['games', 'Games'], ['standings', 'Standings'], ['finish', r.status === 'in_progress' ? 'Finish' : 'Round']];
+  const tabs: Array<[string, string]> = [['hole', 'Hole'], ['card', 'Card'], ['games', 'Games'], ['standings', 'Standings'], ...(isPlayer(r, me.id) ? [['journal', 'Notes'] as [string, string]] : []), ['finish', r.status === 'in_progress' ? 'Finish' : 'Round']];
   const ctx = `${r.layout.courseName}${r.layout.tee ? ` · ${r.layout.tee.name}` : ''}${r.holes.length === 9 && r.layout.holes.length === 18 ? (r.scope === 'front' ? ' · front 9' : ' · back 9') : ''}`;
   return (
     <Base.Provider value={base.slice(1)}>
@@ -62,6 +65,7 @@ export function RoundScreen({ id, tab, arg, basePath }: { id: string; tab: strin
       {tab === 'games' && <GamesTab r={r} meId={me.id} send={send} results={results} />}
       {tab === 'standings' && <StandingsTab r={r} results={results} />}
       {tab === 'finish' && <FinishTab r={r} meId={me.id} send={send} />}
+      {tab === 'journal' && isPlayer(r, me.id) && <NotesTab r={r} />}
       {status && <div className="status-line" role="status" style={status.bad ? { color: 'var(--rust)' } : undefined}>{status.text}</div>}
     </main>
     </Base.Provider>
@@ -155,6 +159,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
           ? <button className="btn" onClick={() => goHole(r.holes[idx + 1])}>Hole {r.holes[idx + 1]!.number} ›</button>
           : <a className="btn primary" href={`#${base}/finish`}>Finish</a>}
       </div>
+      {live && isPlayer(r, meId) && <><div style={{ height: 76 }} aria-hidden="true" /><NoteFab r={r} hole={hole} /></>}
       {more && <NumberSheet title={`${more.name}, hole ${hole.number}`} value={r.scores[more.id]?.[hole.id]?.gross ?? null} onClose={() => setMore(null)} onPick={async (v) => { if (await score(more, { gross: v })) setMore(null); }} />}
     </div>
   );
@@ -228,7 +233,10 @@ function Decision({ r, g, res, meId, send }: { r: Round; g: Round['games'][numbe
 
 // ------------------------------------------------------------------ Card
 
-function CardTab({ r }: { r: Round }) {
+/** The scorecard. readOnly: for someone following the round (no links into scoring). */
+export function ScoreCard({ r, readOnly = false }: { r: Round; readOnly?: boolean }) { return <CardTab r={r} readOnly={readOnly} />; }
+
+function CardTab({ r, readOnly = false }: { r: Round; readOnly?: boolean }) {
   const base = useContext(Base);
   const cur = nextHole(r).id;
   const groups: Array<{ label: string; holes: HoleSpec[] } | null> = r.holes.length === 18
@@ -263,10 +271,10 @@ function CardTab({ r }: { r: Round }) {
                     if (c.kind === 'tot') return <td key={i} className="tot">{partial(p.id, c.holes)}</td>;
                     const g = grossAt(r, p.id, c.h.id);
                     const mk = g != null && !r.unresolved.includes(c.h.id) ? markOf(g, c.h.par) : null;
-                    return <td key={i} className={c.h.id === cur ? 'cur' : ''}>
-                      <a href={`#${base}/hole/${c.h.number}`} style={{ color: 'inherit', textDecoration: 'none' }} aria-label={`Hole ${c.h.number}: ${g ?? 'no score'}${mk && mk !== 'par' ? `, ${mk}` : ''}`}>
-                        <span className={`mk ${mk ?? ''}`}>{g ?? '–'}</span>{(st?.[c.h.id] ?? 0) > 0 && <sup className="dots" aria-hidden="true">•</sup>}
-                      </a>
+                    const label = `Hole ${c.h.number}: ${g ?? 'no score'}${mk && mk !== 'par' ? `, ${mk}` : ''}`;
+                    const inner = <><span className={`mk ${mk ?? ''}`}>{g ?? '–'}</span>{(st?.[c.h.id] ?? 0) > 0 && <sup className="dots" aria-hidden="true">•</sup>}</>;
+                    return <td key={i} className={c.h.id === cur && r.status === 'in_progress' ? 'cur' : ''}>
+                      {readOnly ? <span aria-label={label}>{inner}</span> : <a href={`#${base}/hole/${c.h.number}`} style={{ color: 'inherit', textDecoration: 'none' }} aria-label={label}>{inner}</a>}
                     </td>;
                   })}
                   <td className="num">{toParText(sum.toPar)}</td>
@@ -276,7 +284,7 @@ function CardTab({ r }: { r: Round }) {
           </tbody>
         </table>
       </div>
-      <p className="small muted">Circles are under par, squares over par. A dot is a handicap stroke. Tap a score to change it.</p>
+      <p className="small muted">Circles are under par, squares over par. A dot is a handicap stroke.{readOnly ? '' : ' Tap a score to change it.'}</p>
     </>
   );
 }

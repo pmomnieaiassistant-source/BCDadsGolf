@@ -9,6 +9,7 @@ import { FIXTURES, LAB_ME } from './fixtures';
 import { FakeAuth } from '../data/auth';
 import { ChaseLab, CrossLab } from './MatchLab';
 import { CompeteLab, SeasonLab } from './CompeteLab';
+import { FeedScreen } from '../screens/Feed';
 import { AcceptInvite, CheckEmail, Forgot, LinkInvalid, NewPassword, SignIn, Suspended } from '../screens/Auth';
 
 const fakeAuth = new FakeAuth();
@@ -37,6 +38,7 @@ export function DesignLab({ route }: { route: string[] }) {
   if (fx === 'cross') return <CrossLab />;
   if (fx === 'compete') return <CompeteLab route={route.slice(1)} />;
   if (fx === 'season') return <SeasonLab />;
+  if (fx === 'feed') return <FeedLab route={route.slice(1)} />;
   if (!fx || !FIXTURES[fx]) return (
     <main>
       <Top back="#/home" title="Design lab" ctx="Synthetic fixtures; nothing is saved" />
@@ -48,6 +50,7 @@ export function DesignLab({ route }: { route: string[] }) {
         <li><a className="row" href="#/design-lab/chase"><div className="grow"><div className="title">Sealed chase (play on different days)</div></div>›</a></li>
         <li><a className="row" href="#/design-lab/cross"><div className="grow"><div className="title">Cross-course scorecard</div></div>›</a></li>
         <li><a className="row" href="#/design-lab/compete"><div className="grow"><div className="title">Challenges: inbox, terms, counter, sealed match</div></div>›</a></li>
+        <li><a className="row" href="#/design-lab/feed"><div className="grow"><div className="title">Feed: live and finished rounds, follow live</div></div>›</a></li>
         <li><a className="row" href="#/design-lab/season"><div className="grow"><div className="title">Club season: standings, fixtures, playoff</div></div>›</a></li>
       </ul>
       <h2>Sign-in screens</h2>
@@ -66,4 +69,17 @@ export function DesignLab({ route }: { route: string[] }) {
 
 function LabRound({ fx, tab, arg }: { fx: string; tab: string; arg?: string }) {
   return <RoundScreen id="lab-round" tab={tab} arg={arg} basePath={`/design-lab/${fx}`} />;
+}
+
+/** Feed over three fixture rounds (one live, one finished, one with a ghost). */
+function FeedLab({ route }: { route: string[] }) {
+  const parent = useApi();
+  const [api, setApi] = useState<LocalBackend | null>(null);
+  useEffect(() => {
+    const kv = new MemoryKV();
+    const rs = (['live', 'final', 'ghost'] as const).map((k, i) => ({ ...FIXTURES[k]!.round(), id: `lab-feed-${i}` }));
+    void Promise.all([kv.set('me', JSON.stringify(LAB_ME)), ...rs.map((r) => kv.set(`round:${r.id}`, JSON.stringify(r)))]).then(() => setApi(new LocalBackend(kv)));
+  }, []);
+  if (!api) return <main aria-busy="true" />;
+  return <BackendCtx.Provider value={{ api, me: LAB_ME, setMe: parent.setMe }}><FeedScreen route={route} base="#/design-lab/feed" /></BackendCtx.Provider>;
 }

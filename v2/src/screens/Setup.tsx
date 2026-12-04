@@ -98,7 +98,8 @@ export function Setup() {
               <div className="grow"><div className="title">{c.name}</div><div className="small muted">{c.place}{c.verified ? '' : ' · not yet checked'}</div></div><span aria-hidden="true">›</span>
             </button></li>)}
           </ul>
-          {courses.data && !shown.length && <Empty title="No course by that name"><p className="small">Adding a course comes with the shared course library.</p></Empty>}
+          {courses.data && !shown.length && <Empty title="No course by that name"><a className="btn" href="#/play/courses/new">Add it from the scorecard</a></Empty>}
+          {courses.data && shown.length > 0 && <p className="small muted">Not listed? <a href="#/play/courses/new">Add a course</a>.</p>}
         </>
       ) : (
         <div className={`card${probs('course').length ? ' has-problem' : ''}`}>

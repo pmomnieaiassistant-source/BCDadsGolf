@@ -1,0 +1,83 @@
+// The private round journal: the green pencil (the one note button, spec §5) and the Notes tab. Notes are plain
+// text only the writer can read; they never change the scorecard. Writing one works with no signal.
+import { useEffect, useState } from 'react';
+import { newId, nowIso, useApi } from '../app/backend';
+import { cleanNote, NOTE_MAX, notesByHole, type JournalNote } from '../domain/journal/journal';
+import type { HoleSpec } from '../domain/golf/types';
+import type { Round } from '../domain/round/round';
+import { Seg, Sheet } from './ui';
+
+export function useJournal(roundId: string) {
+  const { api } = useApi();
+  const [notes, setNotes] = useState<JournalNote[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { let live = true; api.journal(roundId).then((x) => live && setNotes(x), (e: Error) => live && setErr(e.message)); return () => { live = false; }; }, [api, roundId]);
+  const save = async (n: JournalNote) => {
+    try { setNotes(await api.saveNote(n)); setErr(null); return true; } catch (e) { setErr((e as Error).message); return false; }
+  };
+  return { notes, err, save };
+}
+
+export function NoteSheet({ r, hole, note, onSave, onClose }: { r: Round; hole: HoleSpec | null; note?: JournalNote; onSave: (n: JournalNote) => Promise<boolean>; onClose: () => void }) {
+  const [text, setText] = useState(note?.text ?? '');
+  const [scope, setScope] = useState<'hole' | 'round'>(note ? (note.holeId ? 'hole' : 'round') : hole ? 'hole' : 'round');
+  const [busy, setBusy] = useState(false);
+  const holeId = note ? note.holeId : scope === 'hole' ? hole?.id ?? null : null;
+  const label = holeId ? `hole ${r.holes.find((h) => h.id === holeId)?.number}` : 'the round';
+  const save = async () => {
+    setBusy(true);
+    const at = nowIso();
+    if (await onSave({ id: note?.id ?? newId(), roundId: r.id, holeId, text: cleanNote(text), createdAt: note?.createdAt ?? at, updatedAt: at })) onClose();
+    else setBusy(false);
+  };
+  return (
+    <Sheet title={note ? 'Edit note' : 'Note'} onClose={onClose}>
+      {!note && hole && <Seg label="Note for" value={scope} onChange={setScope} options={[['hole', `Hole ${hole.number}`], ['round', 'The round']]} />}
+      <label className="field"><span>For {label}. Only you can read it.</span>
+        <textarea rows={5} value={text} maxLength={NOTE_MAX} onChange={(e) => setText(e.target.value)} placeholder="What happened, what to remember next time" />
+      </label>
+      <div className="btns">
+        <button className="btn primary" disabled={busy || (!note && !cleanNote(text))} onClick={save}>{note && !cleanNote(text) ? 'Remove note' : 'Save note'}</button>
+        {note && <button className="btn danger" disabled={busy} onClick={() => { setText(''); void onSave({ ...note, text: '', updatedAt: nowIso() }).then((ok) => ok && onClose()); }}>Remove</button>}
+      </div>
+    </Sheet>
+  );
+}
+
+export function NotesTab({ r }: { r: Round }) {
+  const { notes, err, save } = useJournal(r.id);
+  const [editing, setEditing] = useState<JournalNote | 'new' | null>(null);
+  const groups = notesByHole(notes ?? [], r.holes.map((h) => h.id));
+  const holeName = (id: string | null) => (id ? `Hole ${r.holes.find((h) => h.id === id)?.number ?? '?'}` : 'The round');
+  return (
+    <>
+      <p className="small muted">Your private notes on this round. Nobody else can read them, even when the card is shared.</p>
+      {err && <p className="problem" role="alert">{err}</p>}
+      {notes && !groups.length && <p className="small">No notes yet.</p>}
+      {groups.map((g) => (
+        <section key={g.holeId ?? 'round'} className="card">
+          <div className="label">{holeName(g.holeId)}</div>
+          {g.notes.map((n) => (
+            <button key={n.id} className="note" onClick={() => setEditing(n)} aria-label={`Edit note: ${n.text.slice(0, 40)}`}>{n.text}</button>
+          ))}
+        </section>
+      ))}
+      <button className="btn block" onClick={() => setEditing('new')}>Add a note</button>
+      {editing && <NoteSheet r={r} hole={null} note={editing === 'new' ? undefined : editing} onSave={save} onClose={() => setEditing(null)} />}
+    </>
+  );
+}
+
+/** The green pencil, bottom right, on the Hole screen of a round you are playing. */
+export function NoteFab({ r, hole }: { r: Round; hole: HoleSpec }) {
+  const { save } = useJournal(r.id);
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="fab" aria-label={`Write a note for hole ${hole.number}`} onClick={() => setOpen(true)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z M14 7l3 3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg>
+      </button>
+      {open && <NoteSheet r={r} hole={hole} onSave={save} onClose={() => setOpen(false)} />}
+    </>
+  );
+}

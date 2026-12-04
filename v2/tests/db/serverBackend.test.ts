@@ -21,7 +21,7 @@ function shim(who: number, net = { up: true }): Rpc & { net: { up: boolean } } {
       if (!net.up) throw new RpcError('network', 'No signal.', true);
       const keys = Object.keys(args);
       const named = keys.map((k, i) => `${k} => $${i + 1}`).join(', ');
-      const vals = keys.map((k) => { const v = args[k]; return v !== null && typeof v === 'object' && !Array.isArray(v) ? JSON.stringify(v) : v; });
+      const vals = keys.map((k) => { const v = args[k]; return v !== null && typeof v === 'object' && (!Array.isArray(v) || v.some((x) => x !== null && typeof x === 'object')) ? JSON.stringify(v) : v; });
       try {
         if (SETOF.has(fn)) return (await as(db, ids[who]!, () => rows(db, `select * from press.${fn}(${named})`, vals))) as T;
         return (await as(db, ids[who]!, () => rows<{ v: T }>(db, `select press.${fn}(${named}) v`, vals)))[0]!.v;
@@ -174,5 +174,33 @@ describe.skipIf(!hasPg)('ServerBackend on the real schema', () => {
     const api = new ServerBackend(shim(9), new MemoryKV());
     await expect(api.me()).rejects.toThrow('Members only');
     expect(await api.round(R)).toBeNull(); // "no such round", whether or not it exists
+  });
+  it('course cards, imports, the journal (offline first), index history and the feed', async () => {
+    const net = { up: true };
+    const bob = new ServerBackend(shim(BOB, net), new MemoryKV());
+    const olive = new ServerBackend(shim(OLIVE), new MemoryKV());
+    const pine = await bob.addCourse({ name: 'Pine Ridge', place: '', teeName: 'White', holes: card(), rating: 70.1, slope: 125 });
+    expect(pine.tees.map((t) => [t.tee.name, t.tee.rating])).toEqual([['White', 70.1]]);
+    expect((await olive.courses()).map((c) => c.name)).toEqual(['Harbor Links', 'Pine Ridge']);
+    const imp = await bob.saveImport({ id: '30000000-0000-4000-8000-000000000001', playDate: '2026-05-01', courseName: 'Pine Ridge', teeName: 'White', layoutId: pine.tees[0]!.layoutId!, holesCount: 18, kind: 'holes', holes: pine.tees[0]!.holes, gross: { h1: 5, h2: 4 }, total: null, totalKind: 'gross', indexAtPlay: 18.2, source: 'paper', sourceNote: 'Card in the bag', sourceRef: null });
+    expect(imp).toMatchObject({ playDate: '2026-05-01', scoreTotal: 9, complete: false, indexAtPlay: 18.2 });
+    expect(await olive.imports()).toEqual([]);
+    await bob.saveMe({ index: 18.4 });
+    expect((await bob.indexHistory()).map((x) => x.index)).toEqual([18.4]);
+
+    await olive.startRound(await draft(olive, R, { visibility: 'club' }));
+    // Bob writes a note with no signal; it shows at once and is sent when the signal comes back.
+    net.up = false;
+    const note = { id: '40000000-0000-4000-8000-000000000001', roundId: R, holeId: 'h1', text: 'Three-putt from the fringe.', createdAt: '2026-06-01T10:00:00Z', updatedAt: '2026-06-01T10:00:00Z' };
+    expect(await bob.saveNote(note)).toHaveLength(1);
+    expect(await bob.journal(R)).toHaveLength(1);
+    net.up = true;
+    await bob.sync();
+    expect((await bob.syncState()).pending).toBe(0);
+    expect((await new ServerBackend(shim(BOB), new MemoryKV()).journal(R)).map((n) => n.text)).toEqual(['Three-putt from the fringe.']);
+    expect(await olive.journal(R)).toEqual([]);
+
+    const feed = await bob.feed();
+    expect(feed.map((x) => [x.roundId, x.status, x.lines.map((l) => l.name)])).toEqual([[R, 'in_progress', ['Olive', 'Bob', 'Gus']]]);
   });
 });

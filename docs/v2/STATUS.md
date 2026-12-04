@@ -54,8 +54,8 @@ sideways scroll.
 | Season standings, fixtures and knockout bracket | `src/domain/competition`, `src/screens/Season.tsx` | Engines and views done; **flag off** |
 | Design lab with made-up golfers | `#/design-lab` (dev builds only) | Every screen above in its states |
 
-Feature flags (`src/app/flags.ts`) keep ghost play, challenges, sealed play, cross-course, tournaments,
-championships, Feed, AI notes and wagering **off**. Wagering has no code path at all.
+Feature flags (`src/app/flags.ts`): **on** (owner's yes, 2026-12-04): challenges, sealed matches, cross-course matches
+and the ghost player. **Off**: tournaments, championships, Feed, AI notes and wagering. Wagering has no code path at all.
 
 ## Not built yet
 

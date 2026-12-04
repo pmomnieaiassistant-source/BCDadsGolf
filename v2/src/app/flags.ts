@@ -1,9 +1,9 @@
 // Feature flags (spec §19.1). Everything that is not core solo/casual play starts OFF and is turned on only by the owner.
 export const FLAGS = {
-  ghostPlay: false,
-  challenges: false,
-  sealedAsync: false,
-  crossCourse: false,
+  ghostPlay: true, // switched on by the owner, 2026-12-04
+  challenges: true, // switched on by the owner, 2026-12-04
+  sealedAsync: true, // switched on by the owner, 2026-12-04
+  crossCourse: true, // switched on by the owner, 2026-12-04
   tournaments: false,
   championships: false,
   feed: false,

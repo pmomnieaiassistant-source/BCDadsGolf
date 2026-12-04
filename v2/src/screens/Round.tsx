@@ -10,7 +10,11 @@ import type { GameEvent, GameResult } from '../domain/games/types';
 import { allocateStrokes } from '../domain/golf/handicap';
 import { markOf, quickScores, toParText } from '../domain/golf/scores';
 import type { HoleScore, HoleSpec } from '../domain/golf/types';
-import { canWrite, finishReview, gameResult, nextHole, participantSummary, type Participant, type Round } from '../domain/round/round';
+import { canWrite, finishReview, gameResult, ghostGross, nextHole, participantSummary, type Participant, type Round } from '../domain/round/round';
+import { ghostLabel } from '../domain/ghost/ghost';
+
+const grossAt = (r: Round, pid: string, holeId: string) => (r.ghosts?.[pid] ? ghostGross(r, pid, holeId) : r.scores[pid]?.[holeId]?.gross ?? null);
+const nameOf = (r: Round, p: Participant) => (r.ghosts?.[p.id] ? ghostLabel(r.ghosts[p.id]!) : p.name);
 
 type Send = (c: RoundCommand) => Promise<boolean>;
 /** Where this round's screens live (no leading #). The design lab mounts rounds under its own path. */
@@ -128,7 +132,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
         return (
           <section key={p.id} className="prow" aria-label={p.name}>
             <div className="who">
-              <span className={`name${p.kind === 'ghost' ? ' ghost' : ''}`}>{p.name}</span>
+              <span className={`name${p.kind === 'ghost' ? ' ghost' : ''}`}>{nameOf(r, p)}</span>
               {st > 0 && <span className="dots" aria-label={`${st} handicap stroke${st > 1 ? 's' : ''} here`}>{'•'.repeat(Math.min(st, 3))}</span>}
               {st < 0 && <span className="dots" aria-label="gives a stroke back here">+</span>}
               <span className="meta">{sum.played ? `${toParText(sum.toPar)} thru ${sum.played}` : ''}</span>
@@ -141,7 +145,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
                 </div>
                 {(p.memberId === meId || r.createdBy === meId) && <Stats hole={hole} s={s} open={p.memberId === meId} onPatch={(patch) => score(p, patch)} />}
               </>
-            ) : <div className="num" style={{ fontSize: 22 }}>{s?.gross ?? '–'}</div>}
+            ) : <div className="num" style={{ fontSize: 22 }} aria-label={p.kind === 'ghost' && grossAt(r, p.id, hole.id) === null ? 'Shown after everyone scores this hole' : undefined}>{grossAt(r, p.id, hole.id) ?? '–'}</div>}
           </section>
         );
       })}
@@ -235,9 +239,9 @@ function CardTab({ r }: { r: Round }) {
   if (r.holes.length === 18) cols.push({ kind: 'tot', label: 'Tot', holes: r.holes });
   const sumPar = (hs: HoleSpec[]) => hs.reduce((a, h) => a + h.par, 0);
   const partial = (pid: string, hs: HoleSpec[]) => {
-    const got = hs.filter((h) => r.scores[pid]?.[h.id]?.gross != null);
+    const got = hs.filter((h) => grossAt(r, pid, h.id) != null);
     if (!got.length) return '–';
-    const t = got.reduce((a, h) => a + (r.scores[pid]![h.id]!.gross as number), 0);
+    const t = got.reduce((a, h) => a + (grossAt(r, pid, h.id) as number), 0);
     return got.length === hs.length ? String(t) : <span>{t}<small className="muted"> {got.length}/{hs.length}</small></span>;
   };
   return (
@@ -254,10 +258,10 @@ function CardTab({ r }: { r: Round }) {
               const st = strokesOn(r, p);
               return (
                 <tr key={p.id}>
-                  <th scope="row" style={p.kind === 'ghost' ? { fontStyle: 'italic' } : undefined}>{p.name}</th>
+                  <th scope="row" style={p.kind === 'ghost' ? { fontStyle: 'italic' } : undefined} title={nameOf(r, p)}>{p.name}</th>
                   {cols.map((c, i) => {
                     if (c.kind === 'tot') return <td key={i} className="tot">{partial(p.id, c.holes)}</td>;
-                    const g = r.scores[p.id]?.[c.h.id]?.gross;
+                    const g = grossAt(r, p.id, c.h.id);
                     const mk = g != null && !r.unresolved.includes(c.h.id) ? markOf(g, c.h.par) : null;
                     return <td key={i} className={c.h.id === cur ? 'cur' : ''}>
                       <a href={`#${base}/hole/${c.h.number}`} style={{ color: 'inherit', textDecoration: 'none' }} aria-label={`Hole ${c.h.number}: ${g ?? 'no score'}${mk && mk !== 'par' ? `, ${mk}` : ''}`}>
@@ -310,7 +314,7 @@ function StandingsTab({ r, results }: { r: Round; results: Array<{ g: Round['gam
   const rows = r.participants.map((p) => {
     const s = participantSummary(r, p.id);
     const st = strokesOn(r, p);
-    const net = st ? r.holes.reduce((a, h) => a + (r.scores[p.id]?.[h.id]?.gross != null && !r.unresolved.includes(h.id) ? st[h.id]! : 0), 0) : null;
+    const net = st ? r.holes.reduce((a, h) => a + (grossAt(r, p.id, h.id) != null && !r.unresolved.includes(h.id) ? st[h.id]! : 0), 0) : null;
     return { p, s, netToPar: s.toPar === null || net === null ? null : s.toPar - net };
   });
   const order = (k: 'gross' | 'net') => [...rows].sort((a, b) => {

@@ -7,6 +7,7 @@ import { emptyScore, girOf, summarize, validateScorePatch } from '../golf/scores
 import type { HoleScore, HoleSpec, LayoutSnapshot, SubjectKind } from '../golf/types';
 import { formatById } from '../games/registry';
 import { eligibility, type GameContext, type GameEvent, type GamePlayer, type GameResult } from '../games/types';
+import type { GhostSource } from '../ghost/ghost';
 
 export const ROUND_SCHEMA = 1;
 
@@ -44,6 +45,7 @@ export interface Round {
   participants: Participant[];
   scores: Record<string, Record<string, HoleScore>>; // participant -> holeId -> score
   games: GameInstance[];
+  ghosts: Record<string, GhostSource>; // participant id -> frozen past round (read-only)
   audit: ScoreEvent[];
   seen: string[]; // applied requestIds (idempotency)
   revision: number;
@@ -54,7 +56,7 @@ export class RoundError extends Error { constructor(public code: string, msg: st
 export interface RoundDraft {
   id: string; createdBy: string; createdAt: string; playDate: string; timeZone: string;
   layout: LayoutSnapshot; scope: Scope; parChoices?: Record<string, number>;
-  players: Array<{ id: string; kind: SubjectKind; name: string; memberId?: string | null; index: number | null }>;
+  players: Array<{ id: string; kind: SubjectKind; name: string; memberId?: string | null; index: number | null; ghost?: GhostSource }>;
   games?: Array<{ id: string; formatId: string; settings?: unknown; playerIds: string[]; holeIds?: string[] }>;
   visibility?: 'private' | 'club';
 }
@@ -84,6 +86,15 @@ export function startRound(d: RoundDraft): Round {
   const scoped = selectScope(d.layout.holes, d.scope);
   const { holes, unresolved } = applyParChoices(scoped, d.parChoices ?? {});
   const tee = d.layout.tee;
+  const ghosts: Record<string, GhostSource> = {};
+  for (const x of d.players) {
+    if (x.kind !== 'ghost') { if (x.ghost) throw new RoundError('ghost', 'Only a ghost player can have a past round.'); continue; }
+    if (!x.ghost) throw new RoundError('ghost', 'Choose which past round the ghost plays.');
+    if (holes.some((h) => x.ghost!.gross[h.id] == null)) throw new RoundError('ghost', 'That past round does not cover every hole of this round.');
+    if (x.index !== x.ghost.indexAtPlay) throw new RoundError('ghost', 'A ghost keeps the handicap it had on the day.');
+    ghosts[x.id] = x.ghost;
+  }
+  if (!d.players.some((x) => x.kind !== 'ghost')) throw new RoundError('ghost', 'A ghost needs someone to play against.');
   const participants: Participant[] = d.players.map((x) => ({
     id: x.id, kind: x.kind, name: x.name.trim().slice(0, 40), memberId: x.memberId ?? null,
     index: x.index,
@@ -93,7 +104,7 @@ export function startRound(d: RoundDraft): Round {
   const base: Round = {
     schema: ROUND_SCHEMA, id: d.id, createdBy: d.createdBy, createdAt: d.createdAt, playDate: d.playDate, timeZone: d.timeZone,
     status: 'in_progress', visibility: d.visibility ?? 'private', layout: snapshot(d.layout), scope: d.scope, holes, unresolved, parChoices: { ...(d.parChoices ?? {}) },
-    participants, scores: Object.fromEntries(participants.map((x) => [x.id, {}])), games: [], audit: [], seen: [], revision: 1,
+    participants, scores: Object.fromEntries(participants.map((x) => [x.id, {}])), games: [], ghosts, audit: [], seen: [], revision: 1,
   };
   let r = base;
   for (const g of d.games ?? []) r = addGame(r, d.createdBy, { requestId: `start:${g.id}`, gameId: g.id, formatId: g.formatId, settings: g.settings, playerIds: g.playerIds, holeIds: g.holeIds, at: d.createdAt });
@@ -189,8 +200,19 @@ export function setStatus(r: Round, actor: string, c: { requestId: string; statu
 
 // ------------------------------------------------------------------ queries
 
+/** A ghost's score on a hole shows only once every live golfer has a score there (score-only reveal). */
+export function ghostRevealed(r: Round, holeId: string) {
+  return r.participants.filter((p) => p.canScore).every((p) => r.scores[p.id]?.[holeId]?.gross != null);
+}
+export function ghostGross(r: Round, pid: string, holeId: string): number | null {
+  const g = r.ghosts?.[pid];
+  return g && ghostRevealed(r, holeId) ? g.gross[holeId] ?? null : null;
+}
+
 export function grossFor(r: Round): Record<string, Record<string, number | null>> {
-  return Object.fromEntries(Object.entries(r.scores).map(([pid, s]) => [pid, Object.fromEntries(Object.values(s).map((x) => [x.holeId, x.gross]))]));
+  const out: Record<string, Record<string, number | null>> = Object.fromEntries(Object.entries(r.scores).map(([pid, s]) => [pid, Object.fromEntries(Object.values(s).map((x) => [x.holeId, x.gross]))]));
+  for (const pid of Object.keys(r.ghosts ?? {})) out[pid] = Object.fromEntries(r.holes.map((h) => [h.id, ghostGross(r, pid, h.id)]));
+  return out;
 }
 export function puttsFor(r: Round): Record<string, Record<string, number | null>> {
   return Object.fromEntries(Object.entries(r.scores).map(([pid, s]) => [pid, Object.fromEntries(Object.values(s).map((x) => [x.holeId, x.putts]))]));
@@ -203,6 +225,10 @@ export function gameResult(r: Round, g: GameInstance): GameResult {
 }
 
 export function participantSummary(r: Round, pid: string) {
+  if (r.ghosts?.[pid]) {
+    const shown = Object.fromEntries(r.holes.map((h) => [h.id, { ...emptyScore(h.id), gross: ghostGross(r, pid, h.id) }]));
+    return summarize(r.holes, shown, r.unresolved);
+  }
   return summarize(r.holes, r.scores[pid] ?? {}, r.unresolved);
 }
 

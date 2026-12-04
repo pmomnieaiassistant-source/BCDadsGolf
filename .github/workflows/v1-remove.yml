@@ -4,10 +4,12 @@ name: V1 remove
 # deleted (2026-12-04); the real run still waits for his yes in the chat on what `list` shows.
 #   list   - reads only: V1's tables (with row counts, never their contents), database functions, storage
 #            buckets, server functions and function settings (names only), and the number of sign-in accounts.
-#   remove - deletes all of that, which CANNOT be undone: every V1 table and database function in `public`,
-#            V1's storage buckets and their photos, the V1 server functions and their settings, V1's migration
-#            history, and every sign-in account (V2 has no members yet; everyone joins V2 by invitation).
-#            Leaves alone: V2 (`press`, `press_meta`), V2's functions and settings, and the database extensions.
+#   remove - deletes V1, which CANNOT be undone. Only what V1's own SQL created, named below: its 36 tables and 46
+#            database functions, the `photos` bucket, its three server functions and their two keys, its 26 rows of
+#            migration history, and the sign-in accounts of V1 members and V1's anonymous visitors.
+#            Leaves alone everything else in the project: V2 (`press`, `press_meta`), other tables in `public` that
+#            V1 did not create (for example `pdm_*`), other accounts, and the database extensions. It stops if
+#            anything outside V1 depends on a V1 table or function.
 # The repository is public, so the log shows names and counts only.
 
 on:
@@ -38,7 +40,13 @@ jobs:
       API: https://api.supabase.com/v1
       V1_FUNCTIONS: ai-assist agent-board account championship
       V1_SETTINGS: ANTHROPIC_API_KEY AGENT_KEY AI_MODEL AI_ADVISOR AI_SCAN_MODEL AI_WEB_SEARCH PRESS_CHAMPIONSHIP_ENABLED PRESS_CHAMPIONSHIP_HONOR_SYSTEM_ACCEPTED
+      V1_BUCKETS: photos
+      # From V1's SQL (supabase/schema.sql and supabase/migrations in git history before its removal).
+      V1_TABLES: '{account_attempts,agent_log,ai_runs,attachments,comment_likes,comments,course_edits,courses,features,handicap_history,hole_score_edits,hole_scores,hole_yards,holes,idea_likes,ideas,invites,ledger_entries,members,overview,past_rounds,poll_options,poll_votes,polls,round_games,round_notes,round_players,rounds,settings,splash_hidden,splashes,tees,wolf_holes}'
+      V1_FNS: '{account_attempt,account_user_by_email,add_game,add_ledger_entry,add_past_round,admin_accounts,admin_merge_accounts,admin_set_admin,bump_idea_activity,clean_game_settings,comments_guard,course_handicap,create_invite,delete_empty_round,hole_scores_check,hole_scores_history,hole_scores_stamp,ideas_guard,in_round,is_admin,is_member,join_group,join_with_invite,jsonb_bools,jsonb_smallints,remove_game,remove_past_round,revoke_invite,round_layout,round_refresh_handicaps,save_course,set_ledger_settled,set_my_handicap,set_ready,set_round_hole,set_round_status,set_tracks_stats,set_wolf_hole,settle_game,spin_off,start_round,update_game_settings,verify_course,void_ledger_entry}'
+      V1_MIGRATIONS: '{20261123000000,20261124000000,20261124010000,20261124020000,20261125000000,20261125010000,20261125020000,20261125040000,20261125050000,20261125060000,20261125080000,20261125090000,20261128000000,20261128010000,20261128020000,20261129090000,20261129130000,20261129140000,20261129150000,20261130090000,20261130100000,20261130110000,20261130120000,20261130130000,20261201090000,20261202090000}'
     steps:
+      - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
           version: 3.3.0
@@ -62,13 +70,20 @@ jobs:
               raise notice '%  %', rpad(r.relname, 24), n;
             end loop; end $$;
           SQL
+          psql -qAt -v t="$V1_TABLES" -v f="$V1_FNS" <<'SQL'
+          select 'V1 tables present: ' || count(*) from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r','p') and relname = any(:'t'::text[]);
+          select 'Tables in public that are NOT V1 (kept): ' || coalesce(string_agg(relname, ', ' order by relname), 'none') from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r','p') and not relname = any(:'t'::text[]);
+          select 'V1 database functions present: ' || count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname = any(:'f'::text[]);
+          select 'Database functions in public that are NOT V1 (kept): ' || coalesce(string_agg(proname, ', ' order by proname), 'none') from pg_proc p where pronamespace = 'public'::regnamespace and not proname = any(:'f'::text[]) and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e');
+          SQL
+          echo "Things outside V1 that use V1 (must be none; storage policies aside): $(psql -v ON_ERROR_STOP=1 -qAt -v t="$V1_TABLES" -v f="$V1_FNS" -f .github/v1-outside-deps.sql)"
           psql -qAt -c "select 'Views in public: ' || count(*) from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname = 'public' and c.relkind in ('v','m')"
           psql -qAt -c "select 'Database functions in public (not from extensions): ' || count(*) from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')"
           psql -qAt -c "select 'Types in public: ' || count(*) from pg_type t join pg_namespace s on s.oid = t.typnamespace where s.nspname = 'public' and t.typtype in ('e','d','c') and not exists (select 1 from pg_class c where c.reltype = t.oid) and not exists (select 1 from pg_depend d where d.objid = t.oid and d.deptype = 'e')"
           psql -qAt -c "select 'Storage bucket ' || b.id || ': ' || (select count(*) from storage.objects o where o.bucket_id = b.id) || ' files' from storage.buckets b order by 1"
-          psql -qAt -c "select 'Sign-in accounts: ' || count(*) from auth.users"
+          psql -qAt -c "select 'Sign-in accounts: ' || count(*) || ' (V1 members or anonymous: ' || count(*) filter (where is_anonymous or id in (select id from public.members)) || ')' from auth.users"
           psql -qAt -c "select 'V2 members (must be 0 before accounts are removed): ' || count(*) from press.members"
-          psql -qAt -c "select 'V1 migration history rows: ' || count(*) from supabase_migrations.schema_migrations" 2>/dev/null || echo "V1 migration history: none"
+          psql -qAt -v m="$V1_MIGRATIONS" -c "select 'Migration history rows: ' || count(*) || ' (V1: ' || count(*) filter (where version = any(:'m'::text[])) || ')' from supabase_migrations.schema_migrations" 2>/dev/null || echo "Migration history: none"
           echo "== Server functions =="
           curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/functions" | jq -r '.[].slug' | sort
           echo "== Function settings (names only) =="
@@ -80,55 +95,53 @@ jobs:
           set -euo pipefail
           [ "$(psql -qAt -c 'select count(*) from press.members')" = "0" ] || { echo "Stopped: V2 already has members, so sign-in accounts will not be removed."; exit 1; }
 
+          bad=$(psql -qAt -v t="$V1_TABLES" -c "select count(*) from pg_constraint c join pg_class r on r.oid = c.confrelid where c.contype = 'f' and r.relnamespace = 'public'::regnamespace and r.relname = any(:'t'::text[]) and not exists (select 1 from pg_class o where o.oid = c.conrelid and o.relnamespace = 'public'::regnamespace and o.relname = any(:'t'::text[]))")
+          [ "$bad" = "0" ] || { echo "Stopped: a table outside V1 refers to a V1 table."; exit 1; }
+          out=$(psql -v ON_ERROR_STOP=1 -qAt -v t="$V1_TABLES" -v f="$V1_FNS" -f .github/v1-outside-deps.sql)
+          [ "$out" = "none" ] || { echo "Stopped: something outside V1 uses V1: $out"; exit 1; }
+
           echo "== Photos in storage (through the storage service, which owns them) =="
-          key=$(curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/api-keys?reveal=true" | jq -r '[.[] | select(.name == "service_role" or .type == "secret")][0].api_key')
+          key=$(curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/api-keys?reveal=true" | jq -r '[.[] | select(.name == "service_role")][0].api_key // empty')
+          [ -n "$key" ] || { echo "Stopped: could not get the storage key."; exit 1; }
           echo "::add-mask::$key"
           S="https://$PROJECT_REF.supabase.co/storage/v1"
-          for b in $(psql -qAt -c "select id from storage.buckets order by 1"); do
-            e=$(curl -s -X POST -H "apikey: $key" -H "Authorization: Bearer $key" "$S/bucket/$b/empty" | jq -r '.message // .error // empty')
-            echo "emptied $b: $e"
+          for b in $V1_BUCKETS; do
+            [ "$(psql -qAt -c "select count(*) from storage.buckets where id = '$b'")" = "1" ] || { echo "$b: not there"; continue; }
+            echo "emptied $b: $(curl -s -X POST -H "apikey: $key" -H "Authorization: Bearer $key" "$S/bucket/$b/empty" | jq -r '.message // .error // empty')"
             for i in $(seq 1 20); do [ "$(psql -qAt -c "select count(*) from storage.objects where bucket_id = '$b'")" = "0" ] && break; sleep 3; done
-            d=$(curl -s -X DELETE -H "apikey: $key" -H "Authorization: Bearer $key" "$S/bucket/$b" | jq -r '.message // .error // empty')
-            echo "removed bucket $b: $d"
+            echo "removed bucket $b: $(curl -s -X DELETE -H "apikey: $key" -H "Authorization: Bearer $key" "$S/bucket/$b" | jq -r '.message // .error // empty')"
           done
 
           echo "== Database (one transaction) =="
-          psql -v ON_ERROR_STOP=1 -q --single-transaction <<'SQL'
+          psql -v ON_ERROR_STOP=1 -q --single-transaction -v t="$V1_TABLES" -v f="$V1_FNS" -v m="$V1_MIGRATIONS" <<'SQL'
+          create temp table v1_accounts on commit drop as
+            select id from auth.users where is_anonymous or id in (select id from public.members);
+          select set_config('v1.tables', :'t', true), set_config('v1.fns', :'f', true);
           do $$ declare r record; begin
-            for r in select c.relname, c.relkind from pg_class c join pg_namespace s on s.oid = c.relnamespace
-                     where s.nspname = 'public' and c.relkind in ('v','m') loop
-              execute format(case when r.relkind = 'm' then 'drop materialized view if exists public.%I cascade' else 'drop view if exists public.%I cascade' end, r.relname);
-            end loop;
-            for r in select c.relname from pg_class c join pg_namespace s on s.oid = c.relnamespace
-                     where s.nspname = 'public' and c.relkind in ('r','p') loop
+            for r in select relname from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r','p')
+                     and relname = any(current_setting('v1.tables')::text[]) loop
               execute format('drop table if exists public.%I cascade', r.relname);
             end loop;
-            for r in select p.oid::regprocedure as f from pg_proc p join pg_namespace s on s.oid = p.pronamespace
-                     where s.nspname = 'public' and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e') loop
-              execute format('drop routine if exists %s cascade', r.f);
-            end loop;
-            for r in select t.typname from pg_type t join pg_namespace s on s.oid = t.typnamespace
-                     where s.nspname = 'public' and t.typtype in ('e','d','c')
-                       and not exists (select 1 from pg_class c where c.reltype = t.oid)
-                       and not exists (select 1 from pg_depend d where d.objid = t.oid and d.deptype = 'e') loop
-              execute format('drop type if exists public.%I cascade', r.typname);
+            for r in select p.oid::regprocedure as f from pg_proc p where p.pronamespace = 'public'::regnamespace
+                     and p.proname = any(current_setting('v1.fns')::text[]) loop
+              execute format('drop function if exists %s cascade', r.f);
             end loop;
           end $$;
-          delete from auth.users;
+          delete from auth.users where id in (select id from v1_accounts);
+          delete from supabase_migrations.schema_migrations where version = any(:'m'::text[]);
           SQL
-          psql -qAt -c "truncate supabase_migrations.schema_migrations" 2>/dev/null && echo "V1 migration history cleared" || echo "No V1 migration history"
 
           echo "== Server functions and their settings =="
           for f in $V1_FUNCTIONS; do supabase functions delete "$f" --project-ref "$PROJECT_REF" --yes 2>&1 | tail -1 || echo "$f: not there"; done
           have=$(curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/secrets" | jq -r '.[].name')
-          gone=""; for s in $V1_SETTINGS; do grep -qx "$s" <<<"$have" && gone="$gone $s"; done
+          gone=""; for x in $V1_SETTINGS; do grep -qx "$x" <<<"$have" && gone="$gone $x"; done
           [ -z "$gone" ] || supabase secrets unset --project-ref "$PROJECT_REF" --yes $gone
           echo "Settings removed:${gone:- none}"
 
       - name: What is left
         if: ${{ inputs.mode == 'remove' }}
         run: |
-          psql -qAt -c "select 'Tables left in public: ' || count(*) from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname = 'public' and c.relkind in ('r','p')"
+          psql -qAt -c "select 'Tables left in public: ' || coalesce(string_agg(relname, ', ' order by relname), 'none') from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r','p')"
           psql -qAt -c "select 'Sign-in accounts: ' || count(*) from auth.users"
           psql -qAt -c "select 'V2 functions in press: ' || count(*) from pg_proc where pronamespace = 'press'::regnamespace"
           curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/functions" | jq -r '"Server functions: " + ([.[].slug] | join(", "))'

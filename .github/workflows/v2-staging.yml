@@ -45,11 +45,21 @@ jobs:
         id: read
         run: |
           set -euo pipefail
-          get() { curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API$1"; }
+          get() {
+            local out code
+            out=$(curl -s -w '\n%{http_code}' -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API$1")
+            code=$(tail -n1 <<<"$out")
+            if [ "$code" != "200" ]; then
+              echo "Supabase answered $code for ${2:-$1}: $(sed '$d' <<<"$out" | jq -r '.message // .error // empty' 2>/dev/null | head -c 200)" >&2
+              return 1
+            fi
+            sed '$d' <<<"$out"
+          }
           v1=$(get "/projects/$V1_REF")
           org=$(jq -r '.organization_slug // .organization_id' <<<"$v1")
           region=$(jq -r '.region' <<<"$v1")
-          plan=$(get "/organizations/$org" | jq -r '.plan // "unknown"')
+          echo "::add-mask::$org"
+          plan=$(get "/organizations/$org" "the account's plan" | jq -r '.plan // "unknown"')
           projects=$(get "/projects")
           running=$(jq --arg o "$org" '[.[] | select((.organization_slug // .organization_id) == $o and (.status | IN("INACTIVE","REMOVED","GOING_DOWN","PAUSING") | not))] | length' <<<"$projects")
           existing=$(jq -r --arg n "$V2_NAME" '[.[] | select(.name == $n)][0].ref // ""' <<<"$projects")

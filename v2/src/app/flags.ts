@@ -4,6 +4,7 @@ export const FLAGS = {
   challenges: true, // switched on by the owner, 2026-12-04
   sealedAsync: true, // switched on by the owner, 2026-12-04
   crossCourse: true, // switched on by the owner, 2026-12-04
+  crossCourseOffers: false, // the challenge form offers "any course" once the compete function that accepts it is deployed
   tournaments: false,
   championships: false,
   feed: false,

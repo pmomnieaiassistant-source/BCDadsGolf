@@ -131,7 +131,7 @@ export function TermsForm({ env, initial, submitLabel, onSubmit, pickOpponent }:
       <h2>Where</h2>
       <label className="field"><span>Course and tees</span>
         <select value={t.course.kind === 'same' ? t.course.layoutId : ANY} onChange={(e) => up(e.target.value === ANY ? { course: { kind: 'any' }, teePolicy: 'own' } : { course: { kind: 'same', layoutId: e.target.value }, teePolicy: 'same' })}>
-          {FLAGS.crossCourse && <option value={ANY}>Any course: each golfer plays their own</option>}
+          {FLAGS.crossCourse && FLAGS.crossCourseOffers && <option value={ANY}>Any course: each golfer plays their own</option>}
           {layouts.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>
       </label>

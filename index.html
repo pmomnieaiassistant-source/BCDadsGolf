@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The Press</title>
-<meta http-equiv="refresh" content="0; url=v2/app/">
-<link rel="canonical" href="v2/app/">
+<meta http-equiv="refresh" content="0; url=https://thepressgolf.vercel.app/">
+<link rel="canonical" href="https://thepressgolf.vercel.app/">
 <style>body{font:17px/1.5 Georgia,serif;background:#f6f1e4;color:#1d1d1b;margin:0;padding:32px 16px;text-align:center}a{color:#2f4f3a}</style>
 </head>
 <body>
-<p>The Press has moved. <a href="v2/app/">Open The Press</a></p>
+<p>The Press has moved to <a href="https://thepressgolf.vercel.app/">thepressgolf.vercel.app</a>.</p>
 <script>
-  // Phones that had the old app still run its offline helper; remove it, then go to the new app.
+  // Phones that had an older copy still run its offline helper here; remove it, then go to the app's new address.
   (async () => {
-    try { for (const r of await navigator.serviceWorker?.getRegistrations?.() ?? []) if (!r.scope.includes('/v2/')) await r.unregister(); } catch {}
-    location.replace('v2/app/' + location.hash);
+    try { for (const r of await navigator.serviceWorker?.getRegistrations?.() ?? []) await r.unregister(); } catch {}
+    location.replace('https://thepressgolf.vercel.app/' + location.hash);
   })();
 </script>
 </body>

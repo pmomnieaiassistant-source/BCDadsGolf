@@ -40,9 +40,10 @@ A golf app for one club of friends, rebuilt from scratch as V2 (the first versio
 - Server functions: `compete` (challenges and sealed matches) and `invite` (invitation emails), in `v2/server`,
   behind one checked door (`server/http.ts`), bundled into `v2/dist-edge` for Supabase.
 - Sign-in: invitation-only email and password. Feature flags in `v2/src/app/flags.ts`, all off except core play.
-- Published by GitHub Pages from `main`: the built app is committed in `v2/app/` (rebuild it with the command in
-  STATUS.md whenever the app changes, with the Supabase address and publishable key). The site root redirects
-  there and clears the old app's offline helper from phones.
+- Hosted on Vercel at https://thepressgolf.vercel.app/ (project `v2` in Paul's Vercel account, built from `main`
+  with root directory `v2`; its settings `VITE_PRESS_URL` and `VITE_PRESS_KEY` hold the Supabase address and the
+  publishable key). Every merge to `main` rebuilds it. The old GitHub Pages addresses (the site root and `v2/app/`)
+  only forward there and clear old offline copies from phones.
 
 ## GitHub jobs (all started by hand)
 

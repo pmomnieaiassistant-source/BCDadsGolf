@@ -31,8 +31,10 @@ jobs:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       PROJECT_REF: qwamevditxxxnlndyfih
       API: https://api.supabase.com/v1
-      APP_ORIGIN: https://pmomnieaiassistant-source.github.io
-      APP_URL: https://pmomnieaiassistant-source.github.io/BCDadsGolf/v2/app/
+      # The app lives on Vercel (built from main, root directory v2). The first origin is the one checked below.
+      APP_ORIGIN: https://thepressgolf.vercel.app
+      APP_ORIGINS: https://thepressgolf.vercel.app,https://v2-three-sage.vercel.app
+      APP_URL: https://thepressgolf.vercel.app/
       DRY_RUN: ${{ inputs.dry_run }}
     steps:
       - uses: actions/checkout@v4
@@ -63,7 +65,8 @@ jobs:
             printf '\n[functions.%s]\nverify_jwt = false\nentrypoint = "./functions/%s/index.js"\n' "$f" "$f" >> "$w/supabase/config.toml"
           done
           echo "FN_DIR=$w" >> "$GITHUB_ENV"
-          echo "PUBLISHABLE=$(grep -oE 'sb_publishable_[A-Za-z0-9_-]+' config.js | head -1)" >> "$GITHUB_ENV"
+          pk=$(curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/api-keys?reveal=true" | jq -r '[.[] | select(.type == "publishable")][0].api_key // empty')
+          echo "PUBLISHABLE=$pk" >> "$GITHUB_ENV"
 
       - uses: supabase/setup-cli@v1
         with:
@@ -73,19 +76,19 @@ jobs:
         run: |
           set -euo pipefail
           [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "SUPABASE_ACCESS_TOKEN is missing"; exit 1; }
-          [ -n "$PUBLISHABLE" ] || { echo "No publishable key in config.js"; exit 1; }
+          [ -n "$PUBLISHABLE" ] || { echo "Could not read the publishable key"; exit 1; }
           list=$(curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/config/auth" | jq -r '.uri_allow_list // ""')
           echo "Sign-in redirect addresses now: $(tr ',' '\n' <<<"$list" | grep -c . || true)"
           if tr ',' '\n' <<<"$list" | grep -qxF "${APP_URL}**"; then echo "V2's address is already on the list."; else echo "Would add: ${APP_URL}**"; fi
           echo "Would deploy: compete, invite (no sign-in check at the gateway; each function checks the caller itself)"
-          echo "Would set: PRESS_APP_ORIGINS=$APP_ORIGIN, PRESS_APP_URL=$APP_URL, PRESS_PUBLISHABLE_KEY (the public key from config.js)"
+          echo "Would set: PRESS_APP_ORIGINS=$APP_ORIGINS, PRESS_APP_URL=$APP_URL, PRESS_PUBLISHABLE_KEY (the project's public key)"
 
       - name: Deploy
         if: ${{ inputs.dry_run == false }}
         working-directory: ${{ env.FN_DIR }}
         run: |
           set -euo pipefail
-          supabase secrets set --project-ref "$PROJECT_REF" PRESS_APP_ORIGINS="$APP_ORIGIN" PRESS_APP_URL="$APP_URL" PRESS_PUBLISHABLE_KEY="$PUBLISHABLE" --yes
+          supabase secrets set --project-ref "$PROJECT_REF" PRESS_APP_ORIGINS="$APP_ORIGINS" PRESS_APP_URL="$APP_URL" PRESS_PUBLISHABLE_KEY="$PUBLISHABLE" --yes
           supabase functions deploy compete --project-ref "$PROJECT_REF" --use-api --no-verify-jwt --yes
           supabase functions deploy invite --project-ref "$PROJECT_REF" --use-api --no-verify-jwt --yes
 

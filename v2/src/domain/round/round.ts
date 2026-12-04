@@ -55,7 +55,7 @@ export interface RoundDraft {
   id: string; createdBy: string; createdAt: string; playDate: string; timeZone: string;
   layout: LayoutSnapshot; scope: Scope; parChoices?: Record<string, number>;
   players: Array<{ id: string; kind: SubjectKind; name: string; memberId?: string | null; index: number | null }>;
-  games?: Array<{ id: string; formatId: string; settings?: unknown; playerIds: string[] }>;
+  games?: Array<{ id: string; formatId: string; settings?: unknown; playerIds: string[]; holeIds?: string[] }>;
   visibility?: 'private' | 'club';
 }
 
@@ -96,7 +96,7 @@ export function startRound(d: RoundDraft): Round {
     participants, scores: Object.fromEntries(participants.map((x) => [x.id, {}])), games: [], audit: [], seen: [], revision: 1,
   };
   let r = base;
-  for (const g of d.games ?? []) r = addGame(r, d.createdBy, { requestId: `start:${g.id}`, gameId: g.id, formatId: g.formatId, settings: g.settings, playerIds: g.playerIds, at: d.createdAt });
+  for (const g of d.games ?? []) r = addGame(r, d.createdBy, { requestId: `start:${g.id}`, gameId: g.id, formatId: g.formatId, settings: g.settings, playerIds: g.playerIds, holeIds: g.holeIds, at: d.createdAt });
   return { ...r, revision: 1, audit: [], seen: [] };
 }
 

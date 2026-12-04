@@ -6,6 +6,19 @@ import { LocalBackend } from '../data/local';
 import { RoundScreen } from '../screens/Round';
 import { Top } from '../components/ui';
 import { FIXTURES, LAB_ME } from './fixtures';
+import { FakeAuth } from '../data/auth';
+import { AcceptInvite, CheckEmail, Forgot, LinkInvalid, NewPassword, SignIn, Suspended } from '../screens/Auth';
+
+const fakeAuth = new FakeAuth();
+const AUTH: Record<string, { label: string; el: () => React.ReactNode }> = {
+  'sign-in': { label: 'Sign in (alex@example.test / correct horse battery staple)', el: () => <SignIn auth={fakeAuth} onDone={() => alert('Signed in')} /> },
+  forgot: { label: 'Forgot password', el: () => <Forgot auth={fakeAuth} /> },
+  invite: { label: 'Accept an invitation', el: () => <AcceptInvite auth={fakeAuth} token="lab-token" /> },
+  'invite-bad': { label: 'Invitation link that no longer works', el: () => <LinkInvalid /> },
+  verify: { label: 'Check your email', el: () => <CheckEmail email="pat@example.test" /> },
+  'new-password': { label: 'New password', el: () => <NewPassword auth={fakeAuth} onDone={() => alert('Saved')} /> },
+  suspended: { label: 'Suspended', el: () => <Suspended onSignOut={() => undefined} /> },
+};
 
 export function DesignLab({ route }: { route: string[] }) {
   const parent = useApi();
@@ -17,11 +30,16 @@ export function DesignLab({ route }: { route: string[] }) {
     const r = FIXTURES[fx].round();
     void Promise.all([kv.set('me', JSON.stringify(LAB_ME)), kv.set(`round:${r.id}`, JSON.stringify(r))]).then(() => setApi(new LocalBackend(kv)));
   }, [fx]);
+  if (fx === 'auth' && tab && AUTH[tab]) return <>{AUTH[tab].el()}</>;
   if (!fx || !FIXTURES[fx]) return (
     <main>
       <Top back="#/home" title="Design lab" ctx="Synthetic fixtures; nothing is saved" />
       <ul className="list card" style={{ padding: '0 14px' }}>
         {Object.entries(FIXTURES).map(([k, f]) => <li key={k}><a className="row" href={`#/design-lab/${k}/${f.tab}`}><div className="grow"><div className="title">{f.label}</div><div className="small muted">{k}</div></div>›</a></li>)}
+      </ul>
+      <h2>Sign-in screens</h2>
+      <ul className="list card" style={{ padding: '0 14px' }}>
+        {Object.entries(AUTH).map(([k, f]) => <li key={k}><a className="row" href={`#/design-lab/auth/${k}`}><div className="grow"><div className="title">{f.label}</div></div>›</a></li>)}
       </ul>
     </main>
   );

@@ -84,8 +84,8 @@ migration history. Each step below waits for a clear yes in the chat for **that 
    `v2/db/migrations` in one transaction, then records them in `press_meta.applied_files`:
    identity (`20270101000000`), rounds (`…010000`), compete (`…020000`), app reads (`…030000`),
    history (`…040000`), admin (`…050000`). They create empty tables and move no one: V2 starts fresh and every
-   member joins by invitation. *2026-12-04: `list` and `rehearse` passed on the live database (Postgres 17, 55
-   functions created, then everything rolled back).*
+   member joins by invitation. **Done 2026-12-04** (approved in the chat): rehearsed with a rollback, then applied; all six files are
+   recorded and a later check shows nothing waiting.
 3. **Let the app reach V2:** add `press` to the schemas the project's API serves (now `public, graphql_public`).
    Adding one does not change what V1 sees.
 4. **Sign-in settings:** add the V2 app's address to the allowed redirect addresses. Public sign-ups stay **on**

@@ -75,27 +75,34 @@ championships, Feed, AI notes and wagering **off**. Wagering has no code path at
 
 ## Needs your approval before anything goes live
 
-None of these has been done, and none will be without a clear yes in the chat for **that exact step**.
+V2 uses the **existing Supabase project** (owner's decision, 2026-12-04: V1 is to be retired and rebuilt, so no
+second project). V2 lives in its own `press` schema next to V1 and does not touch V1's tables, functions or
+migration history. Each step below waits for a clear yes in the chat for **that exact step**.
 
-1. **A new Supabase project for V2 staging.** V2 uses a fresh database (`press` schema). It must not share the V1
-   project. *Approved 2026-12-04, not done:* the Supabase key in GitHub can read V1 (region `us-east-2`) but not
-   the account (`organizations_read` is missing), so the `V2 staging project` job cannot tell whether a new
-   project would be free, and stops. The owner makes the project by hand (name `the-press-v2`, region
-   `us-east-2`), or gives the key that permission.
-2. **Sign-in settings on that project:** email and password on, public sign-ups **off**, email confirmation on,
-   a short recovery link expiry, and the V2 app address on the redirect allowlist (it is `PRESS_APP_URL` below).
-3. **Create the V2 tables on staging only**, by running the six files in `v2/db/migrations` in order:
+1. ~~A new Supabase project~~: not needed (decision above). The `V2 staging project` job stays unused.
+2. **Create the V2 tables** with the `V2 database` job (`.github/workflows/v2-db.yml`). It runs the six files in
+   `v2/db/migrations` in one transaction, then records them in `press_meta.applied_files`:
    identity (`20270101000000`), rounds (`…010000`), compete (`…020000`), app reads (`…030000`),
    history (`…040000`), admin (`…050000`). They create empty tables and move no one: V2 starts fresh and every
-   member joins by invitation (your decision, 2026-12-04). They live outside `supabase/migrations` on purpose, so
-   the existing `Database migrate` workflow can never apply them to V1.
-4. **Make you the owner** (one server-side call, `press.bootstrap_owner`, with your email). It works once and
+   member joins by invitation. *2026-12-04: `list` and `rehearse` passed on the live database (Postgres 17, 55
+   functions created, then everything rolled back).*
+3. **Let the app reach V2:** add `press` to the schemas the project's API serves (now `public, graphql_public`).
+   Adding one does not change what V1 sees.
+4. **Sign-in settings:** add the V2 app's address to the allowed redirect addresses. Public sign-ups stay **on**
+   while V1 is in use (V1's join screen needs them; V2 already refuses anyone without an invitation) and go off
+   when V1 is retired.
+5. **An email service for invitations.** Supabase's built-in email only reaches the Supabase team's own
+   addresses, a few an hour, so invitations need a real sender (custom SMTP).
+6. **Make you the owner** (one server-side call, `press.bootstrap_owner`, with your email). It works once and
    refuses after that.
-5. **Deploy the two server functions**, `compete` and `invite`, with two settings: `PRESS_APP_ORIGINS` (the V2
-   app's address, for the browser check) and `PRESS_APP_URL` (where the invitation link points). Invite uses the
-   platform's own service key only to send the email; that key is never in the repo or the app.
-6. **Publish the V2 app** to its own Pages path or domain. V1 stays where it is.
-7. Later, one at a time: turning on each flagged feature.
+7. **Deploy the two server functions**, `compete` and `invite`, with `PRESS_APP_ORIGINS` (the V2 app's address,
+   for the browser check) and `PRESS_APP_URL` (where the invitation link points). Invite uses the platform's own
+   service key only to send the email; that key is never in the repo or the app.
+8. **Publish the V2 app** at its own address.
+9. **Retire V1**: switch off its app and functions, then (separately, and only with a yes for that exact change)
+   remove its data. The owner's 37 GHIN rounds are kept in `data/rounds/paul-ghin.csv` and can be added to V2 as
+   past rounds first.
+10. Later, one at a time: turning on each flagged feature.
 
 ## Open questions for you
 

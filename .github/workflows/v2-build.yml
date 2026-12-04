@@ -1,0 +1,48 @@
+name: V2 build and test
+
+# Builds and tests The Press V2 (the v2/ folder). It deploys nothing, touches no database and uses no secrets:
+# it type-checks, runs every test (including the database tests on an in-process Postgres), builds the app and the
+# compete edge function, and keeps the results as downloadable files for 14 days.
+# Started by hand only (Actions tab, or from a Claude Code session). Publishing V2 anywhere is a separate step that
+# needs the owner's approval.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: v2-build
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: v2/package-lock.json
+      - run: npm ci
+      - name: In-process Postgres for the database tests (not saved to package.json)
+        run: |
+          mkdir -p "$RUNNER_TEMP/pg" && npm install --prefix "$RUNNER_TEMP/pg" --no-save @electric-sql/pglite@0.6.0
+          echo "PGLITE_DIR=$RUNNER_TEMP/pg/node_modules/@electric-sql/pglite" >> "$GITHUB_ENV"
+      - run: npx tsc -b
+      - run: npx vitest run
+      - run: npx vite build
+      - run: npm run build:edge
+      - uses: actions/upload-artifact@v4
+        with:
+          name: the-press-v2-${{ github.sha }}
+          path: |
+            v2/dist
+            v2/dist-edge
+          retention-days: 14

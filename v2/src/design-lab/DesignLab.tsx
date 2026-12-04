@@ -10,6 +10,10 @@ import { FakeAuth } from '../data/auth';
 import { ChaseLab, CrossLab } from './MatchLab';
 import { CompeteLab, SeasonLab } from './CompeteLab';
 import { FeedScreen } from '../screens/Feed';
+import { ClubAdmin } from '../screens/Club';
+import { FakeAdmin } from '../data/admin';
+
+const labAdmin = new FakeAdmin();
 import { AcceptInvite, CheckEmail, Forgot, LinkInvalid, NewPassword, SignIn, Suspended } from '../screens/Auth';
 
 const fakeAuth = new FakeAuth();
@@ -39,6 +43,7 @@ export function DesignLab({ route }: { route: string[] }) {
   if (fx === 'compete') return <CompeteLab route={route.slice(1)} />;
   if (fx === 'season') return <SeasonLab />;
   if (fx === 'feed') return <FeedLab route={route.slice(1)} />;
+  if (fx === 'club') return <BackendCtx.Provider value={{ ...parent, me: { ...LAB_ME, role: 'owner' } }}><ClubAdmin admin={labAdmin} back="#/design-lab" /></BackendCtx.Provider>;
   if (!fx || !FIXTURES[fx]) return (
     <main>
       <Top back="#/home" title="Design lab" ctx="Synthetic fixtures; nothing is saved" />
@@ -52,6 +57,10 @@ export function DesignLab({ route }: { route: string[] }) {
         <li><a className="row" href="#/design-lab/compete"><div className="grow"><div className="title">Challenges: inbox, terms, counter, sealed match</div></div>›</a></li>
         <li><a className="row" href="#/design-lab/feed"><div className="grow"><div className="title">Feed: live and finished rounds, follow live</div></div>›</a></li>
         <li><a className="row" href="#/design-lab/season"><div className="grow"><div className="title">Club season: standings, fixtures, playoff</div></div>›</a></li>
+      </ul>
+      <h2>Club</h2>
+      <ul className="list card" style={{ padding: '0 14px' }}>
+        <li><a className="row" href="#/design-lab/club"><div className="grow"><div className="title">Admin: invitations, requests and members</div></div>›</a></li>
       </ul>
       <h2>Sign-in screens</h2>
       <ul className="list card" style={{ padding: '0 14px' }}>

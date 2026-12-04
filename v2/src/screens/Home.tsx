@@ -10,6 +10,8 @@ import { toParText } from '../domain/golf/scores';
 import { filterHistory, fromImport, fromRound, indexTimeline, personalStats, SOURCE_LABEL, type HistoryItem, type PersonalStats } from '../domain/history/history';
 import type { PressBackend } from '../data/backend';
 import type { Round } from '../domain/round/round';
+import type { AdminPort } from '../data/admin';
+import { ClubAdmin } from './Club';
 
 async function loadHistory(api: PressBackend, meId: string) {
   const list = await api.rounds();
@@ -19,13 +21,15 @@ async function loadHistory(api: PressBackend, meId: string) {
   return { items: filterHistory(items, {}), imports };
 }
 
-export function HomeScreen({ route }: { route: string[] }) {
+export function HomeScreen({ route, admin }: { route: string[]; admin?: AdminPort }) {
+  const { me } = useApi();
+  if (route[0] === 'club' && admin && (me.role === 'owner' || me.role === 'admin')) return <ClubAdmin admin={admin} />;
   if (route[0] === 'history' && route[1]) return <HistoryDetail id={route[1]} />;
   if (route[0] === 'history') return <HistoryList />;
-  return <HomeMain />;
+  return <HomeMain admin={admin} />;
 }
 
-function HomeMain() {
+function HomeMain({ admin }: { admin?: AdminPort }) {
   const { api, me, setMe } = useApi();
   const hist = useLoad(() => loadHistory(api, me.id), [api, me.id]);
   const timeline = useLoad(() => api.indexHistory(), [api, me.index]);
@@ -67,6 +71,7 @@ function HomeMain() {
       <div className="btns" style={{ margin: '8px 0' }}><a className="btn" href="#/home/history">All rounds</a><a className="btn quiet" href="#/play/import">Add a past round</a></div>
       {hist.error && <p className="problem">{hist.error}</p>}
       <hr className="rule" />
+      {admin && (me.role === 'owner' || me.role === 'admin') && <p><a className="btn quiet block" href="#/home/club">Club: members and invitations</a></p>}
       {FLAGS.designLab && <a className="link" href="#/design-lab">Design lab</a>}
     </main>
   );

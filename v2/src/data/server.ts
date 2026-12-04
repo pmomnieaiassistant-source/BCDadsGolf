@@ -49,8 +49,8 @@ export class ServerBackend implements PressBackend {
 
   async me(): Promise<Me> {
     if (this.profile) return this.profile;
-    const p = await this.cached('me', () => this.rpc.call<Me & { role: string }>('my_profile'));
-    this.profile = { id: p.id, name: p.name, index: p.index == null ? null : Number(p.index) };
+    const p = await this.cached('me', () => this.rpc.call<Me>('my_profile'));
+    this.profile = { id: p.id, name: p.name, index: p.index == null ? null : Number(p.index), role: p.role };
     return this.profile;
   }
 

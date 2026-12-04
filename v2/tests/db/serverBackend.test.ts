@@ -62,7 +62,7 @@ describe.skipIf(!hasPg)('ServerBackend on the real schema', () => {
 
   it('profile, members and the course library come from the server in the app’s shapes', async () => {
     const api = new ServerBackend(shim(OLIVE), new MemoryKV());
-    expect(await api.me()).toEqual({ id: mem[OLIVE], name: 'Olive', index: null });
+    expect(await api.me()).toEqual({ id: mem[OLIVE], name: 'Olive', index: null, role: 'owner' });
     expect(await api.saveMe({ index: 11.2 })).toMatchObject({ index: 11.2 });
     expect((await api.members()).map((m) => m.name)).toEqual(['Bob', 'Olive']);
     const [c] = await api.courses();

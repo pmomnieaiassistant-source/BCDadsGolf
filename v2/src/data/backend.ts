@@ -9,7 +9,8 @@ import type { ImportDraft, ImportedRound, IndexEntry } from '../domain/history/h
 import type { JournalNote } from '../domain/journal/journal';
 import type { FeedItem } from '../domain/feed/feed';
 
-export interface Me { id: string; name: string; index: number | null }
+/** role: only known with the club server ('owner' and 'admin' see the club admin screen; the server checks again). */
+export interface Me { id: string; name: string; index: number | null; role?: 'owner' | 'admin' | 'member' }
 
 /** holes carry this tee's yards. layoutId: the server's id for this card (else one is made from course and tee).
  *  unrated: the card has no rating and slope yet, so it can be played but gives no strokes. */

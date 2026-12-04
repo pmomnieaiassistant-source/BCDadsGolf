@@ -17,6 +17,7 @@ import { ImportRound } from '../screens/Import';
 import { DesignLab } from '../design-lab/DesignLab';
 import { UpdateBar } from '../pwa/update';
 import type { CompetePort } from '../data/compete';
+import type { AdminPort } from '../data/admin';
 import { CompeteRoutes } from '../screens/Compete';
 import { useApi, useLoad } from './backend';
 
@@ -30,7 +31,7 @@ function CompeteArea({ port, route }: { port: CompetePort; route: string[] }) {
   return <CompeteRoutes port={port} route={route} base="#/compete" me={me.id} name={name} members={members} courses={courses} rounds={() => api.rounds()} />;
 }
 
-export function App({ backend, compete }: { backend?: PressBackend; compete?: CompetePort }) {
+export function App({ backend, compete, admin }: { backend?: PressBackend; compete?: CompetePort; admin?: AdminPort }) {
   const [ctx, setCtx] = useState<{ api: PressBackend; me: Me } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
@@ -51,7 +52,7 @@ export function App({ backend, compete }: { backend?: PressBackend; compete?: Co
   else if (top === 'feed') screen = <ComingLater title="Feed" text="Following friends’ rounds, results and the clubhouse chat will appear here once the club’s shared server is set up." />;
   else if (top === 'compete' && FLAGS.challenges && compete) screen = <CompeteArea port={compete} route={route.slice(1)} />;
   else if (top === 'compete') screen = <ComingLater title="Compete" text="Challenges, tournaments and the season are built and tested, and are switched off until the owner turns them on." />;
-  else if (top === 'home') screen = <HomeScreen route={route.slice(1)} />;
+  else if (top === 'home') screen = <HomeScreen route={route.slice(1)} admin={admin} />;
   else if (route[1] === 'new') screen = <Setup />;
   else if (route[1] === 'import') screen = <ImportRound />;
   else if (route[1] === 'courses' && route[2] === 'new') screen = <CourseEditor />;

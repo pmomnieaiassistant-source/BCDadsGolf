@@ -12,6 +12,7 @@ import { RoundScreen } from '../screens/Round';
 import { HomeScreen } from '../screens/Home';
 import { ComingLater } from '../screens/ComingLater';
 import { DesignLab } from '../design-lab/DesignLab';
+import { UpdateBar } from '../pwa/update';
 
 export function App({ backend }: { backend?: PressBackend }) {
   const [ctx, setCtx] = useState<{ api: PressBackend; me: Me } | null>(null);
@@ -39,6 +40,7 @@ export function App({ backend }: { backend?: PressBackend }) {
   return (
     <BackendCtx.Provider value={{ ...ctx, setMe: (me) => setCtx({ ...ctx, me }) }}>
       <div className="app">
+        {!inRound && <UpdateBar />}
         {screen}
         <nav className="tabs" aria-label="Main">
           {(['feed', 'play', 'compete', 'home'] as const).map((s) => (

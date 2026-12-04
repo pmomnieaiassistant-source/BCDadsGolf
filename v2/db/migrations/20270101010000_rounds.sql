@@ -306,7 +306,7 @@ end $$;
 
 /**
  * Tee off. p: {id, layout_id, scope, par_choices, play_date, time_zone, visibility,
- *   players: [{pid, kind: member|guest|ghost, member_id?, name?, index? (guests only), ghost_round? , ghost_pid?}],
+ *   players: [{pid, kind: member|guest|ghost, member_id?, name?, index? (guests only), ghost_round?, ghost_pid? or ghost_member?}],
  *   games: [{game_id, format_id, ruleset, settings, player_ids, hole_ids?}]}
  * Member handicaps come from the server's history, never from the phone. Retrying with the same id returns the round.
  */
@@ -351,7 +351,8 @@ begin
       select * into src from press.rounds where id = (x->>'ghost_round')::uuid;
       if src.id is null or not press.can_view_round(src.id) or src.status <> 'finished' then raise exception 'That past round cannot be used as a ghost.'; end if;
       if src.layout_id <> l.id then raise exception 'A ghost must have played the same course and tees.'; end if;
-      select * into sp from press.round_players where round_id = src.id and pid = x->>'ghost_pid' and kind <> 'ghost';
+      select * into sp from press.round_players where round_id = src.id and kind <> 'ghost'
+        and (pid = x->>'ghost_pid' or (x->>'ghost_pid' is null and member_id = (x->>'ghost_member')::uuid));
       if sp.pid is null then raise exception 'That past round cannot be used as a ghost.'; end if;
       if sp.member_id is distinct from m.id and src.visibility <> 'club' then raise exception 'Not shared by its owner.'; end if;
       insert into press.round_players (round_id, pid, kind, name, index_at_start, course_handicap, can_score, ghost_source, ghost_owner, ghost_date, ord)

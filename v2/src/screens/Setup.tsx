@@ -20,7 +20,7 @@ const save = (d: Draft | null) => { try { if (d) localStorage.setItem(KEY, JSON.
 
 export const layoutOf = (c: Course, teeId: string): LayoutSnapshot => {
   const t = c.tees.find((x) => x.tee.teeId === teeId) ?? c.tees[0]!;
-  return { layoutId: `${c.id}:${t.tee.teeId}`, version: 1, courseName: c.name, holes: t.holes, tee: t.tee };
+  return { layoutId: t.layoutId ?? `${c.id}:${t.tee.teeId}`, version: 1, courseName: c.name, holes: t.holes, tee: t.unrated ? null : t.tee };
 };
 
 export function Setup() {

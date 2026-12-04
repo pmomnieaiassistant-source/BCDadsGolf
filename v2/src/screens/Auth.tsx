@@ -90,7 +90,7 @@ export function NewPassword({ auth, onDone }: { auth: AuthPort; onDone: () => vo
   );
 }
 
-export function AcceptInvite({ auth, token }: { auth: AuthPort; token: string }) {
+export function AcceptInvite({ auth, token, onDone }: { auth: AuthPort; token: string; onDone?: () => void }) {
   const [inv, setInv] = useState<InviteState | null>(null);
   const [name, setName] = useState(''); const [pw, setPw] = useState(''); const [pw2, setPw2] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
@@ -107,7 +107,8 @@ export function AcceptInvite({ auth, token }: { auth: AuthPort; token: string })
     setBusy(true);
     const r = await auth.acceptInvitation(token, name.trim(), pw);
     setBusy(false);
-    if (r.ok) setDone(true); else setMsg(r.message);
+    // With the real sign-in service the invitation link already confirmed the email, so the golfer goes straight in.
+    if (r.ok && onDone && !('verifyEmail' in r && r.verifyEmail)) onDone(); else if (r.ok) setDone(true); else setMsg(r.message);
   };
   return (
     <Frame title="Join the club">

@@ -1,0 +1,205 @@
+// ServerBackend: the shared database is the record (spec §18). Every change is first checked and applied to the
+// copy on this phone (so the golfer sees it at once and a wrong tap is refused at once), then queued in the outbox
+// and sent in order. With no signal the queue waits; a change the server refuses is set aside with its reason,
+// never dropped silently. Resending is safe: every function on the server ignores a request id it has seen.
+import { formatById } from '../domain/games/registry';
+import { startRound as buildRound, RoundError, type Round, type RoundDraft } from '../domain/round/round';
+import type { Course, Me, PressBackend, RoundCommand, RoundListItem } from './backend';
+import type { KV } from './kv';
+import { applyCommand } from './local';
+import { Outbox, type Queued, type SendResult } from './outbox';
+import { RpcError, type Rpc } from './rpc';
+
+export type SyncCommand = RoundCommand | { type: 'start'; requestId: string; draft: RoundDraft };
+
+const SCORE_FIELDS = ['gross', 'putts', 'penalties', 'bunkerShots', 'teeDirection', 'teeOutcome'] as const;
+
+export class ServerBackend implements PressBackend {
+  readonly outbox: Outbox<SyncCommand>;
+  private listeners = new Map<string, Set<(r: Round) => void>>();
+  private chain: Promise<unknown> = Promise.resolve();
+  private profile: Me | null = null;
+
+  constructor(private rpc: Rpc, private kv: KV, private opts: { pollMs?: number; now?: () => string } = {}) {
+    this.outbox = new Outbox<SyncCommand>(kv, 'sync:');
+  }
+
+  private now() { return this.opts.now?.() ?? new Date().toISOString(); }
+  private serial<T>(f: () => Promise<T>): Promise<T> {
+    const next = this.chain.then(f, f);
+    this.chain = next.catch(() => undefined);
+    return next;
+  }
+  /** Read from the server, falling back to the last copy on this phone when there is no signal. */
+  private async cached<T>(key: string, load: () => Promise<T>): Promise<T> {
+    try {
+      const v = await load();
+      await this.kv.set(key, JSON.stringify(v));
+      return v;
+    } catch (e) {
+      const raw = e instanceof RpcError && e.retry ? await this.kv.get(key) : null;
+      if (raw) return JSON.parse(raw) as T;
+      throw e;
+    }
+  }
+
+  async me(): Promise<Me> {
+    if (this.profile) return this.profile;
+    const p = await this.cached('me', () => this.rpc.call<Me & { role: string }>('my_profile'));
+    this.profile = { id: p.id, name: p.name, index: p.index == null ? null : Number(p.index) };
+    return this.profile;
+  }
+
+  async saveMe(p: Partial<Pick<Me, 'name' | 'index'>>) {
+    if (p.name !== undefined) await this.rpc.call('set_display_name', { p_name: p.name });
+    if (p.index !== undefined && p.index !== null) await this.rpc.call('set_my_index', { p_index: p.index });
+    this.profile = null;
+    return this.me();
+  }
+
+  async members(): Promise<Me[]> {
+    const ms = await this.cached('members', () => this.rpc.call<Me[]>('club_members'));
+    return ms.map((m) => ({ ...m, index: m.index == null ? null : Number(m.index) }));
+  }
+
+  async courses(): Promise<Course[]> {
+    const cs = await this.cached('courses', () => this.rpc.call<Course[]>('course_library'));
+    return cs.map((c) => ({ ...c, tees: c.tees.map((t) => ({ ...t, tee: { ...t.tee, rating: Number(t.tee.rating), slope: Number(t.tee.slope), par: Number(t.tee.par) } })) }));
+  }
+
+  async rounds(): Promise<RoundListItem[]> {
+    type Row = { id: string; course_name: string; tee_name: string | null; play_date: string; status: Round['status']; players: string[]; holes: number; scored: number };
+    const rows = await this.cached('rounds', () => this.rpc.call<Row[]>('my_rounds', { p_limit: 100 }));
+    const list: RoundListItem[] = rows.map((r) => ({ id: r.id, courseName: r.course_name, teeName: r.tee_name, playDate: String(r.play_date).slice(0, 10), status: r.status, players: r.players, holes: r.holes, scored: r.scored }));
+    // Rounds started with no signal are not on the server yet; show them too.
+    for (const q of await this.outbox.pending()) {
+      if (q.command.type !== 'start' || list.some((x) => x.id === q.roundId)) continue;
+      const r = await this.local(q.roundId);
+      if (r) list.unshift({ id: r.id, courseName: r.layout.courseName, teeName: r.layout.tee?.name ?? null, playDate: r.playDate, status: r.status, players: r.participants.map((p) => p.name), holes: r.holes.length, scored: 0 });
+    }
+    return list;
+  }
+
+  private async local(id: string) { const raw = await this.kv.get(`round:${id}`); return raw ? (JSON.parse(raw) as Round) : null; }
+  private async keep(r: Round) { await this.kv.set(`round:${r.id}`, JSON.stringify(r)); this.emit(r); }
+
+  async round(id: string): Promise<Round | null> {
+    const waiting = (await this.outbox.pending()).some((q) => q.roundId === id);
+    if (waiting) return this.local(id); // the phone's copy includes changes the server has not seen yet
+    try {
+      const r = await this.rpc.call<Round>('round_state', { p_round: id });
+      await this.kv.set(`round:${id}`, JSON.stringify(r));
+      return r;
+    } catch (e) {
+      if (e instanceof RpcError && e.retry) return this.local(id);
+      if (e instanceof RpcError && e.code === 'invalid') return null;
+      throw e;
+    }
+  }
+
+  startRound(d: RoundDraft) {
+    return this.serial(async () => {
+      const existing = await this.local(d.id);
+      if (existing) return existing;
+      const me = await this.me();
+      if (d.createdBy !== me.id) throw new RoundError('forbidden', 'You can only start your own rounds.');
+      const r = buildRound(d); // the same checks as the server, so a bad setup is refused here first
+      await this.keep(r);
+      await this.outbox.enqueue(d.id, { type: 'start', requestId: d.id, draft: d }, this.now());
+      await this.flushNow();
+      return (await this.local(d.id))!;
+    });
+  }
+
+  command(roundId: string, c: RoundCommand) {
+    return this.serial(async () => {
+      // Start from the latest card (another phone may have changed it); with changes waiting or no signal, the phone's copy.
+      const r = await this.round(roundId);
+      if (!r) throw new RoundError('missing', 'That round is not on this phone.');
+      const me = await this.me();
+      const next = applyCommand(r, me.id, c); // refuses a wrong tap at once, with the same words as the server
+      if (next === r) return r;
+      await this.keep(next);
+      // Send what the rules produced (for example the checked game settings), not the raw tap.
+      const sent: RoundCommand = c.type === 'addGame' ? { ...c, settings: next.games.find((g) => g.id === c.gameId)!.settings } : c;
+      await this.outbox.enqueue(roundId, sent, this.now());
+      await this.flushNow();
+      return (await this.local(roundId))!;
+    });
+  }
+
+  /** Send everything waiting, in order. Call when the app comes back online or to the front. */
+  sync() { return this.serial(() => this.flushNow()); }
+
+  async syncState() {
+    return { pending: (await this.outbox.pending()).length, rejected: (await this.outbox.rejected()).map((x) => ({ seq: x.seq, reason: x.reason })) };
+  }
+
+  private async flushNow() {
+    const touched = new Set((await this.outbox.pending()).map((q) => q.roundId));
+    const res = await this.outbox.flush((q) => this.send(q));
+    // Once a round has nothing waiting, the server's copy is the truth (it includes everyone else's changes).
+    const still = new Set((await this.outbox.pending()).map((q) => q.roundId));
+    for (const id of touched) {
+      if (still.has(id)) continue;
+      try { const r = await this.rpc.call<Round>('round_state', { p_round: id }); await this.keep(r); } catch { /* keep the local copy */ }
+    }
+    return res;
+  }
+
+  private async send(q: Queued<SyncCommand>): Promise<SendResult> {
+    try {
+      await this.rpc.call(...toCall(q.roundId, q.command));
+      return { ok: true };
+    } catch (e) {
+      if (e instanceof RpcError) return { ok: false, retry: e.retry, code: e.code, reason: e.message };
+      throw e;
+    }
+  }
+
+  watch(roundId: string, cb: (r: Round) => void) {
+    const set = this.listeners.get(roundId) ?? new Set();
+    set.add(cb); this.listeners.set(roundId, set);
+    // Other phones in the round: look for a newer revision every few seconds while someone is watching.
+    let last = -1;
+    const timer = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if ((await this.outbox.pending()).some((x) => x.roundId === roundId)) { void this.sync(); return; }
+      try {
+        const r = await this.rpc.call<Round>('round_state', { p_round: roundId });
+        if (r.revision !== last) { last = r.revision; const mine = await this.local(roundId); if (!mine || mine.revision !== r.revision || JSON.stringify(mine.scores) !== JSON.stringify(r.scores)) await this.keep(r); }
+      } catch { /* no signal: try again next tick */ }
+    }, this.opts.pollMs ?? 5000);
+    return () => { set.delete(cb); clearInterval(timer); };
+  }
+
+  private emit(r: Round) { this.listeners.get(r.id)?.forEach((f) => f(r)); }
+}
+
+/** The database function and named arguments for one queued change. */
+export function toCall(roundId: string, c: SyncCommand): [string, Record<string, unknown>] {
+  switch (c.type) {
+    case 'start': {
+      const d = c.draft;
+      return ['start_round', { p: {
+        id: d.id, layout_id: d.layout.layoutId, scope: d.scope, par_choices: d.parChoices ?? {}, play_date: d.playDate, time_zone: d.timeZone, visibility: d.visibility ?? 'private',
+        players: d.players.map((p) => p.kind === 'member' ? { pid: p.id, kind: 'member', member_id: p.memberId }
+          : p.kind === 'guest' ? { pid: p.id, kind: 'guest', name: p.name, index: p.index }
+          : { pid: p.id, kind: 'ghost', ghost_round: p.ghost?.roundId, ghost_member: p.ghost?.ownerId }),
+        games: (d.games ?? []).map((g) => ({ game_id: g.id, format_id: g.formatId, ruleset: formatById(g.formatId)?.rulesetVersion ?? g.formatId, settings: g.settings ?? {}, player_ids: g.playerIds, ...(g.holeIds ? { hole_ids: g.holeIds } : {}) })),
+      } }];
+    }
+    case 'score': {
+      const patch: Record<string, unknown> = {};
+      for (const k of SCORE_FIELDS) if (k in c.patch) patch[k] = c.patch[k];
+      if (c.patch.gir && c.patch.gir.source === 'explicit') patch.gir = { value: c.patch.gir.value };
+      if (c.patch.gir && c.patch.gir.source !== 'explicit') patch.gir = { value: null };
+      // Last change wins per hole; every change is kept in the round's audit on the server.
+      return ['set_score', { p_round: roundId, p_pid: c.participantId, p_hole: c.holeId, p_patch: patch, p_request: c.requestId, p_expected: null }];
+    }
+    case 'par': return ['choose_par', { p_round: roundId, p_hole: c.holeId, p_par: c.par, p_request: c.requestId }];
+    case 'addGame': return ['add_game', { p_round: roundId, p_game: c.gameId, p_format: c.formatId, p_ruleset: formatById(c.formatId)?.rulesetVersion ?? c.formatId, p_settings: c.settings ?? {}, p_players: c.playerIds, p_holes: c.holeIds ?? null, p_request: c.requestId }];
+    case 'gameEvent': return ['add_game_event', { p_round: roundId, p_game: c.gameId, p_event: c.event, p_request: c.requestId }];
+    case 'status': return ['set_round_status', { p_round: roundId, p_status: c.status, p_request: c.requestId }];
+  }
+}

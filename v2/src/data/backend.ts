@@ -7,7 +7,9 @@ import type { Round, RoundDraft } from '../domain/round/round';
 
 export interface Me { id: string; name: string; index: number | null }
 
-export interface CourseTee { tee: TeeRating; holes: HoleSpec[] } // holes carry this tee's yards
+/** holes carry this tee's yards. layoutId: the server's id for this card (else one is made from course and tee).
+ *  unrated: the card has no rating and slope yet, so it can be played but gives no strokes. */
+export interface CourseTee { tee: TeeRating; holes: HoleSpec[]; layoutId?: string; unrated?: boolean }
 export interface Course { id: string; name: string; place: string; tees: CourseTee[]; verified: boolean }
 
 export interface RoundListItem { id: string; courseName: string; teeName: string | null; playDate: string; status: Round['status']; players: string[]; holes: number; scored: number }
@@ -28,4 +30,8 @@ export interface PressBackend {
   startRound(d: RoundDraft): Promise<Round>; // idempotent on d.id
   command(roundId: string, c: RoundCommand): Promise<Round>;
   watch(roundId: string, cb: (r: Round) => void): () => void;
+  /** Club members (server only; the local backend has just you). */
+  members?(): Promise<Me[]>;
+  /** Changes waiting for a signal, and ones the server refused (server only). */
+  syncState?(): Promise<{ pending: number; rejected: Array<{ seq: number; reason: string }> }>;
 }

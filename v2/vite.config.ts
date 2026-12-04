@@ -7,5 +7,5 @@ export default defineConfig({
   base: process.env.PRESS_BASE ?? './',
   plugins: [react()],
   build: { outDir: 'dist', sourcemap: true, target: 'es2022' },
-  test: { include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx'], environment: 'node' },
+  test: { include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx'], environment: 'node', testTimeout: 30_000, hookTimeout: 30_000 }, // real-Postgres tests run several databases at once
 });

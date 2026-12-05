@@ -6,8 +6,8 @@ import { GameSheet, type NewGame } from '../components/GameSheet';
 import { Empty, Seg, Top } from '../components/ui';
 import type { Course } from '../data/backend';
 import { formatById } from '../domain/games/registry';
-import { courseHandicap, indexLabel, isIndex } from '../domain/golf/handicap';
-import { selectScope, type Scope } from '../domain/golf/layout';
+import { courseHandicap, indexLabel, isIndex, ratingFor } from '../domain/golf/handicap';
+import { applyParChoices, selectScope, type Scope } from '../domain/golf/layout';
 import type { LayoutSnapshot } from '../domain/golf/types';
 import { checkDraft, type RoundDraft } from '../domain/round/round';
 import { ghostLabel, type GhostSource } from '../domain/ghost/ghost';
@@ -44,6 +44,9 @@ export function Setup() {
   const layout = course ? layoutOf(course, d.teeId ?? course.tees[0]!.tee.teeId) : null;
   const holes = layout ? selectScope(layout.holes, layout.holes.length === 9 ? 'all' : d.scope) : [];
   const slash = holes.filter((h) => h.altPar);
+  const played = (() => { try { return applyParChoices(holes, d.parChoices).holes; } catch { return holes; } })();
+  const rated = ratingFor(layout?.tee ?? null, played); // a tee rated both ways follows the par of its two-way hole
+  const twoWayOpen = !!layout?.tee?.long && slash.some((h) => d.parChoices[h.id] == null);
   const ghostPool = useLoad(async () => (ghosting && layout && api.ghostPool ? api.ghostPool(layout.layoutId) : []), [ghosting, layout?.layoutId]);
 
   const roundDraft: RoundDraft | null = layout && {
@@ -55,7 +58,7 @@ export function Setup() {
   const problems = useMemo(() => (roundDraft ? checkDraft(roundDraft) : [{ field: 'course', message: 'Pick a course.' }]), [JSON.stringify(roundDraft && { ...roundDraft, createdAt: '' })]); // eslint-disable-line react-hooks/exhaustive-deps
   const probs = (f: string) => problems.filter((p) => p.field === f);
 
-  const ch = (index: number | null) => courseHandicap({ index, tee: layout?.tee ?? null, holesPlayed: holes.length === 9 ? 9 : 18 });
+  const ch = (index: number | null) => courseHandicap({ index, tee: rated, holesPlayed: holes.length === 9 ? 9 : 18 });
   const gamePlayers = d.players.map((p) => ({ id: p.id, name: p.name, kind: p.kind, courseHandicap: ch(p.index) }));
 
   const addGuest = () => {
@@ -105,13 +108,16 @@ export function Setup() {
         <div className={`card${probs('course').length ? ' has-problem' : ''}`}>
           <div className="row" style={{ minHeight: 0, padding: 0 }}><div className="grow title">{course.name}</div><button className="link" onClick={() => up({ courseId: null, parChoices: {} })}>Change</button></div>
           {course.tees.length > 1 && <><div className="label" style={{ margin: '10px 0 6px' }}>Tees</div><Seg label="Tees" value={d.teeId ?? course.tees[0]!.tee.teeId} onChange={(v) => up({ teeId: v })} options={course.tees.map((t) => [t.tee.teeId, t.tee.name])} /></>}
-          {layout && <p className="small muted num" style={{ margin: '8px 0' }}>{layout.tee ? `${layout.tee.name}: rating ${layout.tee.rating}, slope ${layout.tee.slope}, par ${layout.tee.par}` : 'No rating: handicaps will not apply.'}</p>}
+          {layout && <p className="small muted num" style={{ margin: '8px 0' }}>{!layout.tee || !rated ? 'No rating: handicaps will not apply.'
+            : twoWayOpen && layout.tee.long ? `${layout.tee.name}: rating ${layout.tee.rating.toFixed(1)}, slope ${layout.tee.slope} as a par ${layout.tee.par}; ${layout.tee.long.rating.toFixed(1)}, slope ${layout.tee.long.slope} as a par ${layout.tee.long.par}`
+            : `${layout.tee.name}: rating ${rated.rating.toFixed(1)}, slope ${rated.slope}, par ${rated.par}`}</p>}
           {layout?.holes.length === 18 && <><div className="label" style={{ margin: '10px 0 6px' }}>Holes</div><Seg label="Holes" value={d.scope} onChange={(v) => up({ scope: v, parChoices: {} })} options={[['all', 'All 18'], ['front', 'Front 9'], ['back', 'Back 9']]} /></>}
           {slash.map((h) => (
             <div key={h.id} style={{ marginTop: 10 }}>
               <div className="label" style={{ marginBottom: 6 }}>Hole {h.number} plays as</div>
               <Seg label={`Hole ${h.number} par`} value={String(d.parChoices[h.id] ?? 'unknown')} onChange={(v) => { const pc = { ...d.parChoices }; if (v === 'unknown') delete pc[h.id]; else pc[h.id] = Number(v); up({ parChoices: pc }); }}
-                options={[[String(h.par), `Par ${h.par}`], [String(h.altPar), `Par ${h.altPar}`], ['unknown', 'Don’t know']]} />
+                options={layout?.tee?.long ? [[String(h.par), `Par ${h.par}`], [String(h.altPar), `Par ${h.altPar}`]] : [[String(h.par), `Par ${h.par}`], [String(h.altPar), `Par ${h.altPar}`], ['unknown', 'Don’t know']]} />
+              {layout?.tee?.long && <p className="small muted" style={{ margin: '6px 0 0' }}>Check the sign at the course. It changes the rating, so the handicaps follow it.</p>}
             </div>
           ))}
           <label className="field"><span>Date</span><input type="date" value={d.playDate} onChange={(e) => up({ playDate: e.target.value })} /></label>

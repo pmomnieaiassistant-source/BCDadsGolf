@@ -18,6 +18,11 @@ export interface TeeRating {
   rating: number; // course rating for those holes
   slope: number; // 55..155
   par: number; // par of those holes
+  /**
+   * Only for a card with two-way holes (4/5) whose club publishes a second rating: the rating, slope and par when
+   * every two-way hole plays at its longer par (Eastward Ho!'s 18th as a par 5 makes the course a par 72).
+   */
+  long?: { rating: number; slope: number; par: number } | null;
 }
 
 /** An immutable snapshot of what a round (or a match side) is played over. */

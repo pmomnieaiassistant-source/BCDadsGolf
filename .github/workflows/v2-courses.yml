@@ -6,15 +6,18 @@ name: V2 add courses
 #           library has. Changes nothing.
 #   apply - adds them in one transaction. A course already in the library (same name) is left exactly as it is, so
 #           running it twice adds nothing. Only after the owner's yes in the chat.
+#   update - for courses already in the library: a tee whose card changed in the file gets a new version (rounds already
+#           played keep theirs), and a tee the file says it replaces ("removeTees") is removed if nothing was played or
+#           planned on it. Tees members added are never touched. Only after the owner's yes in the chat.
 # The log shows counts only.
 
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'check (reads only) or apply'
+        description: 'check (reads only), apply (add new courses) or update (bring existing courses up to date)'
         type: choice
-        options: [check, apply]
+        options: [check, apply, update]
         default: check
       file:
         description: 'The course file, under data/courses/'
@@ -66,3 +69,10 @@ jobs:
           set -euo pipefail
           psql -v ON_ERROR_STOP=1 -qAt --single-transaction -v data="$(cat "$RUNNER_TEMP/courses.json")" -f v2/db/ops/add-courses.sql
           echo "- Courses added from data/courses/$FILE" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Update the courses already in the library
+        if: ${{ inputs.mode == 'update' }}
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -qAt --single-transaction -v data="$(cat "$RUNNER_TEMP/courses.json")" -f v2/db/ops/update-courses.sql
+          echo "- Courses updated from data/courses/$FILE" >> "$GITHUB_STEP_SUMMARY"

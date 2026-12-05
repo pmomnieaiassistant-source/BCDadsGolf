@@ -379,7 +379,12 @@
     ],
     "rating": 73.0,
     "slope": 142,
-    "ratingSource": "GolfPass tee table"
+    "ratingSource": "GolfPass tee table",
+    "long": {
+     "rating": 73.2,
+     "slope": 144,
+     "ratingSource": "your GHIN export"
+    }
    },
    {
     "tee": "Blue",
@@ -405,7 +410,12 @@
     ],
     "rating": 70.8,
     "slope": 137,
-    "ratingSource": "your GHIN export and GolfPass tee table"
+    "ratingSource": "your GHIN export and GolfPass tee table",
+    "long": {
+     "rating": 71.0,
+     "slope": 138,
+     "ratingSource": "your GHIN export"
+    }
    },
    {
     "tee": "Gold",
@@ -512,62 +522,13 @@
     "ratingSource": "GolfPass tee table"
    }
   ],
-  "notes": "Stroke index from GHIN (GolfPass prints an older order). Black (par 72) and Blue (par 72) play the 18th as a par 5.",
-  "variants": [
-   {
-    "tee": "Black (par 72)",
-    "base": "Black",
-    "par": [
-     4,
-     4,
-     4,
-     3,
-     5,
-     4,
-     3,
-     4,
-     4,
-     3,
-     5,
-     4,
-     4,
-     4,
-     3,
-     4,
-     5,
-     5
-    ],
-    "rating": 73.2,
-    "slope": 144,
-    "ratingSource": "your GHIN export"
-   },
-   {
-    "tee": "Blue (par 72)",
-    "base": "Blue",
-    "par": [
-     4,
-     4,
-     4,
-     3,
-     5,
-     4,
-     3,
-     4,
-     4,
-     3,
-     5,
-     4,
-     4,
-     4,
-     3,
-     4,
-     5,
-     5
-    ],
-    "rating": 71.0,
-    "slope": 138,
-    "ratingSource": "your GHIN export"
-   }
+  "notes": "Stroke index from GHIN (GolfPass prints an older order). The 18th plays as a par 4 or a par 5 (a sign at the entrance says which), so it is a two-way hole: par 71 with it as a 4, par 72 as a 5. GHIN rates Black and Blue both ways (par 72: Black 73.2 / 144, Blue 71.0 / 138); the other tees have only their par-71 rating, so a par-5 day uses that. The earlier separate \"(par 72)\" tees are replaced by this.",
+  "twoWay": [
+   18
+  ],
+  "removeTees": [
+   "Black (par 72)",
+   "Blue (par 72)"
   ]
  },
  {

@@ -37,6 +37,11 @@ export function validateTee(t: TeeRating | null): Problem[] {
   if (!(t.rating >= lo && t.rating <= hi)) p.push({ field: 'tee.rating', message: `Course rating looks wrong for ${t.holes} holes.` });
   const [plo, phi] = t.holes === 9 ? [27, 40] : [54, 80];
   if (!int(t.par, plo, phi)) p.push({ field: 'tee.par', message: 'Par total looks wrong.' });
+  if (t.long) {
+    if (!(t.long.slope >= 55 && t.long.slope <= 155 && Number.isInteger(t.long.slope))) p.push({ field: 'tee.long.slope', message: 'The longer slope must be a whole number from 55 to 155.' });
+    if (!(t.long.rating >= lo && t.long.rating <= hi)) p.push({ field: 'tee.long.rating', message: `The longer course rating looks wrong for ${t.holes} holes.` });
+    if (!int(t.long.par, t.par + 1, t.par + 4)) p.push({ field: 'tee.long.par', message: 'The longer par should be one or more above the par.' });
+  }
   return p;
 }
 

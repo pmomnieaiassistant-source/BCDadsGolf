@@ -23,7 +23,7 @@ The GitHub workflow **V2 build and test** (`.github/workflows/v2-build.yml`) doe
 started by hand only, reads the code and nothing else: no secrets, no database, no deploy. It keeps the built app
 and functions as a download for 14 days.
 
-**Counts at this commit:** 197 tests in 27 files, type check clean, app build
+**Counts at this commit:** 206 tests in 27 files, type check clean, app build
 clean, function build clean. The phone-width walk-throughs (round from setup to finish and reload; course editor,
 past rounds, notes, Home, Feed and the follow view; the Club admin screen) passed with no console errors and no
 sideways scroll.
@@ -76,6 +76,8 @@ Feature flags (`src/app/flags.ts`): **on** (owner's yes, 2026-12-04): challenges
 - If two phones change the same hole at once, the last one wins. Every change is kept in the audit history.
 - The server's ghost pool uses app rounds only; past rounds added by hand are ghosts on the phone backend only.
 - A sealed match's first poster can reopen their round. The sealed card they posted is what the match uses.
+- The course editor does not take a two-way hole or a second rating yet; those come in through `data/courses/`.
+- A two-way tee without a second rating (Eastward Ho!'s Gold, White and Green) uses its normal rating on a par-5 day.
 - On a long Hole screen the pencil button can sit over content while scrolling; a spacer clears the end of the page.
 
 ## Live setup and what needs your approval
@@ -117,6 +119,15 @@ Done (each approved in the chat on 2026-12-04):
   choices recorded per course), 86 tees, added as the owner by the `V2 add courses` job; marked "not yet checked".
   Tees without a trustworthy current rating are unrated (playable, no strokes) until a rating is added.
 
+- **Two-way holes with a second rating** (owner's request, 2026-12-05; built, **waiting for the owner's yes**): a tee
+  can carry a second rating for when its two-way holes play long (Eastward Ho!'s 18th as a par 5: par 72, Black 73.2 /
+  144, Blue 71.0 / 138). Tee off then asks which way the hole plays (no "Don't know"), the course handicaps use the
+  matching rating, a par change during the round moves them, and head-to-head matches use it too. Rule, the same in
+  the app and the database (`ratingFor` and `press.rating_for`): the second rating applies only when every two-way
+  hole being played is set long; a nine without the hole uses the normal rating. Migration
+  `20270101080000_two_way_ratings.sql`, `compete` redeploy, and `V2 add courses` update to turn Eastward Ho!'s tees
+  into two-way tees and remove the separate "Black (par 72)" and "Blue (par 72)" tees (kept if a round used them).
+
 Waiting, one at a time:
 1. The owner sets a password from the email and signs in.
 2. Inviting members from the Club page.
@@ -132,5 +143,4 @@ Hosting: Vercel builds the app from `main` (project `v2`, root directory `v2`, s
   lists the leader first in standings and keeps each course in its natural order on cross-course cards.
 - **A tied challenge:** the terms offer "halved" or "playoff". How should a playoff work: sudden death on the
   next hole, or a replay?
-- **Slash holes and ratings:** choosing the longer par for a round does not yet change the course handicap in V2.
-  V1 used the long layout's rating when one was recorded (and an estimate otherwise). Keep that rule?
+

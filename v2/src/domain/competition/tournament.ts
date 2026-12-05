@@ -15,8 +15,20 @@ export const FORMATS: Record<Format, { name: string; perSide: 1 | 2; about: stri
 
 export interface Team { name: string; captain: string | null; players: string[] }
 export interface MatchResult { winner: 0 | 1 | null; label: string; by: string; at: string } // winner: team index, null = halved
-export interface TMatch { id: string; sides: [string[], string[]]; result: MatchResult | null }
-export interface Session { id: string; name: string; date: string; format: Format; holes: 'all' | 'front' | 'back'; points: number; matches: TMatch[] } // points per match (whole points)
+/** roundId: the golfers' own round this match is scored from (singles and four-ball only); null = entered by hand. */
+export interface TMatch { id: string; sides: [string[], string[]]; result: MatchResult | null; roundId?: string | null }
+/** points per match (whole points). allowancePct: handicap allowance when a result is worked out from a round. */
+export interface Session { id: string; name: string; date: string; format: Format; holes: 'all' | 'front' | 'back'; points: number; matches: TMatch[]; allowancePct?: number }
+
+/**
+ * Formats whose result the app can work out from the golfers' round: each golfer plays their own ball. Foursomes and
+ * scramble play one ball per pair, so their result is entered by hand (an individual score is never made up from it).
+ */
+export const FROM_ROUND: Partial<Record<Format, { game: 'match' | 'fourball'; allowance: number }>> = {
+  singles: { game: 'match', allowance: 100 },
+  fourball: { game: 'fourball', allowance: 90 },
+};
+export const allowanceOf = (s: Pick<Session, 'format' | 'allowancePct'>) => s.allowancePct ?? FROM_ROUND[s.format]?.allowance ?? 100;
 
 export interface Tournament {
   id: string;
@@ -74,6 +86,7 @@ export function validate(t: Pick<Tournament, 'name' | 'startDate' | 'endDate' | 
     if (!FORMATS[s.format]) p.push(`${label}: pick a format.`);
     if (!['all', 'front', 'back'].includes(s.holes)) p.push(`${label}: pick 18 holes or a nine.`);
     if (!Number.isInteger(s.points) || s.points < 1 || s.points > 5) p.push(`${label}: a match is worth 1 to 5 points.`);
+    if (s.allowancePct != null && !(Number.isInteger(s.allowancePct) && s.allowancePct >= 0 && s.allowancePct <= 100)) p.push(`${label}: handicap allowance is 0 to 100%.`);
     if (s.matches.length > 12) p.push(`${label}: at most 12 matches.`);
     const used = new Set<string>();
     for (const m of s.matches) {
@@ -119,7 +132,7 @@ export function create(input: { id: string; requestId: string; organizer: string
   const t: Tournament = {
     id: input.id, name: input.name.trim(), organizer: input.organizer, startDate: input.startDate, endDate: input.endDate,
     teams: input.teams.map((x) => ({ name: x.name.trim(), captain: x.captain, players: [...x.players] })) as [Team, Team],
-    sessions: input.sessions.map((s) => ({ ...s, name: s.name.trim(), matches: s.matches.map((m) => ({ ...m, result: null })) })),
+    sessions: input.sessions.map((s) => ({ ...s, name: s.name.trim(), matches: s.matches.map((m) => ({ ...m, result: null, roundId: null })) })),
     seen: [input.requestId], history: [{ at: input.at, by: input.organizer, what: 'created' }],
   };
   const p = validate(t);
@@ -139,9 +152,11 @@ export function update(t0: Tournament, by: string, r: { requestId: string; at: s
     const old = before.get(m.id);
     if (old?.m.result) {
       if (JSON.stringify(old.m.sides) !== JSON.stringify(m.sides) || old.s.format !== s.format || old.s.holes !== s.holes || old.s.points !== s.points) fail('state', 'A match with a result keeps its golfers, format and points. Correct the result instead.');
-      return { ...m, result: old.m.result };
+      return { ...m, result: old.m.result, roundId: old.m.roundId ?? null };
     }
-    return { ...m, result: null };
+    // A linked round stays linked only while the match is the same (golfers, format, holes, allowance).
+    const same = old && JSON.stringify(old.m.sides) === JSON.stringify(m.sides) && old.s.format === s.format && old.s.holes === s.holes && allowanceOf(old.s) === allowanceOf(s);
+    return { ...m, result: null, roundId: same ? old.m.roundId ?? null : null };
   }) }));
   const kept = new Set(sessions.flatMap((s) => s.matches.map((m) => m.id)));
   if ([...before.values()].some(({ m }) => m.result && !kept.has(m.id))) fail('state', 'A match with a result cannot be removed.');
@@ -185,4 +200,28 @@ export function correct(t: Tournament, by: string, r: { requestId: string; match
   if (r.result) checkResult(s, r.result.winner, r.result.label);
   const was = m.result ? (m.result.winner === null ? 'Halved' : `${t.teams[m.result.winner].name} ${m.result.label}`) : 'no result';
   return log(setResult(t, m.id, r.result ? { ...r.result, by, at: r.at } : null), r.requestId, by, r.at, `${s.name}: result corrected (was ${was}): ${reason}`);
+}
+
+// ------------------------------------------------------------------ results from the golfers' round
+
+/**
+ * Link (or unlink, with null) the round a match is scored from. The server checks the round itself (same golfers,
+ * same holes, the linker plays in it); here: who may, and that the format allows it.
+ */
+export function link(t: Tournament, by: string, r: { requestId: string; matchId: string; roundId: string | null; at: string }): Tournament {
+  if (t.seen.includes(r.requestId)) return t;
+  const { s, m } = find(t, r.matchId);
+  if (!canRecord(t, m, by)) fail('forbidden', 'Only the golfers in this match, a captain or the organiser can link its round.');
+  if (m.result) fail('state', 'This match already has a result.');
+  if (r.roundId && !FROM_ROUND[s.format]) fail('invalid', `${FORMATS[s.format].name} is one ball per pair, so its result is entered by hand.`);
+  const next = { ...t, sessions: t.sessions.map((x) => ({ ...x, matches: x.matches.map((y) => (y.id === m.id ? { ...y, roundId: r.roundId } : y)) })) };
+  return log(next, r.requestId, by, r.at, `${s.name}: ${r.roundId ? 'scored from a round' : 'round unlinked'}`);
+}
+
+/** The result worked out from the linked round, once the match is decided. Recorded once; corrections stay with the organiser. */
+export function resultFromRound(t: Tournament, matchId: string, outcome: { winner: 0 | 1 | null; label: string }, at: string): Tournament {
+  const { s, m } = find(t, matchId);
+  if (m.result || !m.roundId) return t;
+  checkResult(s, outcome.winner, outcome.label);
+  return log(setResult(t, m.id, { ...outcome, by: 'round', at }), `auto:${m.id}:${m.roundId}`, 'round', at, `${s.name}: result from the round`);
 }

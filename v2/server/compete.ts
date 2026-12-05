@@ -8,6 +8,7 @@
 import * as C from '../src/domain/competition/challenge';
 import * as S from '../src/domain/competition/season';
 import * as T from '../src/domain/competition/tournament';
+import { checkRound, matchFromRound, type FromRound, type LinkedRound } from '../src/domain/competition/tournamentRounds';
 import { planMatch, scoreMatch } from '../src/domain/competition/crossCourse';
 import { commitChaseHole, newSession, sealFirstCard, viewFor, CommandError, type MatchSession, type SideId } from '../src/domain/competition/sealed';
 import type { HoleSpec, LayoutSnapshot, TeeRating } from '../src/domain/golf/types';
@@ -40,7 +41,8 @@ export type CompeteCommand =
   | { action: 'tour_view'; tournamentId: string }
   | { action: 'tour_update'; requestId: string; tournamentId: string; plan: TourPlan }
   | { action: 'tour_result'; requestId: string; tournamentId: string; matchId: string; winner: 0 | 1 | null; label: string }
-  | { action: 'tour_correct'; requestId: string; tournamentId: string; matchId: string; result: { winner: 0 | 1 | null; label: string } | null; reason: string };
+  | { action: 'tour_correct'; requestId: string; tournamentId: string; matchId: string; result: { winner: 0 | 1 | null; label: string } | null; reason: string }
+  | { action: 'tour_link'; requestId: string; tournamentId: string; matchId: string; roundId: string | null };
 export type TourPlan = Pick<T.Tournament, 'name' | 'startDate' | 'endDate' | 'teams' | 'sessions'>;
 
 export class CompeteError extends Error { constructor(public code: 'forbidden' | 'conflict' | 'invalid' | 'state' | 'not_found', msg: string) { super(msg); } }
@@ -110,7 +112,8 @@ async function run(d: Deps, me: Member, cmd: CompeteCommand): Promise<unknown> {
       const rows = await d.service.q<{ doc: T.Tournament }>('select doc from press.tournaments where club_id = $1 order by created_at desc limit 50', [me.club_id]);
       return rows.map(({ doc }) => summaryOf(doc));
     }
-    case 'tour_view': return { tournament: (await loadTour(d, cmd.tournamentId, me)).doc, now: at };
+    case 'tour_view': return refreshTour(d, me, cmd.tournamentId);
+    case 'tour_link': return tourLink(d, me, cmd);
     case 'tour_update': await checkGolfers(d, me, cmd.plan); return mutateTour(d, me, cmd.tournamentId, (t) => T.update(t, me.id, { requestId: cmd.requestId, at, ...cmd.plan }));
     case 'tour_result': return mutateTour(d, me, cmd.tournamentId, (t) => T.record(t, me.id, { requestId: cmd.requestId, matchId: cmd.matchId, winner: cmd.winner, label: cmd.label, at }));
     case 'tour_correct': return mutateTour(d, me, cmd.tournamentId, (t) => T.correct(t, me.id, { requestId: cmd.requestId, matchId: cmd.matchId, result: cmd.result, reason: cmd.reason, at }));
@@ -405,4 +408,71 @@ async function mutateTour(d: Deps, me: Member, id: string, f: (t: T.Tournament) 
     if (ok.length) return { tournament: t, now: d.now() };
     if (attempt > 0) throw new CompeteError('conflict', 'This tournament changed on another device. Refresh and try again.');
   }
+}
+
+// ------------------------------------------------------------------ tournament matches scored from a round
+
+/** The round as the tournament rules need it, read with the service key (the caller's rights are checked first). */
+async function linkedRound(d: Deps, roundId: string, club: string): Promise<(LinkedRound & { created_by: string }) | null> {
+  const r = (await d.service.q<{ id: string; club_id: string; created_by: string; scope: string; status: string; holes: HoleSpec[] }>(
+    'select id, club_id, created_by, scope, status, holes from press.rounds where id = $1', [roundId]))[0];
+  if (!r || r.club_id !== club) return null;
+  const players = await d.service.q<{ pid: string; member_id: string | null; name: string; course_handicap: number | null }>(
+    `select pid, member_id, name, course_handicap from press.round_players where round_id = $1 and kind <> 'ghost' order by ord`, [roundId]);
+  const scores = await d.service.q<{ pid: string; hole_id: string; gross: number }>('select pid, hole_id, gross from press.hole_scores where round_id = $1 and gross is not null', [roundId]);
+  const pickups = await d.service.q<{ player: string; hole_id: string }>(`select distinct e.event->>'player' player, e.event->>'holeId' hole_id from press.game_events e where e.round_id = $1 and e.event->>'type' = 'pickup'`, [roundId]);
+  const sealed = (await d.service.q('select 1 from press.round_seals where round_id = $1 and active', [roundId])).length > 0;
+  const gross: LinkedRound['gross'] = {};
+  for (const x of scores) (gross[x.pid] ??= {})[x.hole_id] = x.gross;
+  return {
+    id: r.id, created_by: r.created_by, scope: r.scope, status: r.status, holes: r.holes, sealed, gross,
+    players: players.map((p) => ({ pid: p.pid, memberId: p.member_id, name: p.name, courseHandicap: p.course_handicap == null ? null : Number(p.course_handicap) })),
+    pickups: pickups.map((x) => ({ player: x.player, holeId: x.hole_id })),
+  };
+}
+
+/**
+ * Link the golfers' round to a match. The linker plays in that round (or started it), so nobody links a round they
+ * are not part of; everyone in the match must be playing in it, over the match's holes.
+ */
+async function tourLink(d: Deps, me: Member, cmd: Extract<CompeteCommand, { action: 'tour_link' }>) {
+  if (cmd.roundId) {
+    const t = (await loadTour(d, cmd.tournamentId, me)).doc;
+    const found = t.sessions.flatMap((s) => s.matches.map((m) => ({ s, m }))).find((x) => x.m.id === cmd.matchId);
+    if (!found) throw new CompeteError('invalid', 'No such match.');
+    if (!T.canRecord(t, found.m, me.id)) throw new CompeteError('forbidden', 'Only the golfers in this match, a captain or the organiser can link its round.');
+    const r = await linkedRound(d, cmd.roundId, me.club_id);
+    if (!r || (r.created_by !== me.id && !r.players.some((p) => p.memberId === me.id))) throw new CompeteError('invalid', 'Pick a round you are playing in.');
+    checkRound(found.s, found.m, r);
+  }
+  await mutateTour(d, me, cmd.tournamentId, (t) => T.link(t, me.id, { requestId: cmd.requestId, matchId: cmd.matchId, roundId: cmd.roundId, at: d.now() }));
+  return refreshTour(d, me, cmd.tournamentId);
+}
+
+/**
+ * The tournament with every linked match worked out from its round: a decided match gets its result (once), the rest
+ * show how they stand. A sealed round shows nothing until it is revealed. A round that no longer fits shows why.
+ */
+async function refreshTour(d: Deps, me: Member, id: string) {
+  const t0 = (await loadTour(d, id, me)).doc;
+  const live: Record<string, FromRound | { state: 'problem'; headline: string }> = {};
+  const finals: Array<{ matchId: string; outcome: { winner: 0 | 1 | null; label: string } }> = [];
+  const names: [string, string] = [t0.teams[0].name, t0.teams[1].name];
+  for (const s of t0.sessions) for (const m of s.matches) {
+    if (!m.roundId || m.result) continue;
+    const r = await linkedRound(d, m.roundId, me.club_id);
+    if (!r) { live[m.id] = { state: 'problem', headline: 'The linked round is not available.' }; continue; }
+    try {
+      const x = matchFromRound(s, m, r, names);
+      live[m.id] = x;
+      if (x.state === 'final') finals.push({ matchId: m.id, outcome: x.outcome });
+    } catch (e) {
+      if (!(e instanceof T.TournamentError)) throw e;
+      live[m.id] = { state: 'problem', headline: e.message };
+    }
+  }
+  const out = finals.length
+    ? await mutateTour(d, me, id, (t) => finals.reduce((acc, f) => T.resultFromRound(acc, f.matchId, f.outcome, d.now()), t))
+    : { tournament: t0, now: d.now() };
+  return { ...out, live };
 }

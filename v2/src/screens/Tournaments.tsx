@@ -9,7 +9,7 @@ import type { Outcome, TournamentPort, TourPlan } from '../data/tournaments';
 import * as T from '../domain/competition/tournament';
 import type { CompeteEnv } from './Compete';
 
-export type TourEnv = Pick<CompeteEnv, 'me' | 'name' | 'members' | 'base'> & { tournaments: TournamentPort };
+export type TourEnv = Pick<CompeteEnv, 'me' | 'name' | 'members' | 'base'> & { tournaments: TournamentPort; rounds?: CompeteEnv['rounds'] };
 
 const err = (e: unknown) => (e as Error).message;
 const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -275,9 +275,10 @@ export function TournamentDetail({ env, id }: { env: TourEnv; id: string }) {
                     <div style={{ fontWeight: m.result?.winner === 1 ? 700 : 400 }}>{sideNames(env, m.sides[1])}</div>
                   </div>
                   <div style={{ textAlign: 'right', maxWidth: '45%' }}>
-                    {m.result ? <><div className="small"><b>{resultText(m)}</b></div>{organiser && <button className="link" onClick={() => setEntering({ s, m, fix: true })}>Correct</button>}</>
-                      : T.canRecord(t, m, env.me) ? <button className="btn quiet" onClick={() => setEntering({ s, m, fix: false })}>Enter result</button>
-                        : <span className="small muted">To play</span>}
+                    {m.result ? <><div className="small"><b>{resultText(m)}</b></div>{m.result.by === 'round' && <div className="small muted">From the round</div>}{organiser && <button className="link" onClick={() => setEntering({ s, m, fix: true })}>Correct</button>}</>
+                      : <>{m.roundId && <div className="small" aria-live="polite">{v.data!.live?.[m.id]?.headline ?? 'Scored from a round'}</div>}
+                        {T.canRecord(t, m, env.me) ? <button className="btn quiet" onClick={() => setEntering({ s, m, fix: false })}>{m.roundId ? 'Round or result' : 'Enter result'}</button>
+                          : !m.roundId && <span className="small muted">To play</span>}</>}
                   </div>
                 </li>
               ))}
@@ -336,6 +337,43 @@ function ResultSheet({ env, t, s, m, fix, onClose, onSaved }: { env: TourEnv; t:
       <button className="btn primary block" style={{ marginTop: 12 }} disabled={busy || !outcome || (fix && !reason.trim())} onClick={() => run(outcome)}>{busy ? 'Saving…' : 'Save the result'}</button>
       {fix && <button className="btn danger block" style={{ marginTop: 8 }} disabled={busy || !reason.trim()} onClick={() => run(null)}>Clear the result</button>}
       {!fix && <p className="small muted">Once saved, only the organiser can change it.</p>}
+      {!fix && T.FROM_ROUND[s.format] && <FromRound env={env} t={t} s={s} m={m} onSaved={onSaved} />}
     </Sheet>
+  );
+}
+
+/**
+ * Score the match from the golfers' own round: the server works out the result once the match is decided and shows
+ * how it stands meanwhile. Offered for singles and four-ball (each golfer plays their own ball).
+ */
+function FromRound({ env, t, s, m, onSaved }: { env: TourEnv; t: T.Tournament; s: T.Session; m: T.TMatch; onSaved: () => void }) {
+  const rounds = useLoad(() => (env.rounds ? env.rounds() : Promise.resolve([])), [env]);
+  const [pick, setPick] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const holes = T.holesOf(s);
+  const fits = (rounds.data ?? []).filter((r) => r.status !== 'abandoned' && r.holes === holes && r.players.length >= m.sides.flat().length);
+  const sameDay = fits.filter((r) => r.playDate === s.date);
+  const shown = (sameDay.length ? sameDay : fits).slice(0, 10);
+  const run = async (roundId: string | null) => {
+    setBusy(true); setMsg(null);
+    try { await env.tournaments.link(t.id, m.id, roundId); onSaved(); } catch (e) { setMsg(err(e)); setBusy(false); }
+  };
+  return (
+    <div style={{ marginTop: 18 }}>
+      <div className="label" style={{ marginBottom: 6 }}>Or score it from your round</div>
+      <p className="small muted" style={{ marginTop: 0 }}>Everyone in the match plays in one round in the app. The result is worked out from it ({T.allowanceOf(s)}% handicap allowance) as soon as the match is decided.</p>
+      {m.roundId ? <button className="btn quiet block" disabled={busy} onClick={() => run(null)}>Stop scoring from the round</button> : <>
+        {rounds.data && !shown.length && <p className="small">No round of {holes} holes yet. Start the round in Play with everyone in the match, then come back.</p>}
+        {shown.length > 0 && <label className="field" style={{ marginTop: 0 }}><span>Your round</span>
+          <select value={pick} onChange={(e) => setPick(e.target.value)}>
+            <option value="">Pick the round</option>
+            {shown.map((r) => <option key={r.id} value={r.id}>{day(r.playDate)} · {r.courseName} · {r.players.join(', ')}</option>)}
+          </select>
+        </label>}
+        <button className="btn block" style={{ marginTop: 8 }} disabled={busy || !pick} onClick={() => run(pick)}>{busy ? 'Saving…' : 'Score from this round'}</button>
+      </>}
+      {msg && <p className="problem" role="alert">{msg}</p>}
+    </div>
   );
 }

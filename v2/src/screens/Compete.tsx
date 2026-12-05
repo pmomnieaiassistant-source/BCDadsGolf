@@ -305,7 +305,7 @@ function labelFor(k: string) {
 export function CompeteRoutes({ port, seasons, tournaments, route, base, me, name, members, courses, rounds }: { port: CompetePort; seasons?: SeasonPort; tournaments?: TournamentPort; route: string[]; base: string } & Omit<CompeteEnv, 'port' | 'base' | 'seasons' | 'tournaments'>) {
   const env: CompeteEnv = { port, base, me, name, members, courses, rounds, seasons, tournaments };
   if (route[0] === 'tournaments' && tournaments) {
-    const tenv = { tournaments, base, me, name, members };
+    const tenv = { tournaments, base, me, name, members, rounds: env.rounds };
     if (route[1] === 'new') return <NewTournament env={tenv} />;
     if (route[1] && route[2] === 'edit') return <EditTournament key={route[1]} env={tenv} id={route[1]} />;
     if (route[1]) return <TournamentDetail key={route[1]} env={tenv} id={route[1]} />;

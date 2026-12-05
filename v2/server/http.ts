@@ -55,6 +55,7 @@ export function tourPlan(v: unknown): TourPlan {
       id: id(o.id, 'A session id'), name: str(o.name, 'A session name', 40), date: str(o.date, 'A session day', 10),
       format: oneOf(o.format, 'A format', ['singles', 'fourball', 'foursomes', 'scramble'] as const), holes: oneOf(o.holes, 'The holes', ['all', 'front', 'back'] as const),
       points: int(o.points, 'The points', 1, 5),
+      ...(o.allowancePct == null ? {} : { allowancePct: int(o.allowancePct, 'The handicap allowance', 0, 100) }),
       matches: list(o.matches, 'The matches', 12, (m) => { const mo = obj(m, 'A match'); const sides = list(mo.sides, 'A match', 2, (x) => list(x, 'A side', 2, (g) => uuid(g, 'A golfer'))); if (sides.length !== 2) throw new BadRequest('A match has two sides.'); return { id: id(mo.id, 'A match id'), sides: sides as [string[], string[]], result: null }; }),
     };
   });
@@ -98,6 +99,7 @@ export function parseCommand(b: unknown): CompeteCommand {
     case 'tour_create': return { action: 'tour_create', requestId: req(), plan: tourPlan(x.plan) };
     case 'tour_update': return { action: 'tour_update', requestId: req(), tournamentId: uuid(x.tournamentId, 'The tournament'), plan: tourPlan(x.plan) };
     case 'tour_result': return { action: 'tour_result', requestId: req(), tournamentId: uuid(x.tournamentId, 'The tournament'), matchId: str(x.matchId, 'The match', 40), winner: side(x.winner), label: str(x.label, 'The score', 10) };
+    case 'tour_link': return { action: 'tour_link', requestId: req(), tournamentId: uuid(x.tournamentId, 'The tournament'), matchId: str(x.matchId, 'The match', 40), roundId: x.roundId == null ? null : uuid(x.roundId, 'The round') };
     case 'tour_correct': {
       const r = x.result == null ? null : (() => { const o = x.result as Record<string, unknown>; return { winner: side(o.winner), label: str(o.label, 'The score', 10) }; })();
       return { action: 'tour_correct', requestId: req(), tournamentId: uuid(x.tournamentId, 'The tournament'), matchId: str(x.matchId, 'The match', 40), result: r, reason: str(x.reason, 'The reason', 200) };

@@ -64,6 +64,42 @@ describe.skipIf(!hasPg)('tournaments', () => {
     await expect(call(OLIVE, { action: 'tour_update', requestId: 'u3', tournamentId: t.id, plan: p2 })).rejects.toMatchObject({ code: 'forbidden' });
   });
 
+  it('a singles match scored from the golfers\' round: linked by a golfer in it, live status, result once decided (Phase 2)', async () => {
+    const t = (await call(OLIVE, { action: 'tour_create', requestId: 'tl', plan: plan() })).tournament;
+    const card = Array.from({ length: 18 }, (_, i) => ({ id: `h${i + 1}`, number: i + 1, par: [4, 3, 5][i % 3]!, si: ((i * 7) % 18) + 1 }));
+    const course = (await q<{ c: string }>(ids[OLIVE]!, `select press.add_course('Harbor Links', 'Coast') c`))[0]!.c;
+    const layout = (await q<{ l: string }>(ids[OLIVE]!, `select press.save_layout($1, 'Blue', $2::jsonb, 71.2, 128) l`, [course, JSON.stringify(card)]))[0]!.l;
+    for (const who of [OLIVE, CAROL]) await q(ids[who]!, 'select press.set_my_index(10.0, $1)', ['2026-01-01']);
+    const R = '60000000-0000-4000-8000-000000000001', R18 = '60000000-0000-4000-8000-000000000002';
+    const startRound = (id: string, scope: string) => q(ids[OLIVE]!, 'select press.start_round($1::jsonb)', [JSON.stringify({ id, layout_id: layout, scope, play_date: '2027-06-06',
+      players: [{ pid: 'o', kind: 'member', member_id: mem[OLIVE] }, { pid: 'c', kind: 'member', member_id: mem[CAROL] }] })]);
+    await startRound(R, 'front');
+    await startRound(R18, 'all');
+    const link = (who: number, matchId: string, roundId: string | null, rq: string) => call(who, { action: 'tour_link', requestId: rq, tournamentId: t.id, matchId, roundId });
+    await expect(link(DAN, 'm2', R, 'l1')).rejects.toMatchObject({ code: 'forbidden' }); // not in the match, not a captain
+    await expect(link(BOB, 'm3', R, 'l2')).rejects.toThrow('a round you are playing in');
+    await expect(link(OLIVE, 'm2', R18, 'l3')).rejects.toThrow('front nine');
+    await expect(link(OLIVE, 'm1', R, 'l4')).rejects.toThrow(); // four-ball over 18, and Bob and Dan are not in this round
+    let v = await link(CAROL, 'm2', R, 'l5');
+    expect(v.tournament.sessions[1].matches[0].roundId).toBe(R);
+    expect(v.live.m2).toEqual({ state: 'waiting', headline: 'Not started' });
+    const score = (pid: string, hole: number, gross: number) => q(ids[OLIVE]!, 'select press.set_score($1, $2, $3, $4::jsonb, $5)', [R, pid, `h${hole}`, JSON.stringify({ gross }), `${pid}${hole}`]);
+    // Same handicaps, so no strokes. Olive makes birdies on 1 to 5, Carol pars: 2 up through 2, then 5 & 4 after 5.
+    for (const h of [1, 2]) { await score('o', h, card[h - 1]!.par - 1); await score('c', h, card[h - 1]!.par); }
+    v = await call(DAN, { action: 'tour_view', tournamentId: t.id });
+    expect(v.live.m2).toEqual({ state: 'live', headline: 'Red 2 up through 2' });
+    expect(v.tournament.sessions[1].matches[0].result).toBeNull();
+    for (const h of [3, 4, 5]) { await score('o', h, card[h - 1]!.par - 1); await score('c', h, card[h - 1]!.par); }
+    v = await call(DAN, { action: 'tour_view', tournamentId: t.id });
+    expect(v.tournament.sessions[1].matches[0].result).toMatchObject({ winner: 0, label: '5 & 4', by: 'round' });
+    expect(v.tournament.history.at(-1).what).toBe('Singles: result from the round');
+    // recorded once: viewing again changes nothing, and a hand-entered result is refused now
+    const again = await call(OLIVE, { action: 'tour_view', tournamentId: t.id });
+    expect(again.tournament.history.length).toBe(v.tournament.history.length);
+    await expect(call(CAROL, { action: 'tour_result', requestId: 'r9', tournamentId: t.id, matchId: 'm2', winner: 1, label: '1 up' })).rejects.toMatchObject({ code: 'state' });
+    await expect(link(CAROL, 'm2', null, 'l6')).rejects.toThrow('already has a result');
+  });
+
   it('only club members, only through the function', async () => {
     const bad = plan(); bad.teams[1].players.push('50000000-0000-4000-8000-999999999999');
     await expect(call(OLIVE, { action: 'tour_create', requestId: 'x', plan: bad })).rejects.toThrow('active members');

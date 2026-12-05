@@ -155,3 +155,56 @@ describe('results', () => {
     expect(err(() => c('org', null))).toBe('state: This match has no result to clear.');
   });
 });
+
+// ------------------------------------------------------------------ scored from the golfers' round (Phase 2)
+import { link, resultFromRound } from '../../src/domain/competition/tournament';
+import { checkRound, matchFromRound, type LinkedRound } from '../../src/domain/competition/tournamentRounds';
+import { harborHoles } from '../../src/domain/fixtures/courses';
+
+describe('a match scored from the golfers’ round', () => {
+  // A four-ball round with Ann, Bob (Red) and Eve, Fay (Blue) on Harbor Links (SI 7 3 15 11 1 9 17 5 13 | 8 18 2 12 6 4 16 10 14).
+  const round = (gross: (pid: string, par: number, i: number) => number | null, over: Partial<LinkedRound> = {}): LinkedRound => ({
+    id: 'R', scope: 'all', status: 'in_progress', holes: harborHoles, sealed: false, pickups: [],
+    players: [['pa', 'ann', 8], ['pb', 'bob', 16], ['pe', 'eve', 10], ['pf', 'fay', 12]].map(([pid, memberId, ch]) => ({ pid: pid as string, memberId: memberId as string, name: String(memberId), courseHandicap: ch as number })),
+    gross: Object.fromEntries(['pa', 'pb', 'pe', 'pf'].map((p) => [p, Object.fromEntries(harborHoles.map((h, i) => [h.id, gross(p, h.par, i)]))])),
+    ...over,
+  });
+  const s1 = () => sessions()[0]!;
+  it('four-ball at 90%: everyone pars, strokes from the lowest decide it', () => {
+    // course handicaps 8, 16, 10, 12 -> 90%: 7 (7.2), 14 (14.4), 9, 11 (10.8); from the lowest: Ann 0, Bob 7, Eve 2, Fay 4.
+    // Red's best net beats Blue's on SI 5-7 (Bob has a stroke, Eve and Fay do not): holes 1 (SI 7), 8 (SI 5), 14 (SI 6).
+    // SI 1-4: each pair has a stroke on its better ball, halved. So Red are 3 up after 14 with 4 left; hole 15 (SI 4)
+    // halved leaves them dormie 3; hole 16 halved: 3 up with 2 to play, so Red win 3 & 2.
+    const x = matchFromRound(s1(), s1().matches[0]!, round((_p, par) => par), ['Red', 'Blue']);
+    expect(x).toEqual({ state: 'final', headline: 'Red 3 & 2', outcome: { winner: 0, label: '3 & 2' } });
+    // part way: after 8 holes Red are 2 up (holes 1 and 8)
+    const live = matchFromRound(s1(), s1().matches[0]!, round((_p, par, i) => (i < 8 ? par : null)), ['Red', 'Blue']);
+    expect(live).toEqual({ state: 'live', headline: 'Red 2 up through 8' });
+  });
+  it('sealed rounds show nothing; unrated tees, the wrong holes or golfers are refused; one-ball formats are by hand', () => {
+    expect(matchFromRound(s1(), s1().matches[0]!, round((_p, par) => par, { sealed: true }), ['Red', 'Blue']).state).toBe('sealed');
+    const unrated = round((_p, par) => par); unrated.players[0]!.courseHandicap = null;
+    expect(err(() => checkRound(s1(), s1().matches[0]!, unrated))).toContain('no rating');
+    expect(err(() => checkRound({ ...s1(), allowancePct: 0 }, s1().matches[0]!, unrated))).toBe('no error'); // gross match: fine
+    expect(err(() => checkRound(s1(), s1().matches[1]!, round((_p, par) => par)))).toContain('Everyone in the match');
+    expect(err(() => checkRound(sessions()[1]!, sessions()[1]!.matches[0]!, round((_p, par) => par)))).toContain('front nine');
+    expect(err(() => checkRound({ ...s1(), format: 'foursomes' }, s1().matches[0]!, round((_p, par) => par)))).toContain('entered by hand');
+  });
+  it('linking: who may, which formats, the link survives an unrelated plan change, the result is recorded once', () => {
+    let t = make();
+    expect(err(() => link(t, 'gus', { requestId: 'l0', matchId: 'm1', roundId: 'R', at }))).toMatch(/^forbidden/);
+    t = link(t, 'bob', { requestId: 'l1', matchId: 'm1', roundId: 'R', at });
+    expect(t.sessions[0]!.matches[0]!.roundId).toBe('R');
+    // the organiser renames the tournament: the link stays; changing the pairing drops it
+    const p = { ...plan(), name: 'Club Cup 2027' };
+    expect(update(t, 'org', { requestId: 'u1', at, ...p }).sessions[0]!.matches[0]!.roundId).toBe('R');
+    const p2 = plan(); p2.sessions[0]!.matches[0]!.sides = [['ann', 'cal'], ['eve', 'fay']]; p2.sessions[0]!.matches[1]!.sides = [['bob', 'dee'], ['gus', 'hal']];
+    expect(update(t, 'org', { requestId: 'u2', at, ...p2 }).sessions[0]!.matches[0]!.roundId).toBeNull();
+    const done = resultFromRound(t, 'm1', { winner: 0, label: '3 & 2' }, at);
+    expect(done.sessions[0]!.matches[0]!.result).toMatchObject({ winner: 0, label: '3 & 2', by: 'round' });
+    expect(resultFromRound(done, 'm1', { winner: 1, label: '1 up' }, at)).toBe(done);
+    expect(err(() => resultFromRound(t, 'm1', { winner: 0, label: '5 up' }, at))).toMatch(/^invalid/);
+    expect(err(() => link(done, 'bob', { requestId: 'l2', matchId: 'm1', roundId: null, at }))).toContain('already has a result');
+    expect(validate({ ...plan(), sessions: [{ ...s1(), allowancePct: 120 }] })).toContain('Saturday four-ball: handicap allowance is 0 to 100%.');
+  });
+});

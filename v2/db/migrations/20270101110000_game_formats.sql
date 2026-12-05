@@ -67,3 +67,7 @@ language sql stable security definer set search_path = press, pg_temp as $$
 $$;
 revoke all on function press.games_on() from public;
 grant execute on function press.games_on() to authenticated;
+
+-- The compete function works out tournament matches from the golfers' round; it reads "picked up" calls from the
+-- round's game events (a golfer who picked up does not count in four-ball). Read only, server key only.
+grant select on press.game_events to service_role;

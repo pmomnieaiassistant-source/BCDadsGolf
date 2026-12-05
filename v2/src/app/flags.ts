@@ -8,6 +8,7 @@ export const FLAGS = {
   tournaments: true, // switched on by the owner, 2026-12-04 (table added, compete deployed)
   championships: true, // switched on by the owner, 2026-12-04
   ghostExtraStrokes: false, // agreed extra strokes for a ghost: needs migration 20270101100000 on the live database first
+  newGames: false, // four-ball and Sixes: needs migration 20270101110000 and the owner's yes (the server has its own switch)
   feed: false,
   journalAI: false,
   wagering: false, // never on without explicit owner approval and a legal review

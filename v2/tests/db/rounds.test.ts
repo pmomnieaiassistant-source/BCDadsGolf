@@ -208,6 +208,20 @@ describe.skipIf(!hasPg)('rounds on the server', () => {
     await expect(rows(db, `update press.round_players set ghost_strokes = 2 where kind = 'member'`)).rejects.toThrow(/ghost_strokes_only_ghosts/);
   });
 
+  it('games come from the server\'s list; a game switched off is refused until the owner turns it on (Phase 2)', async () => {
+    await teeOff();
+    const add = (format: string, game: string, players: string[]) =>
+      q(ids[OWNER]!, `select press.add_game($1, $2, $3, $4, '{}', $5, null, $6)`, [R1, game, format, `${format}-1`, players, `g-${game}`]);
+    await expect(add('fourball', G1, ['p1', 'p2', 'p3'])).rejects.toThrow('not switched on yet');
+    await expect(add('poker', G1, ['p1', 'p2'])).rejects.toThrow('Unknown game');
+    expect((await one<{ g: string[] }>(ids[BOB]!, 'select press.games_on() g')).g).toEqual(['match', 'nassau', 'skins', 'snake', 'stableford', 'stroke', 'vegas', 'wolf']);
+    // members can read the list but not change it
+    await expect(q(ids[OWNER]!, `update press.game_formats set enabled = true where id = 'fourball'`)).rejects.toThrow(/permission denied/i);
+    await rows(db, `update press.game_formats set enabled = true where id = 'fourball'`); // the owner's switch, run by the database job
+    await add('fourball', G1, ['p1', 'p2', 'p3']);
+    expect((await state(ids[OWNER]!, R1)).games.map((g: any) => g.formatId)).toEqual(['fourball']);
+  });
+
   it('a two-way hole with a second rating: needed at tee off, picks the rating, and a change moves course handicaps', async () => {
     const course = (await one<{ id: string }>(ids[OWNER]!, 'select id from press.courses')).id;
     await expect(q(ids[OWNER]!, `select press.save_layout($1, 'Gold', $2::jsonb, 70.8, 137, 71.0)`, [course, JSON.stringify(card())])).rejects.toThrow('second rating and its slope');

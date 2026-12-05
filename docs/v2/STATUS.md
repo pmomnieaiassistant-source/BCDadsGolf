@@ -113,8 +113,8 @@ Done (each approved in the chat on 2026-12-04):
   once; signing in again in the Home Screen app fixes it for good.
 - **Owner's past rounds imported** (owner's request): the 37 GHIN rounds (April to November 2026) as adjusted totals with
   their GHIN ids, and 19 handicap index entries; current index 17.9. Run by the `V2 import rounds` job.
-- **Courses added** (owner's request, 2026-12-05): nine courses from published scorecards (`data/courses/`, sources and
-  choices recorded per course), 55 tees, added as the owner by the `V2 add courses` job; marked "not yet checked".
+- **Courses added** (owner's request, 2026-12-05): thirteen courses from published scorecards (`data/courses/`, sources and
+  choices recorded per course), 86 tees, added as the owner by the `V2 add courses` job; marked "not yet checked".
   Tees without a trustworthy current rating are unrated (playable, no strokes) until a rating is added.
 
 Waiting, one at a time:

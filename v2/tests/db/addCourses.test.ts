@@ -16,7 +16,7 @@ type Card = { tee: string; holes: Array<{ id: string; number: number; par: numbe
 describe('the course file', () => {
   const out = convert(DATA) as { courses: Array<{ name: string; place: string; tees: Card[] }> };
   it('every card passes the course editor’s checks', () => {
-    expect(out.courses.map((c) => c.name)).toEqual(['Chatham Seaside Links', 'Brookline Golf Course', 'Eastward Ho!', 'Ocean Edge Golf Club', 'Myopia Hunt Club', 'Black Rock Country Club', 'Wellesley Country Club', 'Biltmore Golf Course', 'Doylestown Country Club']);
+    expect(out.courses.map((c) => c.name)).toEqual(['Chatham Seaside Links', 'Brookline Golf Course', 'Eastward Ho!', 'Ocean Edge Golf Club', 'Myopia Hunt Club', 'Black Rock Country Club', 'Wellesley Country Club', 'Biltmore Golf Course', 'Doylestown Country Club', 'Dedham Country & Polo Club', 'The Country Club', 'Charles River Country Club', 'Brae Burn Country Club']);
     for (const c of out.courses) for (const t of c.tees) {
       expect(validateHoles(t.holes), `${c.name} ${t.tee}`).toEqual([]);
       expect(validateTee(teeOf('x', t.tee, t.holes, t.rating, t.slope)), `${c.name} ${t.tee}`).toEqual([]);
@@ -35,6 +35,7 @@ describe('the course file', () => {
     expect(pars(tee('Brookline Golf Course', 'Blue'))).toBe('4 4 3 4 3 5 4 4 4 4 4 3 4 4 5 4 3 4');
     expect(tee('Chatham Seaside Links', 'Black')).toMatchObject({ rating: 31.2, slope: 103 });
     expect(sis(tee('Chatham Seaside Links', 'Black'))).toBe('4 5 9 7 1 6 3 8 2');
+    expect(out.courses.every((c) => c.tees.every((t) => t.holes.every((h) => h.yards > 0)))).toBe(true); // every tee has its yardages
     expect(pars(tee('Wellesley Country Club', 'Blue')).split(' ').reduce((a, b) => a + Number(b), 0)).toBe(71);
   });
 });
@@ -49,13 +50,13 @@ describe.skipIf(!hasPg)('adding the courses to the database', () => {
     await run();
     const count = async () => (await rows<{ c: number; l: number; u: number }>(db, 'select (select count(*) from press.courses)::int c, (select count(*) from press.layouts)::int l, (select count(*) from press.courses where verified)::int u'))[0];
     const tees = convert(DATA).courses.reduce((a: number, c: { tees: unknown[] }) => a + c.tees.length, 0);
-    expect(await count()).toEqual({ c: 9, l: tees, u: 0 });
+    expect(await count()).toEqual({ c: 13, l: tees, u: 0 });
     await run();
-    expect(await count()).toEqual({ c: 9, l: tees, u: 0 });
+    expect(await count()).toEqual({ c: 13, l: tees, u: 0 });
     const t1 = (await rows<{ rating: string; slope: number; par: number; holes_count: number }>(db, `select l.rating, l.slope, l.par, l.holes_count from press.layouts l join press.courses c on c.id = l.course_id where c.name = 'Black Rock Country Club' and l.tee_name = 'Tee 1'`))[0]!;
     expect(t1).toMatchObject({ slope: 143, par: 71, holes_count: 18 });
     expect(Number(t1.rating)).toBe(73.5);
     const by = (await rows<{ n: number }>(db, `select count(*)::int n from press.courses c join press.members m on m.id = c.created_by where m.role = 'owner'`))[0]!.n;
-    expect(by).toBe(9);
+    expect(by).toBe(13);
   });
 });

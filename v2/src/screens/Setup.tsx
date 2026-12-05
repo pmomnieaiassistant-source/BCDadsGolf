@@ -28,8 +28,13 @@ export const layoutOf = (c: Course, teeId: string): LayoutSnapshot => {
 
 export function Setup() {
   const { api, me } = useApi();
+  // A draft kept from another day: today's date, and my handicap index as it is now (not as it was when the draft was saved).
+  const fresh = (x: Draft | null): Draft | null => x && {
+    ...x, playDate: x.playDate < today() ? today() : x.playDate,
+    players: x.players.map((p) => (p.kind === 'member' && p.memberId === me.id ? { ...p, index: me.index } : p)),
+  };
   const courses = useLoad(() => api.courses(), []);
-  const [d, setD] = useState<Draft>(() => load() ?? { id: newId(), courseId: null, teeId: null, scope: 'all', playDate: today(), players: [{ id: newId(), kind: 'member', name: me.name, memberId: me.id, index: me.index }], games: [], parChoices: {} });
+  const [d, setD] = useState<Draft>(() => fresh(load()) ?? { id: newId(), courseId: null, teeId: null, scope: 'all', playDate: today(), players: [{ id: newId(), kind: 'member', name: me.name, memberId: me.id, index: me.index }], games: [], parChoices: {} });
   const [q, setQ] = useState('');
   const [guest, setGuest] = useState<{ name: string; index: string } | null>(null);
   const [ghosting, setGhosting] = useState(false);

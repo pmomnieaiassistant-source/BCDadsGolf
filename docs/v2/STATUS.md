@@ -200,7 +200,7 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
 3. **Done 2026-12-05 (owner's yes): dry run, then deployed `compete`, `invite` (unchanged) and `ai`**; all three answer the app's address, refuse any other address and refuse callers who are not signed in. Settings and the sign-in address list unchanged. **Redeploy the functions** with `V2 deploy functions`: `compete` (tournament matches scored from a round) and, with
    the `with_ai` box ticked, the new `ai` function. With every switch off, `ai` answers "This is switched off." to
    everyone and no request reaches Anthropic. (A dry run first shows what would change.)
-4. **The AI key test**, only with your yes for exactly this: switch on `ai` and `ai_check`, then you tap
+4. **In progress 2026-12-05 (owner's yes): `ai` and `ai_check` switched on** with the new `switch` mode of the `V2 database` job (run from the work branch); every other switch is off. Waiting for the owner to tap the button. **The AI key test**, only with your yes for exactly this: switch on `ai` and `ai_check`, then you tap
    **Home → Club → AI → Check the AI key**: a few words to and from the cheapest model, logged in `ai_usage`. Then
    `ai_check` goes off again unless you say otherwise. `ai_notes` and `ai_recap` each need their own yes later.
 5. **Require the `V2 build and test` check before anything merges to `main`** (a GitHub repository setting).

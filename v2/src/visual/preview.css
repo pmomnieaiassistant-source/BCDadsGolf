@@ -1,0 +1,13 @@
+/* Preview-only layout; the reusable components do not depend on these styles. */
+.pv-studio { min-height:100dvh; display:grid; grid-template-columns:minmax(230px,300px) minmax(0,402px); justify-content:center; align-items:start; gap:36px; padding:30px 20px; background:#e8e9e4; }
+.pv-studio-side { padding:18px; min-width:0; }
+.pv-studio-choices { display:grid; gap:8px; margin:18px 0; }
+.pv-swatches { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:16px; }
+.pv-swatches div { font-size:11px; color:var(--pv-muted); }
+.pv-swatches i { display:block; height:32px; border:1px solid var(--pv-rule); border-radius:3px; margin-bottom:3px; }
+.pv-phone { min-height:790px; min-width:0; padding:16px; background:var(--pv-paper); border:1px solid var(--pv-rule); border-radius:12px; box-shadow:0 5px 24px #25272012; }
+.pv-phone textarea,.pv-phone input,.pv-phone select { background:var(--pv-card); color:var(--pv-ink); border:1px solid var(--pv-rule); border-radius:4px; font:16px var(--pv-ui); max-width:100%; padding:8px; }
+.pv-phone textarea { width:100%; }
+.pv-phone input[type=number] { min-width:0;width:80px; }
+.pv-preview-footer { color:var(--pv-muted); border-top:1px solid var(--pv-rule); margin-top:18px; padding-top:8px; font-size:11px; text-align:center; }
+@media(max-width:760px){.pv-studio{grid-template-columns:minmax(0,402px);padding:0;gap:0}.pv-studio-side{padding:12px 16px}.pv-studio-side>p,.pv-swatches,.pv-studio-side>h3{display:none}.pv-studio-choices{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.pv-studio-choices button{font-size:12px!important;flex:1}.pv-phone{border-radius:0;border:0;min-height:0;box-shadow:none;padding:12px 16px 20px}}

@@ -2,8 +2,11 @@
 
 Rounds a member played before (or outside) the app, shown on the Rounds page (Clubhouse, tap the handicap under your name).
 In V2 they live in `press.past_rounds` (with the index going into each round in `press.handicap_history`), loaded by the
-`V2 import rounds` job (`v2/scripts/ghin-import.mjs` and `v2/db/ops/import-ghin.sql`). Each round is saved as an adjusted
-total from the handicap service, with its GHIN id, so it is never loaded twice.
+`V2 import rounds` job (`v2/scripts/ghin-import.mjs` and `v2/db/ops/import-ghin.sql`), with its GHIN id, so it is never
+loaded twice. A round with every hole played and scored, on a course and tee in the club's library with the same pars, is
+saved hole by hole (GHIN's adjusted hole scores, labelled adjusted and kept out of averages), so it can be a ghost; a
+nine on an eighteen-hole course keeps just that nine. GHIN's tee "1" is the library's "Tee 1". Any other round is saved
+as its adjusted total. Importing again turns an earlier total-only copy into the hole-by-hole round; the score is the same.
 
 ## The CSV format
 

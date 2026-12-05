@@ -128,7 +128,9 @@ export function fromImport(x: ImportedRound): HistoryItem {
     const g = x.gross ?? {};
     const played = x.holes.filter((h) => g[h.id] != null);
     const par = played.reduce((a, h) => a + h.par, 0);
-    return { id: x.id, playDate: x.playDate, courseName: x.courseName, teeName: x.teeName, holesCount: x.holesCount, played: played.length, complete: x.complete, gross: x.scoreTotal, adjusted: null, toPar: played.length ? x.scoreTotal - par : null, ...none, source: x.source, holeScores: true, href: `#/home/history/${x.id}` };
+    // Hole scores from a handicap service can be adjusted (capped per hole): labelled so, and kept out of averages.
+    const adj = x.totalKind === 'adjusted';
+    return { id: x.id, playDate: x.playDate, courseName: x.courseName, teeName: x.teeName, holesCount: x.holesCount, played: played.length, complete: x.complete, gross: adj ? null : x.scoreTotal, adjusted: adj ? x.scoreTotal : null, toPar: played.length ? x.scoreTotal - par : null, ...none, source: x.source, holeScores: true, href: `#/home/history/${x.id}` };
   }
   const adj = x.totalKind === 'adjusted';
   return { id: x.id, playDate: x.playDate, courseName: x.courseName, teeName: x.teeName, holesCount: x.holesCount, played: x.holesCount, complete: true, gross: adj ? null : x.scoreTotal, adjusted: adj ? x.scoreTotal : null, toPar: null, ...none, source: x.source, holeScores: false, href: `#/home/history/${x.id}` };

@@ -122,8 +122,8 @@ Feature flags (`src/app/flags.ts`): **on** (owner's yes, 2026-12-04): challenges
 - If two phones change the same hole at once, the last one wins (live today). Every change is kept in the audit
   history. Fixed on `claude/infra-phase-two` (the golfer chooses), waiting for the owner's yes.
 - The server's ghost pool uses app rounds and your own hole-by-hole past rounds, and lists your total-only rounds with
-  the reason. The first GHIN import saved totals only; on the branch, the import saves a fully played round hole by hole
-  when the library has its course and tee with the same pars (31 of the owner's 37 should match; the other six stay
+  the reason. The first GHIN import saved totals only; since 2026-12-05 the import saves a fully played round hole by hole
+  when the library has its course and tee with the same pars (31 of the owner's 37 are now hole by hole; the other six stay
   totals: one with no hole scores, two part rounds, and three at Eastward Ho! with the 18th as a par 5, which the
   library tee does not hold).
 - A ghost from other tees or another course plays off its course handicap for where it played, adjusted by the par
@@ -229,7 +229,7 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
       from any course, members only). Nothing is deleted and existing rounds are unchanged. Today's live app keeps
       working with it.
    2. Merge the branch to `main`. Vercel rebuilds the app with the new ghost sheet. No function redeploy is needed.
-9. **Your GHIN rounds as ghosts (waiting).** In this order, each its own yes:
+9. **Done 2026-12-05 (owner's yes): your GHIN rounds are ghosts.** `20270101170000_import_nines` rehearsed, then applied (18 V2 files recorded); merged as pull request #82 (checks passed, live app checked); import dry run, then applied: 37 rounds, 31 now hole by hole, no new index entries, index still 17.9. **Your GHIN rounds as ghosts.** In this order, each its own yes:
    1. Rehearse, then apply `20270101170000_import_nines` with the `V2 database` job. It lets a past round from a
       handicap service hold adjusted hole scores (labelled, kept out of averages), lets a nine played on an
       eighteen-hole tee be saved hole by hole, and lists total-only rounds in the ghost pool with the reason. Nothing is

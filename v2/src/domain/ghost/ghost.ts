@@ -1,6 +1,15 @@
 // Ghost Player (spec §8): play against a past round, yours or a friend's. A ghost is read-only and never a new round.
 // The source is chosen once (a specific round, or a seeded draw from a clearly defined pool) and frozen at start,
-// with the handicap it had on the day. Simulated golfers are a separate, gated feature and are not here.
+// with the handicap it had on the day.
+// There is always a ghost to play, from the closest match to the furthest (`GhostTier`):
+//   same_tees    a round on this course and these tees: hole for hole.
+//   other_tees   a round on this course from other tees: hole for hole by number; its handicap is worked out for the
+//                tees it played, so the strokes are fair.
+//   other_course a round on another course: holes matched by par and difficulty (the cross-course pairing,
+//                competition/pairing.ts); its handicap is worked out for that course.
+//   simulated    a made-up golfer of a chosen handicap (simulated.ts), labelled as such, never counted anywhere.
+import { pairLayouts } from '../competition/pairing';
+import { courseHandicap, ratingFor } from '../golf/handicap';
 import type { HoleSpec, TeeRating } from '../golf/types';
 
 export interface PastRound {
@@ -9,6 +18,8 @@ export interface PastRound {
   ownerName: string;
   playDate: string; // YYYY-MM-DD
   layoutId: string; // the course + tee layout it was played on
+  courseId?: string; // the course it was played on (rounds on other tees of the same course share it)
+  course?: string; // where, in words: "Harbor Links · Blue"
   tee: TeeRating | null;
   holes: HoleSpec[]; // holes played, in order
   indexAtPlay: number | null; // handicap index on the day (never today's)
@@ -69,25 +80,105 @@ export interface GhostSource {
   candidates: string[]; // the pool the draw was made from, kept privately for audit
   source?: PastRound['source']; // where the past round came from (an app round, or one added hole by hole)
   strokes?: number; // agreed extra strokes for the ghost (negative: fewer), frozen at tee off; 0 when absent
+  tier?: GhostTier; // how close a match it is; absent means same_tees (rounds made before tiers)
+  course?: string; // where the ghost's round was played, for other tees and other courses
+  map?: Record<string, string>; // live hole id -> the hole id it was played on (other tees, other courses)
+  /** The tees the ghost played and its holes in this round's order, for its handicap. Absent: these tees. */
+  rated?: { tee: TeeRating | null; holes: HoleSpec[] };
+  /** A simulated golfer: the score model, the handicap it plays to, and the seed its card was made from. */
+  sim?: { model: string; index: number; seed: string };
+}
+
+export type GhostTier = 'same_tees' | 'other_tees' | 'other_course' | 'simulated';
+export const TIER_LABEL: Record<GhostTier, string> = { same_tees: 'These tees', other_tees: 'Other tees', other_course: 'Other courses', simulated: 'Simulated' };
+export const TIER_LINE: Record<GhostTier, string> = {
+  same_tees: 'A round on this course and these tees: the closest match.',
+  other_tees: 'A round on this course from other tees, hole for hole. Its handicap is worked out for the tees it played, so the strokes stay fair.',
+  other_course: 'A round on another course. Each hole here is matched with one of its holes by par and difficulty, and its handicap is worked out for that course.',
+  simulated: 'A made-up golfer of the handicap you choose, scoring the way golfers of that handicap usually do on this course. Its card is made when you add it and never changes. It never counts anywhere.',
+};
+
+/** The round being set up, as a ghost sees it. */
+export interface LiveCard { layoutId: string; courseId: string | null; holes: HoleSpec[]; tee: TeeRating | null }
+
+/** How a past round fits this round: which hole it played for each hole here, and its scores keyed by this round's holes. */
+export interface GhostFit { tier: Exclude<GhostTier, 'simulated'>; map: Record<string, string>; gross: Record<string, number>; rated?: { tee: TeeRating | null; holes: HoleSpec[] } }
+
+const byNumber = (hs: readonly HoleSpec[]) => [...hs].sort((a, b) => a.number - b.number);
+
+/** Fit a past round to this round, or say in plain words why it cannot be used. */
+export function fitRound(r: PastRound, live: LiveCard): GhostFit | { reason: string } {
+  if (r.source === 'total_only') return { reason: 'Only a total was recorded, not each hole.' };
+  const fill = (pairs: Array<[HoleSpec, HoleSpec]>, tier: GhostFit['tier']): GhostFit | { reason: string } => {
+    const map: Record<string, string> = {}, gross: Record<string, number> = {};
+    for (const [h, src] of pairs) {
+      const g = r.gross[src.id];
+      if (g == null) return { reason: 'Some of the holes it would play here have no score.' };
+      map[h.id] = src.id; gross[h.id] = g;
+    }
+    return tier === 'same_tees' ? { tier, map, gross } : { tier, map, gross, rated: { tee: r.tee, holes: pairs.map(([, src]) => src) } };
+  };
+  if (r.layoutId === live.layoutId) return fill(live.holes.map((h) => [h, r.holes.find((x) => x.id === h.id) ?? h]), 'same_tees');
+  if (live.courseId && r.courseId === live.courseId) {
+    const pairs: Array<[HoleSpec, HoleSpec]> = [];
+    for (const h of live.holes) { const src = r.holes.find((x) => x.number === h.number); if (!src) return { reason: 'It did not play these hole numbers.' }; pairs.push([h, src]); }
+    return fill(pairs, 'other_tees');
+  }
+  // Another course: the same number of holes, then matched by par and difficulty. A nine here takes the same nine there
+  // (front or back) when the ghost played eighteen.
+  let src = byNumber(r.holes);
+  if (src.length === 18 && live.holes.length === 9) src = live.holes.every((h) => h.number > 9) ? src.slice(9) : src.slice(0, 9);
+  if (src.length !== live.holes.length || ![9, 18].includes(src.length)) return { reason: `It was ${r.holes.length} holes and this round is ${live.holes.length}.` };
+  const pairing = pairLayouts({ layoutId: live.layoutId, version: 1, holes: live.holes }, { layoutId: r.layoutId, version: 1, holes: src });
+  const byLive = new Map(pairing.pairs.map((p) => [p.a.id, p.b]));
+  return fill(live.holes.map((h) => [h, byLive.get(h.id)!]), 'other_course');
+}
+
+/**
+ * A ghost's course handicap in this round. On these tees: as for anyone here. From other tees or another course:
+ * its course handicap for the tees it played (over the holes it plays here), plus the par of those holes minus the
+ * par here, so its strokes stay fair against par here. Example: index 10 on a 70.1 / 120 / par 72 tee gives 9; its
+ * holes are par 72 and these are par 71, so it gets 9 + 72 - 71 = 10. No rating or no index: no handicap.
+ */
+export function ghostCourseHandicap(g: Pick<GhostSource, 'rated'> | undefined, index: number | null, liveTee: TeeRating | null, liveHoles: readonly HoleSpec[]): number | null {
+  const n = liveHoles.length === 9 ? 9 : 18;
+  if (!g?.rated) return courseHandicap({ index, tee: ratingFor(liveTee, liveHoles), holesPlayed: n });
+  const ch = courseHandicap({ index, tee: ratingFor(g.rated.tee, g.rated.holes), holesPlayed: n });
+  const par = (hs: readonly HoleSpec[]) => hs.reduce((a, h) => a + h.par, 0);
+  return ch == null ? null : ch + par(g.rated.holes) - par(liveHoles);
 }
 
 export class GhostError extends Error {}
 
-/** Which past rounds can be a ghost here, and why the others cannot (shown to the golfer, never silently hidden). */
-export function eligiblePool(rounds: readonly PastRound[], q: { requester: string; owner: string; layoutId: string; holeIds: readonly string[] }) {
+/**
+ * Which past rounds can be a ghost here at this closeness of match, and why the others cannot (shown to the golfer,
+ * never silently hidden). Rounds that fit a closer match are left out of a further one.
+ */
+export function eligiblePool(rounds: readonly PastRound[], q: { requester: string; owner: string; live: LiveCard; tier?: GhostFit['tier'] }) {
+  const tier = q.tier ?? 'same_tees';
   const eligible: PastRound[] = [];
   const excluded: Array<{ id: string; reason: string }> = [];
   for (const r of rounds) {
-    if (r.ownerId !== q.owner) continue;
-    const why =
-      r.ownerId !== q.requester && !r.shareable ? 'Not shared by its owner.'
-      : r.source === 'total_only' ? 'Only a total was recorded, not each hole.'
-      : r.layoutId !== q.layoutId ? 'Played on a different course or tees.'
-      : q.holeIds.some((id) => r.gross[id] == null) ? 'Some of these holes have no score.'
-      : null;
-    if (why) excluded.push({ id: r.id, reason: why }); else eligible.push(r);
+    if (r.ownerId !== q.owner || tierOf(r, q.live) !== tier) continue;
+    const fit = r.ownerId !== q.requester && !r.shareable ? { reason: 'Not shared by its owner.' } : fitRound(r, q.live);
+    if ('reason' in fit) excluded.push({ id: r.id, reason: fit.reason }); else eligible.push(r);
   }
   return { eligible, excluded };
+}
+
+/** Where a past round sits relative to this round: these tees, other tees here, or another course. */
+export function tierOf(r: Pick<PastRound, 'layoutId' | 'courseId'>, live: LiveCard): GhostFit['tier'] {
+  return r.layoutId === live.layoutId ? 'same_tees' : live.courseId && r.courseId === live.courseId ? 'other_tees' : 'other_course';
+}
+
+/** How many usable rounds there are at each closeness of match (for the choice on the ghost sheet). */
+export function tierCounts(rounds: readonly PastRound[], requester: string, live: LiveCard): Record<GhostFit['tier'], number> {
+  const out = { same_tees: 0, other_tees: 0, other_course: 0 };
+  for (const r of rounds) {
+    if (r.ownerId !== requester && !r.shareable) continue;
+    if (!('reason' in fitRound(r, live))) out[tierOf(r, live)]++;
+  }
+  return out;
 }
 
 // Small, well-known deterministic PRNG so a draw can be replayed exactly from its seed.
@@ -143,22 +234,24 @@ export function checkGhostStrokes(v: unknown): number {
  * Choose once and freeze. The seed is made by the caller once per round (and stored), so asking again with the same
  * seed gives the same round: there is no reroll after seeing scores.
  */
-export function chooseGhost(pool: readonly PastRound[], policy: GhostPolicy, seed: string, liveHoles: readonly HoleSpec[], strokes = 0): GhostSource {
+export function chooseGhost(pool: readonly PastRound[], policy: GhostPolicy, seed: string, liveHoles: readonly HoleSpec[], strokes = 0, live?: LiveCard): GhostSource {
   const extra = checkGhostStrokes(strokes);
   const cands = candidates(pool, policy, liveHoles.map((h) => h.id));
   if (!cands.length) throw new GhostError(policy.kind === 'specific' ? 'That round cannot be used as a ghost here.' : 'No past round fits. Try a different course or play without a ghost.');
   const pick = cands[pickWeighted(drawWeights(cands, policy), mulberry32(hash32(seed))())]!;
-  const gross: Record<string, number> = {};
-  for (const h of liveHoles) {
-    const g = pick.gross[h.id];
-    if (g == null) throw new GhostError('That round does not cover every hole of this round.');
-    gross[h.id] = g;
-  }
-  return Object.freeze({ roundId: pick.id, ownerId: pick.ownerId, ownerName: pick.ownerName, playDate: pick.playDate, indexAtPlay: pick.indexAtPlay, gross: Object.freeze(gross), policy, seed, candidates: cands.map((c) => c.id), source: pick.source, ...(extra ? { strokes: extra } : {}) }) as GhostSource;
+  const fit = fitRound(pick, live ?? { layoutId: pick.layoutId, courseId: null, holes: [...liveHoles], tee: null });
+  if ('reason' in fit) throw new GhostError(fit.reason === 'Some of the holes it would play here have no score.' ? 'That round does not cover every hole of this round.' : fit.reason);
+  const away = fit.tier !== 'same_tees';
+  return Object.freeze({
+    roundId: pick.id, ownerId: pick.ownerId, ownerName: pick.ownerName, playDate: pick.playDate, indexAtPlay: pick.indexAtPlay,
+    gross: Object.freeze(fit.gross), policy, seed, candidates: cands.map((c) => c.id), source: pick.source, ...(extra ? { strokes: extra } : {}),
+    ...(away ? { tier: fit.tier, map: fit.map, rated: fit.rated, ...(pick.course ? { course: pick.course } : {}) } : {}),
+  }) as GhostSource;
 }
 
 /** "Kev · Jul 17, 2025" */
-export function ghostLabel(g: Pick<GhostSource, 'ownerName' | 'playDate'>) {
+export function ghostLabel(g: Pick<GhostSource, 'ownerName' | 'playDate'> & Partial<Pick<GhostSource, 'sim'>>) {
+  if (g.sim) return `Simulated · ${g.sim.index < 0 ? `+${Math.abs(g.sim.index).toFixed(1)}` : g.sim.index.toFixed(1)}`;
   const [y, m, d] = g.playDate.split('-').map(Number);
   const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][(m ?? 1) - 1];
   return `${g.ownerName} · ${mon} ${d}, ${y}`;

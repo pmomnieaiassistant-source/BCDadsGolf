@@ -37,9 +37,32 @@ describe('fairness simulation', () => {
   });
 });
 
-import { simulate, SimulationOff } from '../../src/domain/ghost/simulated';
-describe('simulated opponents are a contract only', () => {
-  it('refuses while switched off', () => {
-    expect(() => simulate({ model: 'press-sim-1', label: 'Simulated 12.0', index: 12, seed: 's', reveal: 'per_hole' }, harbor.holes, 't')).toThrow(SimulationOff);
+import { simulatedGhost } from '../../src/domain/ghost/simulated';
+describe('a simulated golfer as a ghost (press-sim-1)', () => {
+  const live = { layoutId: harbor.layoutId, courseId: null, holes: harbor.holes, tee: harbor.tee };
+  const total = (g: Record<string, number>) => Object.values(g).reduce((a, b) => a + b, 0);
+  it('is made once from its seed, labelled, and covers every hole with a sensible score', () => {
+    const a = simulatedGhost(live, 12, 'round-1', '2027-05-01');
+    expect(simulatedGhost(live, 12, 'round-1', '2027-05-01').gross).toEqual(a.gross); // same seed, same card: no reroll
+    expect(a).toMatchObject({ tier: 'simulated', ownerName: 'Simulated', indexAtPlay: 12, sim: { model: 'press-sim-1', index: 12, seed: 'round-1' } });
+    expect(Object.keys(a.gross).sort()).toEqual(harbor.holes.map((h) => h.id).sort());
+    for (const h of harbor.holes) expect(a.gross[h.id]).toBeGreaterThanOrEqual(1);
+    expect(Object.isFrozen(a)).toBe(true);
+    expect(() => simulatedGhost(live, 60, 's', '2027-05-01')).toThrow('+10.0 to 54.0');
+  });
+  it('on average it plays to its handicap on this tee (index + 2.5, by slope, on the course rating)', () => {
+    const t = harbor.tee!;
+    for (const index of [0, 12, 28]) {
+      const want = ((index + 2.5) * t.slope / 113 + t.rating - t.par) + t.par;
+      let sum = 0;
+      for (let i = 0; i < 2000; i++) sum += total(simulatedGhost(live, index, `s${i}`, '2027-05-01').gross);
+      expect(Math.abs(sum / 2000 - want)).toBeLessThan(1);
+    }
+    // A course with no rating: as if rated at its par with slope 113.
+    const unrated = { ...live, tee: null };
+    let sum = 0;
+    for (let i = 0; i < 2000; i++) sum += total(simulatedGhost(unrated, 10, `u${i}`, '2027-05-01').gross);
+    const par = harbor.holes.reduce((a, h) => a + h.par, 0);
+    expect(Math.abs(sum / 2000 - (par + 12.5))).toBeLessThan(1);
   });
 });

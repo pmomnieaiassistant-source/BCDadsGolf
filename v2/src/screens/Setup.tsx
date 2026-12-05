@@ -10,7 +10,7 @@ import { courseHandicap, indexLabel, isIndex, ratingFor } from '../domain/golf/h
 import { applyParChoices, selectScope, type Scope } from '../domain/golf/layout';
 import type { LayoutSnapshot } from '../domain/golf/types';
 import { checkDraft, type RoundDraft } from '../domain/round/round';
-import { ghostLabel, type GhostSource } from '../domain/ghost/ghost';
+import { ghostCourseHandicap, ghostLabel, type GhostSource, type LiveCard } from '../domain/ghost/ghost';
 import { GhostSheet } from '../components/GhostSheet';
 import { FLAGS } from '../app/flags';
 
@@ -58,7 +58,10 @@ export function Setup() {
   const played = (() => { try { return applyParChoices(holes, d.parChoices).holes; } catch { return holes; } })();
   const rated = ratingFor(layout?.tee ?? null, played); // a tee rated both ways follows the par of its two-way hole
   const twoWayOpen = !!layout?.tee?.long && slash.some((h) => d.parChoices[h.id] == null);
-  const ghostPool = useLoad(async () => (ghosting && layout && api.ghostPool ? api.ghostPool(layout.layoutId) : []), [ghosting, layout?.layoutId]);
+  // Loaded each time the sheet opens, and cleared when it closes, so the sheet never opens on an old or empty list.
+  const ghostPool = useLoad(async () => (ghosting && api.ghostPool ? api.ghostPool() : null), [ghosting]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const live: LiveCard | null = useMemo(() => (layout && course ? { layoutId: layout.layoutId, courseId: course.id, holes: played, tee: layout.tee } : null), [layout?.layoutId, course?.id, JSON.stringify(played)]);
 
   const roundDraft: RoundDraft | null = layout && {
     id: d.id, createdBy: me.id, createdAt: nowIso(), playDate: d.playDate, timeZone: localZone(), layout,
@@ -70,7 +73,13 @@ export function Setup() {
   const probs = (f: string) => problems.filter((p) => p.field === f);
 
   const ch = (index: number | null) => courseHandicap({ index, tee: rated, holesPlayed: holes.length === 9 ? 9 : 18 });
-  const gamePlayers = d.players.map((p) => ({ id: p.id, name: p.name, kind: p.kind, courseHandicap: ch(p.index) }));
+  /** A player's course handicap here; a ghost from other tees or another course gets its own (ghostCourseHandicap). */
+  const chOf = (p: DraftPlayer) => {
+    if (!p.ghost) return ch(p.index);
+    const c = layout ? ghostCourseHandicap(p.ghost, p.index, layout.tee, played) : null;
+    return c == null ? null : c + (p.ghost.strokes ?? 0);
+  };
+  const gamePlayers = d.players.map((p) => ({ id: p.id, name: p.name, kind: p.kind, courseHandicap: chOf(p) }));
 
   const addGuest = () => {
     if (!guest) return;
@@ -140,7 +149,7 @@ export function Setup() {
       <ul className={`list card${probs('players').length ? ' has-problem' : ''}`} style={{ padding: '0 14px' }}>
         {d.players.map((p) => (
           <li key={p.id} className="row">
-            <div className="grow"><div className="title">{p.name}</div><div className="small muted num">{p.kind === 'guest' ? 'Guest · ' : p.kind === 'ghost' ? 'Ghost · ' : ''}{p.index === null ? 'No handicap' : `Index ${indexLabel(p.index)}`}{layout && ch(p.index) !== null ? ` · plays off ${ch(p.index)}` : ''}</div></div>
+            <div className="grow"><div className="title">{p.name}</div><div className="small muted num">{p.kind === 'guest' ? 'Guest · ' : p.kind === 'ghost' ? (p.ghost?.sim ? 'Made-up golfer · ' : 'Ghost · ') : ''}{p.ghost?.course ? `${p.ghost.course} · ` : ''}{p.index === null ? 'No handicap' : `Index ${indexLabel(p.index)}`}{layout && chOf(p) !== null ? ` · plays off ${chOf(p)}` : ''}</div></div>
             {p.memberId !== me.id && <button className="link" onClick={() => up({ players: d.players.filter((x) => x.id !== p.id), games: d.games.filter((g) => !g.playerIds.includes(p.id)) })}>Remove</button>}
           </li>
         ))}
@@ -158,8 +167,10 @@ export function Setup() {
         <button className="btn quiet" onClick={() => setGuest({ name: '', index: '' })}>Add a guest</button>
         {(FLAGS.ghostPlay || import.meta.env.DEV) && api.ghostPool && <button className="btn quiet" disabled={!layout} onClick={() => setGhosting(true)}>Add a ghost</button>}
       </div>}
-      {ghosting && layout && ghostPool.data && <GhostSheet pool={ghostPool.data} me={me.id} holes={holes} layoutId={layout.layoutId} seed={d.id} onClose={() => setGhosting(false)}
-        onAdd={(g) => { up({ players: [...d.players, { id: newId(), kind: 'ghost', name: g.ownerId === me.id ? `You · ${ghostLabel(g).split(' · ')[1]}` : ghostLabel(g), memberId: null, index: g.indexAtPlay, ghost: g }] }); setGhosting(false); }} />}
+      {ghosting && !ghostPool.data && !ghostPool.error && <p className="small muted" role="status">Finding your rounds…</p>}
+      {ghosting && live && ghostPool.data && <GhostSheet pool={ghostPool.data} me={me.id} myIndex={me.index} live={live} seed={d.id} playDate={d.playDate} onClose={() => setGhosting(false)}
+        onAdd={(g) => { up({ players: [...d.players, { id: newId(), kind: 'ghost', name: !g.sim && g.ownerId === me.id ? `You · ${ghostLabel(g).split(' · ')[1]}` : ghostLabel(g), memberId: null, index: g.indexAtPlay, ghost: g }] }); setGhosting(false); }} />}
+      {ghosting && ghostPool.error && <p className="problem">{ghostPool.error}</p>}
 
       <h2>Games <span className="small muted">(optional)</span></h2>
       {d.games.map((g) => (

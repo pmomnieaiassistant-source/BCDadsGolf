@@ -37,7 +37,7 @@ describe('LocalBackend: courses, imports, journal, index history, feed', () => {
     const a = await api();
     await a.saveImport(imp({ id: 'h', kind: 'holes', layoutId: 'harbor:harbor-blue', holes: harborHoles, gross: Object.fromEntries(harborHoles.map((h) => [h.id, h.par])), total: null }));
     await a.saveImport(imp({ id: 't', layoutId: null }));
-    expect((await a.ghostPool('harbor:harbor-blue')).map((g) => [g.id, g.source])).toEqual([['h', 'import_holes']]);
+    expect((await a.ghostPool()).map((g) => [g.id, g.source])).toEqual([['h', 'import_holes']]);
   });
   it('index history grows only when the index changes', async () => {
     const a = await api();

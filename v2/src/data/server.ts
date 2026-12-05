@@ -66,9 +66,12 @@ export class ServerBackend implements PressBackend {
     return ms.map((m) => ({ ...m, index: m.index == null ? null : Number(m.index) }));
   }
 
-  async ghostPool(layoutId: string): Promise<PastRound[]> {
-    const rs = await this.rpc.call<PastRound[]>('ghost_rounds', { p_layout: layoutId });
-    return rs.map((r) => ({ ...r, playDate: String(r.playDate).slice(0, 10), indexAtPlay: r.indexAtPlay == null ? null : Number(r.indexAtPlay), statsCoverage: Number(r.statsCoverage) }));
+  async ghostPool(): Promise<PastRound[]> {
+    const rs = await this.rpc.call<PastRound[]>('ghost_rounds_all');
+    return rs.map((r) => ({
+      ...r, playDate: String(r.playDate).slice(0, 10), indexAtPlay: r.indexAtPlay == null ? null : Number(r.indexAtPlay), statsCoverage: Number(r.statsCoverage),
+      tee: r.tee ? { ...r.tee, rating: Number(r.tee.rating), slope: Number(r.tee.slope), par: Number(r.tee.par) } : null,
+    }));
   }
 
   async courses(): Promise<Course[]> {
@@ -288,7 +291,10 @@ export function toCall(roundId: string, c: SyncCommand): [string, Record<string,
         id: d.id, layout_id: d.layout.layoutId, scope: d.scope, par_choices: d.parChoices ?? {}, play_date: d.playDate, time_zone: d.timeZone, visibility: d.visibility ?? 'private',
         players: d.players.map((p) => p.kind === 'member' ? { pid: p.id, kind: 'member', member_id: p.memberId }
           : p.kind === 'guest' ? { pid: p.id, kind: 'guest', name: p.name, index: p.index }
+          : p.ghost?.sim ? { pid: p.id, kind: 'ghost', ghost_sim: { ...p.ghost.sim, gross: p.ghost.gross }, ...(p.ghost.strokes ? { ghost_strokes: p.ghost.strokes } : {}) }
           : { pid: p.id, kind: 'ghost', ...(p.ghost?.source === 'import_holes' ? { ghost_past: p.ghost.roundId } : { ghost_round: p.ghost?.roundId, ghost_member: p.ghost?.ownerId }),
+              // From other tees or another course: which hole it played for each hole here. The scores come from its round, on the server.
+              ...(p.ghost?.map ? { ghost_map: p.ghost.map } : {}),
               ...(p.ghost?.strokes ? { ghost_strokes: p.ghost.strokes } : {}), ...(p.ghost ? { ghost_draw: { policy: p.ghost.policy, seed: p.ghost.seed } } : {}) }),
         games: (d.games ?? []).map((g) => ({ game_id: g.id, format_id: g.formatId, ruleset: formatById(g.formatId)?.rulesetVersion ?? g.formatId, settings: g.settings ?? {}, player_ids: g.playerIds, ...(g.holeIds ? { hole_ids: g.holeIds } : {}) })),
       } }];

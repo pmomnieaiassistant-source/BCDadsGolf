@@ -76,8 +76,11 @@ with nothing known. Unknown club, lie or place stays blank; a distance is shown 
 
 ## Ghosts, games and tournaments (already on screens)
 
-- **Ghost sheet** (`src/components/GhostSheet.tsx`): how the ghost is chosen (`GHOST_CHOICES`: label and the
-  sentence under it), pool size, and agreed extra strokes (hidden behind `ghostExtraStrokes`).
+- **Ghost sheet** (`src/components/GhostSheet.tsx`): first "Play against" (`TIER_LABEL` and `TIER_LINE`: these
+  tees, other tees, other courses, simulated; a closeness only shows when it has a round, Simulated always shows),
+  then how the ghost is chosen (`GHOST_CHOICES`: label and the sentence under it), pool size, the rounds that cannot
+  be used with the reason, and agreed extra strokes (hidden behind `ghostExtraStrokes`). The Simulated choice takes a
+  handicap index (starts at yours). The setup screen shows "Finding your rounds…" while the pool loads.
 - **Add a game** (`src/components/GameSheet.tsx`): which holes (`scopeOptions()`: all, front, back, the rest of the
   round, the next three); games not switched on show "Not switched on yet."
 - **Tournaments** (`src/screens/Tournaments.tsx`): a match can be scored "From the round"; the match shows how it

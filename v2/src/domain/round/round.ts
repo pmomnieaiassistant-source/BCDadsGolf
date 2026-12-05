@@ -7,7 +7,7 @@ import { emptyScore, girOf, summarize, validateScorePatch } from '../golf/scores
 import type { HoleScore, HoleSpec, LayoutSnapshot, SubjectKind } from '../golf/types';
 import { formatById } from '../games/registry';
 import { eligibility, type GameContext, type GameEvent, type GamePlayer, type GameResult } from '../games/types';
-import { checkGhostStrokes, type GhostSource } from '../ghost/ghost';
+import { checkGhostStrokes, ghostCourseHandicap, type GhostSource } from '../ghost/ghost';
 
 export const ROUND_SCHEMA = 1;
 
@@ -115,7 +115,8 @@ export function startRound(d: RoundDraft): Round {
   const participants: Participant[] = d.players.map((x) => ({
     id: x.id, kind: x.kind, name: x.name.trim().slice(0, 40), memberId: x.memberId ?? null,
     index: x.index,
-    courseHandicap: withGhostStrokes(courseHandicap({ index: x.index, tee, holesPlayed: holes.length === 9 ? 9 : 18 }), x.ghost?.strokes),
+    // A ghost from other tees or another course gets its handicap for where it played (ghostCourseHandicap).
+    courseHandicap: withGhostStrokes(x.ghost ? ghostCourseHandicap(x.ghost, x.index, d.layout.tee, holes) : courseHandicap({ index: x.index, tee, holesPlayed: holes.length === 9 ? 9 : 18 }), x.ghost?.strokes),
     canScore: x.kind !== 'ghost',
   }));
   const base: Round = {
@@ -171,9 +172,12 @@ export function choosePar(r: Round, actor: string, c: { requestId: string; holeI
   const { holes, unresolved } = applyParChoices(base, choices);
   // A tee with a second rating: the course handicaps follow the choice (the same index, the rating for the new par).
   const tee = ratingFor(r.layout.tee, holes);
-  const participants = r.layout.tee?.long
-    ? r.participants.map((p) => ({ ...p, courseHandicap: withGhostStrokes(courseHandicap({ index: p.index, tee, holesPlayed: holes.length === 9 ? 9 : 18 }), r.ghosts[p.id]?.strokes) }))
-    : r.participants;
+  // A ghost from other tees or another course compares its par with the par here, so it follows any par choice.
+  const participants = r.participants.map((p) => {
+    const g = r.ghosts[p.id];
+    if (g?.rated) return { ...p, courseHandicap: withGhostStrokes(ghostCourseHandicap(g, p.index, r.layout.tee, holes), g.strokes) };
+    return r.layout.tee?.long ? { ...p, courseHandicap: withGhostStrokes(courseHandicap({ index: p.index, tee, holesPlayed: holes.length === 9 ? 9 : 18 }), g?.strokes) } : p;
+  });
   return { ...r, holes, unresolved, parChoices: choices, participants, audit: [...r.audit, { kind: 'status', requestId: c.requestId, actor, at: c.at, holeId: c.holeId, after: c.par, note: 'par' }], seen: [...r.seen, c.requestId], revision: r.revision + 1 };
 }
 

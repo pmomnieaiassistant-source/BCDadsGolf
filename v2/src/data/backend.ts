@@ -41,7 +41,8 @@ export interface PressBackend {
   command(roundId: string, c: RoundCommand): Promise<Round>;
   watch(roundId: string, cb: (r: Round) => void): () => void;
   /** Finished rounds on this tee card that could be replayed as a ghost (with each one's scores). */
-  ghostPool?(layoutId: string): Promise<PastRound[]>;
+  /** Every past round I could play as a ghost, from any course (the ghost sheet sorts them by how close a match they are). */
+  ghostPool?(): Promise<PastRound[]>;
   /** Add a course or a set of tees to the library. Old rounds keep the card they were played on. */
   addCourse(c: NewCourseCard): Promise<Course>;
   /** Your rounds from outside the app. */

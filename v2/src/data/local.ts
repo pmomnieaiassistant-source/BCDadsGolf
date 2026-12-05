@@ -4,6 +4,7 @@ import { addGame, addGameEvent, choosePar, RoundError, setScore, setStatus, star
 import { COURSES } from '../domain/fixtures/library';
 import type { Course, Me, NewCourseCard, PressBackend, RoundCommand, RoundListItem } from './backend';
 import type { PastRound } from '../domain/ghost/ghost';
+import type { TeeRating } from '../domain/golf/types';
 import { checkImport, duplicateOf, finishImport, type ImportDraft, type ImportedRound, type IndexEntry } from '../domain/history/history';
 import { upsertNote, type JournalNote } from '../domain/journal/journal';
 import { feedItem, orderFeed } from '../domain/feed/feed';
@@ -163,24 +164,30 @@ export class LocalBackend implements PressBackend {
     });
   }
 
-  /** Your own finished rounds on this card (the only golfer on this phone). */
-  async ghostPool(layoutId: string): Promise<PastRound[]> {
+  /** Your own finished rounds and hole-by-hole past rounds, from every course (the only golfer on this phone). */
+  async ghostPool(): Promise<PastRound[]> {
     const me = await this.me();
+    // Which course and tees each layout belongs to, for "other tees" and the words on the ghost sheet.
+    const where = new Map<string, { courseId: string; course: string; tee: TeeRating | null }>();
+    for (const c of await this.courses()) for (const t of c.tees) where.set(t.layoutId ?? `${c.id}:${t.tee.teeId}`, { courseId: c.id, course: `${c.name} · ${t.tee.name}`, tee: t.unrated ? null : t.tee });
     const out: PastRound[] = [];
     for (const k of await this.kv.keys('round:')) {
       const r = JSON.parse((await this.kv.get(k))!) as Round;
-      if (r.status !== 'finished' || r.layout.layoutId !== layoutId) continue;
+      if (r.status !== 'finished') continue;
+      const w = where.get(r.layout.layoutId);
       for (const p of r.participants) {
         if (p.kind !== 'member' || p.memberId !== me.id) continue;
         const sc = r.scores[p.id] ?? {};
         const gross = Object.fromEntries(Object.entries(sc).filter(([, s]) => s.gross != null).map(([h, s]) => [h, s.gross]));
         const withStats = r.holes.filter((h) => { const s = sc[h.id]; return s && (s.putts != null || s.teeOutcome !== 'unknown' || s.gir.source === 'explicit'); }).length;
-        out.push({ id: r.id, ownerId: me.id, ownerName: p.name, playDate: r.playDate, layoutId, tee: r.layout.tee, holes: r.holes, indexAtPlay: p.index, gross, statsCoverage: withStats / Math.max(1, r.holes.length), source: 'app', shareable: r.visibility === 'club' });
+        out.push({ id: r.id, ownerId: me.id, ownerName: p.name, playDate: r.playDate, layoutId: r.layout.layoutId, ...(w ? { courseId: w.courseId } : {}), course: w?.course ?? `${r.layout.courseName}${r.layout.tee ? ` · ${r.layout.tee.name}` : ''}`,
+          tee: r.layout.tee, holes: r.holes, indexAtPlay: p.index, gross, statsCoverage: withStats / Math.max(1, r.holes.length), source: 'app', shareable: r.visibility === 'club' });
       }
     }
     for (const x of await this.imports()) {
-      if (x.kind !== 'holes' || x.layoutId !== layoutId || !x.holes) continue;
-      out.push({ id: x.id, ownerId: me.id, ownerName: me.name, playDate: x.playDate, layoutId, tee: null, holes: x.holes, indexAtPlay: x.indexAtPlay, gross: x.gross ?? {}, statsCoverage: 0, source: 'import_holes', shareable: false });
+      if (x.kind !== 'holes' || !x.layoutId || !x.holes) continue;
+      const w = where.get(x.layoutId);
+      out.push({ id: x.id, ownerId: me.id, ownerName: me.name, playDate: x.playDate, layoutId: x.layoutId, ...(w ? { courseId: w.courseId, course: w.course } : {}), tee: w?.tee ?? null, holes: x.holes, indexAtPlay: x.indexAtPlay, gross: x.gross ?? {}, statsCoverage: 0, source: 'import_holes', shareable: false });
     }
     return out;
   }

@@ -12,6 +12,7 @@ const past = (id: string, over: Partial<PastRound> = {}): PastRound => ({
   indexAtPlay: 9.8, gross: card((p) => p), statsCoverage: 0.2, source: 'app', shareable: true, ...over,
 });
 const ids = harborHoles.map((h) => h.id);
+const L = (holes = harborHoles) => ({ layoutId: 'harbor', courseId: null, holes, tee: harbor.tee });
 
 describe('ghost pool and draw', () => {
   const rounds = [
@@ -23,16 +24,16 @@ describe('ghost pool and draw', () => {
     past('f', { playDate: '2025-09-21', shareable: false }),
   ];
   it('explains every exclusion', () => {
-    const { eligible, excluded } = eligiblePool(rounds, { requester: 'me', owner: 'kev', layoutId: 'harbor', holeIds: ids });
+    const { eligible, excluded } = eligiblePool(rounds, { requester: 'me', owner: 'kev', live: L() });
     expect(eligible.map((r) => r.id).sort()).toEqual(['a', 'b']);
     expect(Object.fromEntries(excluded.map((x) => [x.id, x.reason]))).toEqual({
-      c: 'Played on a different course or tees.', d: 'Only a total was recorded, not each hole.', e: 'Some of these holes have no score.', f: 'Not shared by its owner.',
+      d: 'Only a total was recorded, not each hole.', e: 'Some of the holes it would play here have no score.', f: 'Not shared by its owner.',
     });
     // a front-nine round only needs the front nine scored
-    expect(eligiblePool(rounds, { requester: 'me', owner: 'kev', layoutId: 'harbor', holeIds: ids.slice(0, 4) }).eligible.map((r) => r.id)).toContain('e');
+    expect(eligiblePool(rounds, { requester: 'me', owner: 'kev', live: L(harborHoles.slice(0, 4)) }).eligible.map((r) => r.id)).toContain('e');
   });
   it('the same seed always picks the same round (no reroll); best-recorded uses stats, not scores', () => {
-    const pool = eligiblePool(rounds, { requester: 'kev', owner: 'kev', layoutId: 'harbor', holeIds: ids }).eligible;
+    const pool = eligiblePool(rounds, { requester: 'kev', owner: 'kev', live: L() }).eligible;
     const one = chooseGhost(pool, { kind: 'random_recent', n: 5 }, 'seed-42', harborHoles);
     expect(chooseGhost(pool, { kind: 'random_recent', n: 5 }, 'seed-42', harborHoles).roundId).toBe(one.roundId);
     expect(one.candidates.sort()).toEqual(['a', 'b', 'f']); // his own unshared round counts for him; e has a hole missing
@@ -135,5 +136,62 @@ describe('more ways to choose a ghost (Phase 2)', () => {
     expect(r.participants.map((p) => p.courseHandicap)).toEqual([10, 13]);
     const fewer = startRound({ ...base, players: players(chooseGhost(six, { kind: 'specific', roundId: 'r4' }, 's', harborHoles, -12)) });
     expect(fewer.participants[1]!.courseHandicap).toBe(-2);
+  });
+});
+
+import { pine, pineHoles, meadowHoles, meadowGreen } from '../../src/domain/fixtures/courses';
+import { fitRound, ghostCourseHandicap, tierCounts, tierOf, type LiveCard } from '../../src/domain/ghost/ghost';
+describe('a ghost from anywhere: other tees, other courses', () => {
+  // Harbor's White tees: the same holes by number, their own hole ids, shorter.
+  const whiteHoles = harborHoles.map((h) => ({ ...h, id: `w${h.number}`, yards: (h.yards ?? 300) - 30 }));
+  const white = { teeId: 'harbor-white', name: 'White', holes: 18 as const, rating: 69.0, slope: 122, par: 72 };
+  const live: LiveCard = { layoutId: 'harbor', courseId: 'harbor-course', holes: harborHoles, tee: harbor.tee };
+  const from = (id: string, over: Partial<PastRound>) => past(id, { courseId: 'harbor-course', ...over });
+  const onWhite = from('w', { layoutId: 'harbor-white', holes: whiteHoles, tee: white, indexAtPlay: 10, gross: Object.fromEntries(whiteHoles.map((h) => [h.id, h.par + 1])), course: 'Harbor Links · White' });
+  const onPine = past('p', { layoutId: 'pine', courseId: 'pine-course', holes: pineHoles, tee: pine.tee, indexAtPlay: 10, gross: Object.fromEntries(pineHoles.map((h) => [h.id, h.par])), course: 'Pine Ridge · White' });
+
+  it('sorts rounds by how close a match they are', () => {
+    expect([tierOf(past('x', { courseId: 'harbor-course' }), live), tierOf(onWhite, live), tierOf(onPine, live)]).toEqual(['same_tees', 'other_tees', 'other_course']);
+    expect(tierCounts([past('x', { courseId: 'harbor-course' }), onWhite, onPine, past('t', { source: 'total_only', gross: {} })], 'me', live)).toEqual({ same_tees: 1, other_tees: 1, other_course: 1 });
+  });
+
+  it('other tees: hole for hole by number, its handicap worked out for the tees it played', () => {
+    const fit = fitRound(onWhite, live);
+    if ('reason' in fit) throw new Error(fit.reason);
+    expect(fit.tier).toBe('other_tees');
+    expect(fit.map[harborHoles[4]!.id]).toBe('w5');
+    expect(fit.gross[harborHoles[4]!.id]).toBe(harborHoles[4]!.par + 1);
+    // index 10 on White 69.0 / 122 / par 72: 10 x 122/113 + (69.0 - 72) = 7.80 -> 8; same pars, so 8.
+    // (On Blue it would be 10 x 130/113 - 0.8 = 10.70 -> 11: the ghost played shorter tees, so it gets fewer strokes.)
+    expect(ghostCourseHandicap(fit, 10, harbor.tee, harborHoles)).toBe(8);
+    expect(ghostCourseHandicap(undefined, 10, harbor.tee, harborHoles)).toBe(11);
+  });
+
+  it('another course: holes matched by par and difficulty, one to one, its handicap from that course', () => {
+    const fit = fitRound(onPine, live);
+    if ('reason' in fit) throw new Error(fit.reason);
+    expect(fit.tier).toBe('other_course');
+    expect(new Set(Object.values(fit.map)).size).toBe(18); // every Pine hole used once
+    for (const h of harborHoles) expect(fit.gross[h.id]).toBe(pineHoles.find((x) => x.id === fit.map[h.id])!.par);
+    const par3s = harborHoles.filter((h) => h.par === 3).map((h) => pineHoles.find((x) => x.id === fit.map[h.id])!.par);
+    expect(par3s).toEqual([3, 3, 3, 3]); // the four par 3s meet the four par 3s
+    // index 10 on Pine White 70.4 / 126 / par 71: 10 x 126/113 - 0.6 = 10.55 -> 11; its holes par 71, these par 72: 11 + 71 - 72 = 10.
+    expect(ghostCourseHandicap(fit, 10, harbor.tee, harborHoles)).toBe(10);
+    // Harbor's back nine against Pine: Pine's back nine. (10 x 126/113 - 0.6) / 2 = 5.28 -> 5; pars 35 there and 36 here: 5 + 35 - 36 = 4.
+    const back = fitRound(onPine, { ...live, holes: harborHoles.slice(9) });
+    if ('reason' in back) throw new Error(back.reason);
+    expect(Object.values(back.map).every((id) => pineHoles.find((x) => x.id === id)!.number > 9)).toBe(true);
+    expect(ghostCourseHandicap(back, 10, harbor.tee, harborHoles.slice(9))).toBe(4);
+    // A nine cannot stand in for eighteen.
+    expect(fitRound(past('m', { layoutId: 'meadow', courseId: 'meadow-course', holes: meadowHoles, tee: meadowGreen, gross: Object.fromEntries(meadowHoles.map((h) => [h.id, 4])) }), live)).toEqual({ reason: 'It was 9 holes and this round is 18.' });
+  });
+
+  it('the chosen ghost carries where it played and its scores keyed by this round’s holes', () => {
+    const g = chooseGhost([onPine], { kind: 'specific', roundId: 'p' }, 's', harborHoles, 0, live);
+    expect(g).toMatchObject({ tier: 'other_course', course: 'Pine Ridge · White' });
+    expect(Object.keys(g.gross).sort()).toEqual(harborHoles.map((h) => h.id).sort());
+    expect(ghostCourseHandicap(g, g.indexAtPlay, harbor.tee, harborHoles)).toBe(10);
+    // A ghost on these tees stays as before: no map, no separate rating.
+    expect(chooseGhost([past('a')], { kind: 'specific', roundId: 'a' }, 's', harborHoles, 0, live).tier).toBeUndefined();
   });
 });

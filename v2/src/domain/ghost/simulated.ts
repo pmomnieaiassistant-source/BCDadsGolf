@@ -1,32 +1,30 @@
-// Simulated opponents (spec §8.4; Phase 2 brief): the CONTRACT only. Nothing here generates a score, and nothing calls
-// it. A simulated golfer would be a made-up opponent whose hole scores come from a stated model, never presented as a
-// real round, never counted in anyone's handicap or statistics, and never mixed into a ghost pool.
-// It is switched off three ways: the `simulatedOpponents` flag is not in FLAGS (so no screen offers it), the server's
-// tee off (press.start_round) refuses any player kind but member, guest and ghost, and `simulate()` below refuses.
-import type { HoleSpec } from '../golf/types';
+// A simulated golfer as a ghost (asked for by the owner, 2026-12-05): a made-up opponent of a chosen handicap index
+// for when no past round fits, or just for practice. Its whole card is made once, at tee off, from a seed and the
+// stated score model (press-sim-1 in competition/fairness.ts: typical score from the course rating and slope, strokes
+// over par on the hardest holes, each hole a stroke either way now and then). It never sees or adapts to anyone's
+// scores, is always labelled "Simulated", and, like every ghost, never counts in anyone's handicap, statistics or
+// results. It is not a real round, not anyone's round, and not a real professional.
+import { seeded, simulateRound, SIM_MODEL } from '../competition/fairness';
+import { isIndex, ratingFor } from '../golf/handicap';
+import type { TeeRating } from '../golf/types';
+import { GhostError, type GhostSource, type LiveCard } from './ghost';
 
-export const SIMULATION_ON = false as const;
+/** The highest hole score a simulated card can hold (the server refuses anything above it). */
+export const SIM_MAX_GROSS = 15;
 
-/** What a simulated opponent is asked to be. */
-export interface SimulatedProfile {
-  model: string; // versioned score model, e.g. 'press-sim-1' (see competition/fairness.ts)
-  label: string; // shown everywhere the opponent appears, e.g. "Simulated 12.0" — never a member's name
-  index: number; // the handicap index it plays to
-  seed: string; // fixed at tee off, kept with the round, so its card can be reproduced
-  reveal: 'per_hole'; // like a ghost: a hole's score shows once the live golfers have scored it
-}
-
-/** What a simulated opponent produces: one gross per hole, plus where it came from. */
-export interface SimulatedCard {
-  profile: SimulatedProfile;
-  gross: Record<string, number>; // keyed by the live round's hole ids
-  provenance: { kind: 'simulated'; model: string; seed: string; createdAt: string };
-}
-
-export class SimulationOff extends Error { constructor() { super('Simulated opponents are not switched on.'); } }
-
-/** The single entry point a future implementation fills in. Refuses while the feature is off. */
-export function simulate(_profile: SimulatedProfile, _holes: readonly HoleSpec[], _at: string): SimulatedCard {
-  if (!SIMULATION_ON) throw new SimulationOff();
-  throw new SimulationOff();
+/**
+ * Make a simulated golfer's card for this round. A course without a rating is treated as rated at its par with an
+ * average slope (113), so the golfer plays to par plus its handicap.
+ */
+export function simulatedGhost(live: LiveCard, index: number, seed: string, playDate: string): GhostSource {
+  if (!isIndex(index)) throw new GhostError('A handicap index is a number from +10.0 to 54.0.');
+  const par = live.holes.reduce((a, h) => a + h.par, 0);
+  const n = live.holes.length === 9 ? 9 : 18;
+  const tee: TeeRating = ratingFor(live.tee, live.holes) ?? { teeId: 'none', name: 'Par', holes: n, rating: par, slope: 113, par };
+  const raw = simulateRound({ layoutId: live.layoutId, version: 1, courseName: '', holes: live.holes, tee }, index, seeded(`${SIM_MODEL}:${seed}`));
+  const gross = Object.fromEntries(live.holes.map((h) => [h.id, Math.min(SIM_MAX_GROSS, raw[h.id]!)]));
+  return Object.freeze({
+    roundId: '', ownerId: '', ownerName: 'Simulated', playDate, indexAtPlay: index, gross: Object.freeze(gross),
+    policy: { kind: 'specific', roundId: '' }, seed, candidates: [], tier: 'simulated', sim: { model: SIM_MODEL, index, seed },
+  }) as GhostSource;
 }

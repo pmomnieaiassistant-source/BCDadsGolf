@@ -149,23 +149,31 @@ describe.skipIf(!hasPg)('ServerBackend on the real schema', () => {
     const d = await draft(api, R, { players: [{ id: 'p1', kind: 'member', name: 'Olive', memberId: mem[OLIVE]!, index: null }], games: [] });
     await api.startRound(d);
     for (let i = 1; i <= 18; i++) await api.command(R, { type: 'score', requestId: `s${i}`, participantId: 'p1', holeId: `h${i}`, patch: { gross: PARS[i - 1]!, ...(i <= 9 ? { putts: 2 } : {}) }, at: '' });
-    expect(await api.ghostPool(d.layout.layoutId)).toEqual([]); // not finished yet
+    expect(await api.ghostPool()).toEqual([]); // not finished yet
     await api.command(R, { type: 'status', requestId: 'f', status: 'finished', at: '' });
-    const [mine] = await api.ghostPool(d.layout.layoutId);
+    const [mine] = await api.ghostPool();
     expect(mine).toMatchObject({ id: R, ownerId: mem[OLIVE], ownerName: 'Olive', shareable: false, statsCoverage: 0.5, source: 'app' });
     expect(Object.keys(mine!.gross)).toHaveLength(18);
-    expect(await bob.ghostPool(d.layout.layoutId)).toEqual([]); // private to Olive
+    expect(await bob.ghostPool()).toEqual([]); // private to Olive
     await shim(OLIVE).call('set_round_visibility', { p_round: R, p_visibility: 'club' });
-    expect((await bob.ghostPool(d.layout.layoutId)).map((r) => r.ownerName)).toEqual(['Olive']);
+    expect((await bob.ghostPool()).map((r) => r.ownerName)).toEqual(['Olive']);
     // Bob plays against Olive's round; the server copies the card and reveals it hole by hole.
     const B = '10000000-0000-4000-8000-0000000000c2';
     const { chooseGhost } = await import('../../src/domain/ghost/ghost');
-    const pool = await bob.ghostPool(d.layout.layoutId);
+    const pool = await bob.ghostPool();
     const g = chooseGhost(pool, { kind: 'specific', roundId: R }, 'seed', d.layout.holes);
     const bd = await draft(bob, B, { players: [{ id: 'b', kind: 'member', name: 'Bob', memberId: mem[BOB]!, index: null }, { id: 'gh', kind: 'ghost', name: 'Olive', memberId: null, index: g.indexAtPlay, ghost: g }], games: [] });
     await bob.startRound(bd);
     const r = await bob.command(B, { type: 'score', requestId: 'b1', participantId: 'b', holeId: 'h1', patch: { gross: 6 }, at: '' });
     expect(r.ghosts.gh!.gross).toEqual({ h1: 4 }); // the server's copy: only the hole Bob has played
+    // A simulated golfer goes to the server as its seed, model and card, and comes back labelled.
+    const { simulatedGhost } = await import('../../src/domain/ghost/simulated');
+    const S = '10000000-0000-4000-8000-0000000000c3';
+    const sg = simulatedGhost({ layoutId: d.layout.layoutId, courseId: null, holes: d.layout.holes, tee: d.layout.tee }, 18.5, 'sim-1', '2026-06-01');
+    const sd = await draft(bob, S, { players: [{ id: 'b', kind: 'member', name: 'Bob', memberId: mem[BOB]!, index: null }, { id: 'sim', kind: 'ghost', name: 'Simulated · 18.5', memberId: null, index: 18.5, ghost: sg }], games: [] });
+    await bob.startRound(sd);
+    const sr = await bob.command(S, { type: 'score', requestId: 'sb1', participantId: 'b', holeId: 'h1', patch: { gross: 5 }, at: '' });
+    expect(sr.ghosts.sim).toMatchObject({ tier: 'simulated', sim: { model: 'press-sim-1', index: 18.5, seed: 'sim-1' }, gross: { h1: sg.gross.h1 } });
   });
 
   it('an outsider’s phone gets nothing', async () => {

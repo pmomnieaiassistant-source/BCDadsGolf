@@ -49,7 +49,7 @@ every change on `claude/infra-phase-two`.
 | Automated tests on pull requests | `V2 build and test` ran by hand only; the browser walk-through did not fail on errors | **Fixed on the branch**: runs on every pull request and on `main`, with the browser walk-through, which now fails on a console error or sideways scroll; Vercel's build runs the unit tests first |
 | One round, many competitions | Challenges and championship fixtures already use the golfer's ordinary round (declare a round; `reuseRound` term); side games run on the same gross | **Done on the branch** for tournaments: a golfer in a singles or four-ball match links the round everyone in the match is playing; the `compete` function shows how the match stands and records the result once it is decided ("From the round"), once; the organiser still corrects. Checks: the linker plays in that round, every golfer in the match is in it, same holes, rated tees when handicaps are used; a sealed round shows nothing until revealed. Allowance per session (singles 100%, four-ball 90% unless set). Foursomes and scramble stay by hand (one ball per pair). Needs the `compete` redeploy and migration `20270101110000` (the function reads "picked up" calls) |
 | Ghost players | Specific round, random from N most recent, random from N with the most recorded data; historical index; seeded; revealed hole by hole; shareable flag | **Done on the branch**: random from the n best totals of the last 20 rounds, a draw where rounds with more detail are more likely (weight 1 + 3 x share of holes with stats), pool size 3/5/10/20, agreed extra strokes for the ghost (-18 to 18, on its course handicap, kept through a par change), a golfer's own hole-by-hole past rounds in the server's pool (never someone else's; total-only rounds never), and the way the ghost was chosen kept with the round. Migration `20270101100000_ghost_choices.sql` (not applied); the extra-strokes box stays hidden (`ghostExtraStrokes` off) until it is |
-| Simulated opponents | Not present | **Contract only, on the branch** (`src/domain/ghost/simulated.ts`): profile, card and provenance types; `simulate()` refuses; no screen offers it; the server's tee off refuses any player kind but member, guest and ghost (tested) |
+| Simulated opponents | Not present | **Built on the branch, as a ghost** (`src/domain/ghost/simulated.ts`): a made-up golfer of a chosen index, scored with the `press-sim-1` model from the course rating, seeded, made once when added and kept with the round; the server checks its shape and range (model, index -10 to 54, every hole 1 to 15). Always offered on the ghost sheet, so there is always a ghost to play. Migration `20270101160000_ghost_anywhere.sql` (not applied) |
 | Games framework | Eight formats; games can start mid-round on chosen holes | **Done on the branch**: Four-ball (better ball, 90% by default, a golfer who picked up does not count) and Sixes (rotating partners every six holes), both switched off until the owner's yes; the server keeps its own list of games with an on/off switch it enforces (migration `20270101110000_game_formats.sql`, not applied); the add-game sheet offers the rest of the round and the next three holes mid-round. Still missing: alternate shot and scramble (one ball per pair needs a team score in the round itself; individual scores are never made up from it), a configurable points game. The server checks who may add a game and whether it is on, not each game's settings (the app does) |
 | Asynchronous concealment | Sealed rounds excluded from every read (`can_view_round`), the opponent's card released hole by hole by the server | Sound; to add: a recursive sentinel test over every member-facing read, and the stage-reveal contract (on the green, lying three) without a score |
 | Cross-course fairness | Deterministic pairing, versioned (`press-xc-1`), unrated courses refused for net play | **Done on the branch**: `src/domain/competition/fairness.ts` plays seeded made-up matches through the real pairing and scoring code with a stated score model (`press-sim-1`) and keeps the inputs with the report. Run with `FAIRNESS_REPORT=1 npx vitest run tests/unit/fairness.test.ts`. First report (seed "phase-2", 6,000 matches, Harbor Links and Pine Ridge, indexes 2.1 to 27.9, 100%): side A 50.7%, higher index against lower 50.4% (49.2% to 51.2% by gap), each course pairing 50.0% to 51.8%, 11.6% halved. This checks our own policy under a simple model; it is not a WHS or golf-body validation. To do: run it on the club's real tees once their ratings are checked |
@@ -100,7 +100,7 @@ every change on `claude/infra-phase-two`.
 | Home: profile, handicap index history, your stats (18 and 9 holes counted apart, partial rounds not averaged), round history with year and course filters, round detail | `src/screens/Home.tsx` | Done |
 | Private round notes (a pencil on the Hole screen and a Notes tab; only you can read them; they queue with no signal) | `src/components/Journal.tsx` | Done; typed notes only (the AI reading of notes is a later step, flag off) |
 | Feed: club rounds, live and finished, with a read-only follow view | `src/screens/Feed.tsx` | Done; **flag off**. Private rounds and sealed matches never appear |
-| Ghost player from a past round (pool with reasons, seeded draw, read-only, revealed hole by hole) | `src/domain/ghost`, setup | **Live** (switched on 2026-12-04) |
+| Ghost player from a past round (pool with reasons, seeded draw, read-only, revealed hole by hole) | `src/domain/ghost`, setup | **Live** (switched on 2026-12-04). Live today it offers only rounds on the same tees. On the branch: other tees of the same course (hole for hole), another course (holes matched by `pairLayouts`), and a simulated golfer, with the ghost's handicap worked out for where it played (see below) |
 | Compete: challenge inbox, offer, counter, accept, declare, sealed chase, cross-course card | `src/screens/Compete.tsx`, `Match.tsx` | **Live** (switched on 2026-12-04) |
 | Season standings, fixtures and knockout bracket | `src/domain/competition`, `src/screens/Season.tsx` | **Live** (part of Championships) |
 | Design lab with made-up golfers | `#/design-lab` (dev builds only) | Every screen above in its states |
@@ -112,7 +112,6 @@ Feature flags (`src/app/flags.ts`): **on** (owner's yes, 2026-12-04): challenges
 
 - Feed chat and reactions (the Feed shows rounds only).
 - AI reading of round notes, Coach and round summaries.
-- Simulated golfers.
 - Tournament results are entered as the match result (who won and by how much), not scored hole by hole in the app.
 - Scorecard photo scan for courses (tees, pars, yardages) and for past rounds; today's scan fills a round in progress.
 - Bundled fonts (the app uses serif fallbacks, so it makes no outside font requests) and final artwork.
@@ -122,7 +121,11 @@ Feature flags (`src/app/flags.ts`): **on** (owner's yes, 2026-12-04): challenges
 - The ghost's random draw is seeded on the phone. Fine for friendly play; a challenge never uses it.
 - If two phones change the same hole at once, the last one wins (live today). Every change is kept in the audit
   history. Fixed on `claude/infra-phase-two` (the golfer chooses), waiting for the owner's yes.
-- The server's ghost pool uses app rounds only; past rounds added by hand are ghosts on the phone backend only.
+- The server's ghost pool uses app rounds and your own hole-by-hole past rounds. Rounds brought in from GHIN are totals
+  only, so they cannot be a ghost (the sheet says so); the simulated golfer is always there instead.
+- A ghost from other tees or another course plays off its course handicap for where it played, adjusted by the par
+  difference: CH on its tees (over the holes it plays) + par of those holes - par of the holes here. Hand-worked in
+  `tests/unit/ghost.test.ts` and checked to agree between the phone and the server in `tests/db/ghostAnywhere.test.ts`.
 - A sealed match's first poster can reopen their round. The sealed card they posted is what the match uses.
 - The course editor does not take a two-way hole or a second rating yet; those come in through `data/courses/`.
 - A two-way tee without a second rating (Eastward Ho!'s Gold, White and Green) uses its normal rating on a par-5 day.
@@ -214,6 +217,15 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
 7. **Done 2026-12-05 (owner's yes): card scan is live.** Merged as pull request #79 (CI passed), `compete`, `invite`
    and `ai` redeployed after a clean dry run (all answering), `ai_scan` switched on. The live app shows **Scan the
    paper card** on a live round's Card tab. No real card has been read yet.
+8. **Ghosts from anywhere (waiting).** Database first, then the app, because the new app asks the database for
+   things only the new file adds:
+   1. Rehearse, then apply `20270101160000_ghost_anywhere` with the `V2 database` job. It adds five columns to the
+      round's players (which tees or course a ghost came from, how its holes were matched, its rating, and a simulated
+      golfer's settings), widens the rule "a ghost has exactly one source" to allow a simulated golfer, rewrites tee
+      off, the par choice and the round reader, and adds `ghost_rounds_all` (your rounds and the club's shared rounds
+      from any course, members only). Nothing is deleted and existing rounds are unchanged. Today's live app keeps
+      working with it.
+   2. Merge the branch to `main`. Vercel rebuilds the app with the new ghost sheet. No function redeploy is needed.
 Later, each separately: switch on `ghostExtraStrokes`, four-ball, Sixes, `social` (with the Feed screens), `course_intel`.
 
 Waiting, one at a time:

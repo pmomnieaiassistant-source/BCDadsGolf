@@ -9,7 +9,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:watch": "vitest",
-    "build:edge": "rolldown server/edge/compete.ts --file dist-edge/compete/index.js --format esm --platform neutral --external npm:postgres@3.4.5 && rolldown server/edge/invite.ts --file dist-edge/invite/index.js --format esm --platform neutral --external npm:postgres@3.4.5"
+    "build:edge": "rolldown server/edge/compete.ts --file dist-edge/compete/index.js --format esm --platform neutral --external npm:postgres@3.4.5 && rolldown server/edge/invite.ts --file dist-edge/invite/index.js --format esm --platform neutral --external npm:postgres@3.4.5 && rolldown server/edge/ai.ts --file dist-edge/ai/index.js --format esm --platform neutral --external npm:postgres@3.4.5 --external npm:@anthropic-ai/sdk@1.11.0"
   },
   "dependencies": {
     "react": "19.1.10",

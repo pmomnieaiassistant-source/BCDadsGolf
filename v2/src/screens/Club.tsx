@@ -75,41 +75,10 @@ export function ClubAdmin({ admin, back = '#/home' }: { admin: AdminPort; back?:
       <ul className="list card" style={{ padding: '0 14px' }}>{members.map((m) => <MemberRow key={m.id} m={m} meId={me.id} owner={owner} busy={busy} act={act} admin={admin} />)}</ul>
       <p className="small muted">A suspended member cannot sign in to the club. Their rounds stay as they are.{owner ? '' : ' Only the owner can make someone an admin.'}</p>
 
-      {owner && <AiKeyCheck admin={admin} />}
     </main>
   );
 }
 
-/** Owner only: one tiny request to prove the saved AI key works. The server decides whether it is switched on. */
-function AiKeyCheck({ admin }: { admin: AdminPort }) {
-  const [tick, setTick] = useState(0);
-  const st = useLoad(() => admin.aiCheckStatus(), [admin, tick]);
-  const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const run = async () => {
-    setBusy(true); setMsg(null);
-    try { await admin.aiCheck(); setMsg({ text: 'The AI key works. The request is in the usage log.' }); }
-    catch (e) { setMsg({ text: (e as Error).message, bad: true }); }
-    finally { setBusy(false); setTick((n) => n + 1); }
-  };
-  const s = st.data;
-  return (
-    <>
-      <h2>AI</h2>
-      <div className="card">
-        {!s && !st.error && <p className="small muted" aria-busy="true">Checking…</p>}
-        {st.error && <p className="problem">{st.error}</p>}
-        {s?.state === 'unreachable' && <p className="small muted">The AI service is not set up yet.</p>}
-        {s?.state === 'off' && <p className="small muted">The key test is switched off on the server.</p>}
-        {s?.state === 'on' && <>
-          <button className="btn quiet" disabled={busy || s.left <= 0} onClick={() => void run()}>Check the AI key</button>
-          <p className="small muted">Sends a few words to the AI and back. {s.left} {s.left === 1 ? 'try' : 'tries'} left today.</p>
-        </>}
-        {msg && <p className={msg.bad ? 'problem' : 'small'} role="status">{msg.text}</p>}
-      </div>
-    </>
-  );
-}
 
 function MemberRow({ m, meId, owner, busy, act, admin }: { m: AdminMember; meId: string; owner: boolean; busy: boolean; act: (f: () => Promise<unknown>, ok: string) => Promise<boolean>; admin: AdminPort }) {
   const role = m.role === 'owner' ? 'Owner' : m.role === 'admin' ? 'Admin' : 'Member';

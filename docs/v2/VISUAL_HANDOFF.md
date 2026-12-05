@@ -48,8 +48,13 @@ Port `SocialPort`: `follows()`, `follow(id, on, liveAlerts)`, `events(before?)`,
 
 ## AI (`server/ai/`, server switches `ai` plus one per task)
 
-- **Today only the owner's key test has a screen:** Home → Club → AI (`AiKeyCheck` in `src/screens/Club.tsx`).
-  States (`AI_CHECK_STATES`): not set up, switched off, ready with tries left, used up for today.
+- **Card scan** (`src/components/ScanCard.tsx`, port `AiPort` in `src/data/ai.ts`, rules in `src/domain/scan/scan.ts`):
+  a button under the scorecard on a live round, shown only when `status().scan.on`. States (`AI_SCAN_STATES`):
+  switched off or not set up (no button), scans left, none left today; then reading (up to a minute), an error in
+  plain words, and the result sheet: a summary (`scanSummary`), "Saved on your card" with Undo, "Check before saving"
+  ticks grouped by golfer (`readText`: "Hole 7: 5, replaces 6", "hard to read"), and names on the card not in the
+  round (card text: render as text). Try it on any live round in the design lab (`labScan`). The AI never saves:
+  the screen saves through the round's score commands, so keep that when restyling.
 - **Later screens:** journal notes to hole facts (`AI_NOTES_ANSWER`: each fact quotes the golfer's own words; some
   are `inferred` and must look less certain; `questions` are for the golfer to answer; `dropped` counts suggestions
   thrown away; nothing is saved until the golfer accepts it) and a round recap (`AI_RECAP`). Errors are
@@ -82,6 +87,6 @@ with nothing known. Unknown club, lie or place stays blank; a distance is shown 
 
 The infrastructure branch changed these screens' behaviour, not their look. Please keep the behaviour (and the
 tests) when restyling, and tell Paul if a change here and a redesign collide:
-`src/screens/Club.tsx` (AI card), `src/screens/Round.tsx` (waiting and refused changes bar, `next` for games),
+`src/screens/Club.tsx` (the AI key card is gone), `src/screens/Round.tsx` (waiting and refused changes bar, `next` for games, card scan),
 `src/components/GhostSheet.tsx`, `src/components/GameSheet.tsx`, `src/screens/Tournaments.tsx` (From the round),
 `src/screens/Home.tsx` (Account card), `src/design-lab/DesignLab.tsx` (Phase 2 data links).

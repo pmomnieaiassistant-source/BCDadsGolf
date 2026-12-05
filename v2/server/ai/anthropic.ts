@@ -27,6 +27,15 @@ export function failureOf(e: unknown): AiProviderError {
   }
 }
 
+/** The user turn: any pictures first, then the text (plain text when there are none). */
+export function contentOf(req: AiRequest): string | Array<Record<string, unknown>> {
+  if (!req.images?.length) return req.user;
+  return [
+    ...req.images.map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.mediaType, data: i.data } })),
+    { type: 'text', text: req.user },
+  ];
+}
+
 export function anthropicProvider(client: MessagesClient): AiProvider {
   return {
     name: 'anthropic',
@@ -37,7 +46,7 @@ export function anthropicProvider(client: MessagesClient): AiProvider {
           model: req.model,
           max_tokens: req.maxTokens,
           system: req.system,
-          messages: [{ role: 'user', content: req.user }],
+          messages: [{ role: 'user', content: contentOf(req) }],
           output_config: { format: { type: 'json_schema', schema: req.schema } },
         }, { signal });
       } catch (e) { throw failureOf(e); }

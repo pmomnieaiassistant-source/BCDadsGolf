@@ -1,0 +1,72 @@
+// The app's side of the AI service (`ai` server function). The server decides everything: who may ask, which
+// features are switched on, how many requests are left today. The app only asks, shows the answer, and saves what the
+// golfer keeps through the round's own score commands (src/domain/scan/scan.ts).
+import { createContext, useContext } from 'react';
+import type { ScanResult } from '../domain/scan/scan';
+import { RpcError } from './rpc';
+
+export interface AiTaskStatus { on: boolean; left: number }
+export interface CardPhoto { mediaType: 'image/jpeg'; data: string }
+
+export interface AiPort {
+  /** What is switched on for this golfer, by task. Null when the service cannot be reached (not set up, no signal). */
+  status(): Promise<Record<string, AiTaskStatus> | null>;
+  /** Read a photo of the paper card. Nothing is saved by this call. */
+  scan(roundId: string, photo: CardPhoto): Promise<ScanResult>;
+}
+
+export const AiCtx = createContext<AiPort | null>(null);
+export const useAi = () => useContext(AiCtx);
+
+export function remoteAi(cfg: { url: string; publishableKey: string; token(): Promise<string | null>; fetch?: typeof fetch }): AiPort {
+  const call = async (body: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    let res: Response;
+    try {
+      res = await (cfg.fetch ?? fetch)(`${cfg.url.replace(/\/$/, '')}/functions/v1/ai`, { method: 'POST', headers: { apikey: cfg.publishableKey, authorization: `Bearer ${(await cfg.token()) ?? ''}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    } catch { throw new RpcError('network', 'No signal. Try again when you are connected.', true); }
+    const j = (await res.json().catch(() => ({}))) as { error?: { code: string; message: string } } & Record<string, unknown>;
+    if (res.ok) return j;
+    if (res.status === 404 && !j.error) throw new RpcError('network', 'This is not set up yet.', false);
+    throw new RpcError(j.error?.code === 'forbidden' ? 'forbidden' : res.status >= 500 ? 'server' : 'invalid', j.error?.message ?? 'That was not accepted.', res.status >= 500);
+  };
+  return {
+    async status() {
+      try {
+        const j = (await call({ action: 'status' })) as { tasks?: Array<{ id: string; on: boolean; left: number }> };
+        return Object.fromEntries((j.tasks ?? []).map((t) => [t.id, { on: t.on, left: t.left }]));
+      } catch (e) { if (e instanceof RpcError && e.code === 'network') return null; throw e; }
+    },
+    async scan(roundId, photo) {
+      const j = (await call({ action: 'run', task: 'scan', input: { roundId, image: photo } })) as { output?: ScanResult };
+      if (!j.output || !Array.isArray(j.output.reads)) throw new RpcError('server', 'The answer did not come back in a form the app can trust. Try again.', true);
+      return j.output;
+    },
+  };
+}
+
+/** A stand-in for the design lab and the walk-through: answers from a script, after a short wait. */
+export class FakeAi implements AiPort {
+  constructor(private answer: (roundId: string) => ScanResult | Error, private left = 20, private waitMs = 300) {}
+  async status() { return { scan: { on: true, left: this.left } }; }
+  async scan(roundId: string) {
+    await new Promise((r) => setTimeout(r, this.waitMs));
+    if (this.left <= 0) throw new RpcError('invalid', 'That is all for today. Try again tomorrow.', false);
+    this.left -= 1;
+    const a = this.answer(roundId);
+    if (a instanceof Error) throw a;
+    return a;
+  }
+}
+
+/** Shrink a phone photo before it is sent: long edge 1568 px (what the model reads without resizing), JPEG. */
+export async function cardPhoto(file: Blob, maxEdge = 1568): Promise<CardPhoto> {
+  if (!file.type.startsWith('image/')) throw new Error('Pick a photo of the card.');
+  const bmp = await createImageBitmap(file).catch(() => { throw new Error('That photo could not be opened. Try another.'); });
+  const k = Math.min(1, maxEdge / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bmp.width * k); canvas.height = Math.round(bmp.height * k);
+  canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  bmp.close();
+  const url = canvas.toDataURL('image/jpeg', 0.82);
+  return { mediaType: 'image/jpeg', data: url.slice(url.indexOf(',') + 1) };
+}

@@ -11,6 +11,8 @@ name: V2 database
 #              owner has approved that exact change in the chat.
 #   expose   - adds `press` to the schemas the project's API serves (keeps every schema already there). Only after
 #              the owner's yes. Runs no SQL.
+#   switch   - turns one server switch in press.features on or off (`feature`, `on`). Only after the owner's yes for
+#              that exact switch. Prints it before and after; changes nothing else.
 # A V2 file that has already run must never be edited: the job stops if one has changed.
 # The repository is public, so the log shows file names, counts and Postgres's own messages only: never a key.
 
@@ -18,10 +20,18 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'list (reads only), rehearse (runs and rolls back), apply, or expose (API serves press)'
+        description: 'list (reads only), rehearse (runs and rolls back), apply, expose (API serves press), or switch'
         type: choice
-        options: [list, rehearse, apply, expose]
+        options: [list, rehearse, apply, expose, switch]
         default: list
+      feature:
+        description: 'switch only: the switch in press.features, for example ai_check'
+        type: string
+        default: ''
+      'on':
+        description: 'switch only: on (ticked) or off'
+        type: boolean
+        default: false
 
 concurrency:
   group: v2-db
@@ -40,6 +50,8 @@ jobs:
       PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       PROJECT_REF: qwamevditxxxnlndyfih
       MODE: ${{ inputs.mode }}
+      FEATURE: ${{ inputs.feature }}
+      FEATURE_ON: ${{ inputs.on }}
       API: https://api.supabase.com/v1
       DIR: v2/db/migrations
     steps:
@@ -113,6 +125,11 @@ jobs:
           psql -qAt -c "select '  ' || relname from pg_class where relnamespace = 'press'::regnamespace and relkind = 'r' and not relrowsecurity" 
           echo "Grants on press tables to anon:"
           psql -qAt -c "select '  ' || table_name || ' ' || privilege_type from information_schema.role_table_grants where table_schema = 'press' and grantee = 'anon'"
+          echo "Server switches:"
+          psql -qAt -c "select '  ' || id || '  ' || case when enabled then 'on' else 'off' end from press.features order by id" 2>/dev/null || echo "  none yet"
+          # Outcome, model, size, cost and time only: never who asked or what was said (this log is public).
+          echo "AI requests, newest 10 (task, outcome, model, tokens in/out, cost in dollars, ms, when):"
+          psql -qAt -F '  ' -c "select '  ' || task, status, model, input_tokens || '/' || output_tokens, to_char(cost_micro_usd / 1e6, 'FM0.000000'), ms, to_char(at, 'YYYY-MM-DD HH24:MI:SS TZ') from press.ai_usage order by id desc limit 10" 2>/dev/null || echo "  none yet"
 
       - name: Rehearse (everything is rolled back)
         if: ${{ inputs.mode == 'rehearse' }}
@@ -154,3 +171,17 @@ jobs:
           after=$(curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/postgrest" | jq -r '.db_schema')
           echo "After: $after"
           echo "- API schemas now: $after" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Turn one switch on or off
+        if: ${{ inputs.mode == 'switch' }}
+        run: |
+          set -euo pipefail
+          [[ "$FEATURE" =~ ^[a-z][a-z0-9_]{1,40}$ ]] || { echo "Name a switch, for example ai_check."; exit 1; }
+          [ "$FEATURE_ON" = "true" ] && want=true || want=false
+          before=$(echo "select enabled from press.features where id = :'f';" | psql -v ON_ERROR_STOP=1 -qAt -v f="$FEATURE")
+          [ -n "$before" ] || { echo "There is no switch called $FEATURE."; psql -qAt -c "select '  ' || id || '  ' || case when enabled then 'on' else 'off' end from press.features order by id"; exit 1; }
+          echo "update press.features set enabled = :'w'::boolean, changed_at = now() where id = :'f';" | psql -v ON_ERROR_STOP=1 -qAt -v f="$FEATURE" -v w="$want" >/dev/null
+          echo "$FEATURE: $( [ "$before" = t ] && echo on || echo off ) -> $( [ "$want" = true ] && echo on || echo off )"
+          echo "All switches now:"
+          psql -qAt -c "select '  ' || id || '  ' || case when enabled then 'on' else 'off' end from press.features order by id"
+          echo "- $FEATURE switched $( [ "$want" = true ] && echo on || echo off )" >> "$GITHUB_STEP_SUMMARY"

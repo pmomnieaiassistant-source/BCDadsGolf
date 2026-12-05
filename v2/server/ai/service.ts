@@ -88,7 +88,7 @@ export async function runAi(d: AiDeps, taskId: string, rawInput: unknown) {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), task.timeoutMs);
     try {
-      const reply = await d.provider.complete({ model: task.model, system: g.system, user: g.user, maxTokens: task.maxTokens, schema: task.schema }, ctl.signal);
+      const reply = await d.provider.complete({ model: task.model, system: g.system, user: g.user, maxTokens: task.maxTokens, schema: task.schema, ...(g.images ? { images: g.images } : {}) }, ctl.signal);
       let out;
       try {
         if (reply.stop === 'max_tokens') throw new AiOutputError('cut');

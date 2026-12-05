@@ -7,7 +7,11 @@ export interface AiRequest {
   user: string;
   maxTokens: number;
   schema: Record<string, unknown>; // JSON Schema the answer must follow
+  /** Pictures sent before the text (a photo of a paper card). Base64, already checked for type and size. */
+  images?: AiImage[];
 }
+export type ImageType = 'image/jpeg' | 'image/png' | 'image/webp';
+export interface AiImage { mediaType: ImageType; data: string }
 
 export interface AiReply {
   json: unknown; // the parsed answer (still to be checked by the task)

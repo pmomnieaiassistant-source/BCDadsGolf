@@ -176,38 +176,36 @@ Done (each approved in the chat on 2026-12-04):
   18th, and the separate "Black (par 72)" and "Blue (par 72)" tees were removed (nothing had been played on them).
   Library now: 13 courses, 84 tees.
 
-Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-two`), one at a time:
-- **A. Merge the branch to `main`.** Vercel rebuilds the app: each account gets its own storage on the phone, the
-  Account card (sign out, sign out everywhere, change password), the waiting and refused changes bar on the round,
-  and tests on every pull request. Nothing in the database changes. The two-phone check stays off until B.
-- **B. Apply migration `20270101090000_score_conflicts.sql`** with the `V2 database` job (rehearse first). It replaces
-  `press.set_score` with a version that refuses a change made on top of another phone's newer value. Old phones that
-  do not send what they saw keep working as today. No data changes; it can be undone by a later file.
-- **B3. Apply migration `20270101110000_game_formats.sql`** (with B). The server's list of games with a switch each; the
-  eight games in use stay on, four-ball and Sixes start off. Then, separately, your yes to turn each new game on.
-- **B4. Redeploy `compete`** (after B3): tournament matches scored from a round (`tour_link`, results worked out on
-  view). Until then the app's "Score from this round" answers with an error and hand entry keeps working.
-- **C. Require the `V2 build and test` check before anything merges to `main`** (a GitHub repository setting).
-- **B2. Apply migration `20270101100000_ghost_choices.sql`** (with B, one job run). Adds three columns to the round's
-  players (a past round of your own as the ghost's source, extra strokes, how it was chosen) and updates tee off, the
-  par change, the round read and the ghost pool. Existing rounds are unchanged. Then switch on `ghostExtraStrokes`.
-- **D. Run `V2 database` in `list` mode** after A, to record the live security advisor findings here (reads only).
-- **B5. Apply migration `20270101120000_ai.sql`** (with B). Adds `press.features` (every AI switch, all off) and
-  `press.ai_usage` (the request log, readable only by the server). Nothing is switched on.
-- **B8. Apply migration `20270101130000_social.sql`** (with B). Adds follows, comments, reactions, feed events and
-  notifications, all behind `social`, which stays off. Nothing is recorded and no screen changes until you switch it on.
-- **B9. Apply migration `20270101140000_course_intel.sql`** (with B). Adds course geometry revisions, artwork details and
-  enrichment requests behind `course_intel`, which stays off. A storage bucket for the pictures is a separate yes, later.
-- **B10. Apply migration `20270101150000_tighten_reads.sql`** (with B; small and on its own merit). Stops
-  `current_index` answering signed-in callers directly. It changes who can read something: a member's handicap index
-  is then readable only through the club's member list, by active members. Nothing is deleted; it can be undone by a
-  later file. The app works the same.
-- **B6. Deploy the `ai` function** (`V2 deploy functions` with `with_ai` ticked, after B5). With every switch off it
-  answers "AI is switched off" to everyone; no request reaches Anthropic.
-- **B7. The key test**, only with your yes for exactly this: switch on `ai` and `ai_check`, then you (the owner) tap
-  **Home → Club → AI → Check the AI key** (it reads "not set up yet" before B6 and "switched off" before B7): a few
-  words to and from the cheapest model, logged in `ai_usage`. Then `ai_check` goes off
-  again unless you say otherwise. `ai_notes` and `ai_recap` each need their own yes later.
+Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-two`), in this order, each its own yes:
+1. **Merge the branch to `main`.** Vercel rebuilds the app: each account gets its own storage on the phone, the
+   Account card (sign out, sign out everywhere, change password), the waiting and refused changes bar on the round,
+   the owner's AI key test on the Club page (it reads "not set up yet"), and tests on every pull request. The design
+   lab is left out of the live app. Nothing in the database changes.
+2. **Rehearse, then apply the seven waiting database files** with the `V2 database` job. The job runs every waiting
+   file together in one transaction (all or nothing), so this is one yes for all seven; the rehearsal runs them on the
+   live database and rolls everything back first. Nothing is deleted; each can be undone by a later file.
+   - `20270101090000_score_conflicts`: a score change made on top of another phone's newer value is refused and both
+     values are shown. Old phones keep working as today.
+   - `20270101100000_ghost_choices`: ghost choices (best recent, weighted), extra strokes, your own past rounds as
+     ghosts. Existing rounds are unchanged.
+   - `20270101110000_game_formats`: the server's list of games with a switch each; the eight games in use stay on,
+     four-ball and Sixes start off.
+   - `20270101120000_ai`: the AI switches (all off) and the AI request log (readable only by the server).
+   - `20270101130000_social`: follows, comments, reactions, feed events and notifications, behind `social` (off).
+   - `20270101140000_course_intel`: course geometry, artwork details and enrichment requests, behind `course_intel`
+     (off). A storage bucket for pictures is a separate yes, later.
+   - `20270101150000_tighten_reads`: **changes who can read something**: a member's handicap index becomes readable
+     only through the club's member list, by active members (today any signed-in caller, such as a suspended member,
+     can ask for it directly). The app works the same.
+3. **Redeploy the functions** with `V2 deploy functions`: `compete` (tournament matches scored from a round) and, with
+   the `with_ai` box ticked, the new `ai` function. With every switch off, `ai` answers "This is switched off." to
+   everyone and no request reaches Anthropic. (A dry run first shows what would change.)
+4. **The AI key test**, only with your yes for exactly this: switch on `ai` and `ai_check`, then you tap
+   **Home → Club → AI → Check the AI key**: a few words to and from the cheapest model, logged in `ai_usage`. Then
+   `ai_check` goes off again unless you say otherwise. `ai_notes` and `ai_recap` each need their own yes later.
+5. **Require the `V2 build and test` check before anything merges to `main`** (a GitHub repository setting).
+6. **Run `V2 database` in `list` mode** (reads only), to record the live security advisor findings here.
+Later, each separately: switch on `ghostExtraStrokes`, four-ball, Sixes, `social` (with the Feed screens), `course_intel`.
 
 Waiting, one at a time:
 1. The owner sets a password from the email and signs in.

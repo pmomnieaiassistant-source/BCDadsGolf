@@ -15,6 +15,7 @@ import { canWrite, finishReview, gameResult, ghostGross, nextHole, participantSu
 import { ghostLabel } from '../domain/ghost/ghost';
 import { NoteFab, NotesTab } from '../components/Journal';
 import { SyncBar } from '../components/SyncBar';
+import { ScanCard } from '../components/ScanCard';
 
 const grossAt = (r: Round, pid: string, holeId: string) => (r.ghosts?.[pid] ? ghostGross(r, pid, holeId) : r.scores[pid]?.[holeId]?.gross ?? null);
 const nameOf = (r: Round, p: Participant) => (r.ghosts?.[p.id] ? ghostLabel(r.ghosts[p.id]!) : p.name);
@@ -65,6 +66,7 @@ export function RoundScreen({ id, tab, arg, basePath }: { id: string; tab: strin
       {r.status !== 'in_progress' && tab !== 'finish' && <p className="small muted">This round is {r.status === 'finished' ? 'finished' : 'stopped'}. Scores are read-only.</p>}
       {tab === 'hole' && <HoleTab r={r} meId={me.id} n={arg ? Number(arg) : null} send={send} results={results} />}
       {tab === 'card' && <CardTab r={r} />}
+      {tab === 'card' && <ScanCard r={r} meId={me.id} send={send} />}
       {tab === 'games' && <GamesTab r={r} meId={me.id} send={send} results={results} />}
       {tab === 'standings' && <StandingsTab r={r} results={results} />}
       {tab === 'finish' && <FinishTab r={r} meId={me.id} send={send} />}

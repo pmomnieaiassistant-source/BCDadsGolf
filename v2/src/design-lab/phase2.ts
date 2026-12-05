@@ -1,7 +1,8 @@
 // Design lab data for the Phase 2 features (made-up golfers and places only). Each fixture is the exact shape the
 // app's port returns, with every state a screen has to handle. The visual redesign builds screens from these; see
 // docs/v2/VISUAL_HANDOFF.md. Nothing here talks to a server.
-import type { AiCheckStatus } from '../data/admin';
+import type { Round } from '../domain/round/round';
+import type { ScanResult } from '../domain/scan/scan';
 import { FakeSocial, type FeedEvent, type Notice, type RoundSocial } from '../data/social';
 import type { HoleGeometry, Provenance } from '../domain/courses/geometry';
 import { describeDraw, policyFor, POLICY_LABEL, type GhostPolicy } from '../domain/ghost/ghost';
@@ -51,9 +52,18 @@ export const SOCIAL_REFUSALS = ['This is switched off.', 'That round is not avai
 
 // ------------------------------------------------------------------ AI
 
-export const AI_CHECK_STATES: Record<string, AiCheckStatus> = {
-  notDeployed: { state: 'unreachable', left: 0 }, off: { state: 'off', left: 5 }, ready: { state: 'on', left: 5 }, usedUp: { state: 'on', left: 0 },
-};
+/**
+ * What a card scan returns for a round (made up from the round itself): every hole read for each golfer who can be
+ * scored, one read the AI was unsure of, one blank box, and a name on the card that is not in the round. The round
+ * screen sorts it with planScan (src/domain/scan/scan.ts). Open any live round's Card tab in the lab to try it.
+ */
+export function labScan(r: Round): ScanResult {
+  const golfers = r.participants.filter((p) => p.kind !== 'ghost' && p.canScore);
+  const reads = golfers.flatMap((p, i) => r.holes.slice(0, -1).map((h, j) => ({ pid: p.id, holeId: h.id, hole: h.number, gross: h.par + ((i + j) % 3 === 0 ? 1 : 0), sure: !(i === 0 && j === 4) })));
+  return { reads, unmatched: ['Robin G.'], unreadable: golfers.length, dropped: 0 };
+}
+/** States the scan button handles: switched off (no button), scans left, none left today. */
+export const AI_SCAN_STATES = { off: null, ready: { scan: { on: true, left: 20 } }, usedUp: { scan: { on: true, left: 0 } } };
 /** The plain errors the AI service can answer with (kept equal to server/ai/service.ts by a test). */
 export const AI_ERRORS = [
   'That took too long. Try again in a moment.', 'Too many requests just now. Try again in a minute.', 'The AI service is busy. Try again in a moment.',
@@ -104,7 +114,7 @@ export const GHOST_CHOICES = (['random_recent', 'random_best_recorded', 'random_
 
 export const PHASE2: Record<string, { label: string; data: () => unknown }> = {
   feed: { label: 'Feed events, notices and thread states', data: () => ({ FEED_EVENTS, NOTICES, THREAD_STATES, SOCIAL_REFUSALS }) },
-  ai: { label: 'AI: key test states, errors, notes and recap answers', data: () => ({ AI_CHECK_STATES, AI_ERRORS, AI_NOTES_ANSWER, AI_RECAP }) },
+  ai: { label: 'AI: scan states, errors, notes and recap answers', data: () => ({ AI_SCAN_STATES, AI_ERRORS, AI_NOTES_ANSWER, AI_RECAP }) },
   course: { label: 'Course geometry in use and a waiting AI proposal', data: () => LAB_GEOMETRY_VIEW },
   shots: { label: 'Shot records (contract only)', data: () => LAB_SHOTS },
   ghosts: { label: 'Ghost choices and their words', data: () => GHOST_CHOICES },

@@ -12,7 +12,8 @@ import { CompeteLab, SeasonLab } from './CompeteLab';
 import { FeedScreen } from '../screens/Feed';
 import { ClubAdmin } from '../screens/Club';
 import { FakeAdmin } from '../data/admin';
-import { PHASE2 } from './phase2';
+import { labScan, PHASE2 } from './phase2';
+import { AiCtx, FakeAi } from '../data/ai';
 
 const labAdmin = new FakeAdmin();
 import { AcceptInvite, CheckEmail, Forgot, LinkInvalid, NewPassword, SignIn, Suspended } from '../screens/Auth';
@@ -81,10 +82,14 @@ export function DesignLab({ route }: { route: string[] }) {
   if (!api) return <main aria-busy="true" />;
   return (
     <BackendCtx.Provider value={{ api, me: LAB_ME, setMe: parent.setMe }}>
-      <LabRound fx={fx} tab={tab ?? FIXTURES[fx].tab} arg={arg} />
+      <AiCtx.Provider value={labAi(fx)}><LabRound fx={fx} tab={tab ?? FIXTURES[fx].tab} arg={arg} /></AiCtx.Provider>
     </BackendCtx.Provider>
   );
 }
+
+/** A pretend AI service per fixture: the card scan reads a made-up card for that fixture's round. */
+const labAis: Record<string, FakeAi> = {};
+const labAi = (fx: string) => (labAis[fx] ??= new FakeAi(() => labScan(FIXTURES[fx]!.round()), 20, 1200));
 
 function LabRound({ fx, tab, arg }: { fx: string; tab: string; arg?: string }) {
   return <RoundScreen id="lab-round" tab={tab} arg={arg} basePath={`/design-lab/${fx}`} />;

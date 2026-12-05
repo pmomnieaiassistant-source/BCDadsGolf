@@ -129,9 +129,10 @@ export class DoorError extends Error { constructor(public code: string, msg: str
 
 /**
  * The shared door: address, method, sign-in, body size and shape, then `run`. Errors become {error:{code,message}}.
- * `name` and the command's `action` are the only things logged with the outcome.
+ * `name` and the command's `action` are the only things logged with the outcome. `maxBody` raises the 64 KB body
+ * limit for one function (the AI's card photo); the content is still checked field by field by `parse`.
  */
-export async function door<C extends { action: string }>(req: Request, env: HttpEnv, name: string, parse: (b: unknown) => C, run: (c: Caller, cmd: C) => Promise<unknown>): Promise<Response> {
+export async function door<C extends { action: string }>(req: Request, env: HttpEnv, name: string, parse: (b: unknown) => C, run: (c: Caller, cmd: C) => Promise<unknown>, opts: { maxBody?: number } = {}): Promise<Response> {
   const origin = req.headers.get('origin');
   const allowed = origin !== null && env.allowedOrigins.includes(origin);
   const cors: Record<string, string> = allowed
@@ -150,7 +151,7 @@ export async function door<C extends { action: string }>(req: Request, env: Http
   if (!authUid) return fail('unauthorized', 'Please sign in again.');
 
   const raw = await req.text();
-  if (raw.length > MAX_BODY) return fail('too_large', 'That request is too large.');
+  if (raw.length > (opts.maxBody ?? MAX_BODY)) return fail('too_large', 'That request is too large.');
   let cmd: C;
   try { cmd = parse(JSON.parse(raw)); }
   catch (e) { return fail('invalid', e instanceof BadRequest ? e.message : 'Send a command.'); }

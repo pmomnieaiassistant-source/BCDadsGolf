@@ -49,7 +49,7 @@ async function log(d: AiDeps, memberId: string, task: string, model: string, sta
     [memberId, task, model, status, inTok, outTok, costMicroUsd(model, inTok, outTok), ms]);
 }
 
-const PLAIN: Record<string, string> = {
+export const PLAIN: Record<string, string> = {
   timeout: 'That took too long. Try again in a moment.',
   rate_limited: 'Too many requests just now. Try again in a minute.',
   overloaded: 'The AI service is busy. Try again in a moment.',

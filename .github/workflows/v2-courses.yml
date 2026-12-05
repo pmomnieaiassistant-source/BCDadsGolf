@@ -1,0 +1,68 @@
+name: V2 add courses
+
+# Adds courses to the club's library from data/courses/*.json (scorecards gathered from published cards; each course
+# lists its sources). Every tee goes through the app's own course functions as the owner, and starts "not yet checked".
+#   check - reads only: converts the file and says how many courses and tees it holds and how many courses the
+#           library has. Changes nothing.
+#   apply - adds them in one transaction. A course already in the library (same name) is left exactly as it is, so
+#           running it twice adds nothing. Only after the owner's yes in the chat.
+# The log shows counts only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'check (reads only) or apply'
+        type: choice
+        options: [check, apply]
+        default: check
+      file:
+        description: 'The course file, under data/courses/'
+        type: string
+        default: 'courses.json'
+
+concurrency:
+  group: v2-courses
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  courses:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      PROJECT_REF: qwamevditxxxnlndyfih
+      API: https://api.supabase.com/v1
+      FILE: ${{ inputs.file }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Find the database
+        run: |
+          set -euo pipefail
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$PGPASSWORD" ] || { echo "A secret is missing"; exit 1; }
+          cfg=$(curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/config/database/pooler" | jq -c '[.[] | select((.database_type // "PRIMARY") == "PRIMARY")][0]')
+          { echo "PGHOST=$(jq -r .db_host <<<"$cfg")"; echo "PGPORT=5432"; echo "PGUSER=$(jq -r .db_user <<<"$cfg")"; echo "PGDATABASE=$(jq -r '.db_name // "postgres"' <<<"$cfg")"; echo "PGSSLMODE=require"; } >> "$GITHUB_ENV"
+
+      - name: Convert the file (reads only)
+        run: |
+          set -euo pipefail
+          [[ "$FILE" =~ ^[A-Za-z0-9._-]+\.json$ ]] || { echo "Give a file name under data/courses/"; exit 1; }
+          node v2/scripts/courses-import.mjs "data/courses/$FILE" > "$RUNNER_TEMP/courses.json"
+          psql -qAt -c "select 'Owner set up: ' || exists (select 1 from press.members where role = 'owner' and status = 'active')"
+          psql -qAt -c "select 'Library now: ' || count(*) || ' courses, ' || (select count(*) from press.layouts) || ' tees' from press.courses"
+
+      - name: Add the courses
+        if: ${{ inputs.mode == 'apply' }}
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -qAt --single-transaction -v data="$(cat "$RUNNER_TEMP/courses.json")" -f v2/db/ops/add-courses.sql
+          echo "- Courses added from data/courses/$FILE" >> "$GITHUB_STEP_SUMMARY"

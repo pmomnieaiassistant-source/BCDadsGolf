@@ -23,7 +23,7 @@ The GitHub workflow **V2 build and test** (`.github/workflows/v2-build.yml`) doe
 started by hand only, reads the code and nothing else: no secrets, no database, no deploy. It keeps the built app
 and functions as a download for 14 days.
 
-**Counts at this commit:** 194 tests in 26 files, type check clean, app build
+**Counts at this commit:** 197 tests in 27 files, type check clean, app build
 clean, function build clean. The phone-width walk-throughs (round from setup to finish and reload; course editor,
 past rounds, notes, Home, Feed and the follow view; the Club admin screen) passed with no console errors and no
 sideways scroll.
@@ -113,11 +113,14 @@ Done (each approved in the chat on 2026-12-04):
   once; signing in again in the Home Screen app fixes it for good.
 - **Owner's past rounds imported** (owner's request): the 37 GHIN rounds (April to November 2026) as adjusted totals with
   their GHIN ids, and 19 handicap index entries; current index 17.9. Run by the `V2 import rounds` job.
+- **Courses added** (owner's request, 2026-12-05): nine courses from published scorecards (`data/courses/`, sources and
+  choices recorded per course), 55 tees, added as the owner by the `V2 add courses` job; marked "not yet checked".
+  Tees without a trustworthy current rating are unrated (playable, no strokes) until a rating is added.
 
 Waiting, one at a time:
 1. The owner sets a password from the email and signs in.
 2. Inviting members from the Club page.
-3. Adding the home course to the course library.
+3. Ratings for the unrated tees (from the club's card or the GHIN app), and checking the added courses.
 4. Turning on the other flagged features (Feed, AI notes).
 
 Hosting: Vercel builds the app from `main` (project `v2`, root directory `v2`, settings `VITE_PRESS_URL` and

@@ -177,7 +177,7 @@ Done (each approved in the chat on 2026-12-04):
   Library now: 13 courses, 84 tees.
 
 Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-two`), in this order, each its own yes:
-1. **Merge the branch to `main`.** Vercel rebuilds the app: each account gets its own storage on the phone, the
+1. **Done 2026-12-05 (owner's yes): merged to `main` as pull request #78**; Vercel rebuilt the live app, checked at phone width with no errors. **Merge the branch to `main`.** Vercel rebuilds the app: each account gets its own storage on the phone, the
    Account card (sign out, sign out everywhere, change password), the waiting and refused changes bar on the round,
    the owner's AI key test on the Club page (it reads "not set up yet"), and tests on every pull request. The design
    lab is left out of the live app. Nothing in the database changes.

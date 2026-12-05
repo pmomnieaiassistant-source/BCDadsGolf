@@ -181,7 +181,7 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
    Account card (sign out, sign out everywhere, change password), the waiting and refused changes bar on the round,
    the owner's AI key test on the Club page (it reads "not set up yet"), and tests on every pull request. The design
    lab is left out of the live app. Nothing in the database changes.
-2. **Rehearse, then apply the seven waiting database files** with the `V2 database` job. The job runs every waiting
+2. **Done 2026-12-05 (owner's yes): rehearsed (passed, all rolled back), then applied in one transaction**; all 16 V2 files now recorded, none waiting. **Rehearse, then apply the seven waiting database files** with the `V2 database` job. The job runs every waiting
    file together in one transaction (all or nothing), so this is one yes for all seven; the rehearsal runs them on the
    live database and rolls everything back first. Nothing is deleted; each can be undone by a later file.
    - `20270101090000_score_conflicts`: a score change made on top of another phone's newer value is refused and both
@@ -204,7 +204,12 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
    **Home → Club → AI → Check the AI key**: a few words to and from the cheapest model, logged in `ai_usage`. Then
    `ai_check` goes off again unless you say otherwise. `ai_notes` and `ai_recap` each need their own yes later.
 5. **Require the `V2 build and test` check before anything merges to `main`** (a GitHub repository setting).
-6. **Run `V2 database` in `list` mode** (reads only), to record the live security advisor findings here.
+6. **Done 2026-12-05: `V2 database` `list`** (reads only), after step 2. Supabase's security advisor: one warning,
+   `invitation_status` runs for signed-out visitors (intended: the invitation check before joining); information
+   only, "row level security on, no policy" for the `press` tables reached only through checked functions (intended).
+   No `press` table has row level security off; signed-out visitors have no grant on any `press` table; every
+   privileged `press` function sets its search path; `current_index` is no longer open to members. Three tables in
+   `public` (`pdm_chat_history`, `pdm_notes_approval_guard`, `pdm_sync_config`) are not The Press's and were left alone.
 Later, each separately: switch on `ghostExtraStrokes`, four-ball, Sixes, `social` (with the Feed screens), `course_intel`.
 
 Waiting, one at a time:

@@ -119,14 +119,15 @@ Done (each approved in the chat on 2026-12-04):
   choices recorded per course), 86 tees, added as the owner by the `V2 add courses` job; marked "not yet checked".
   Tees without a trustworthy current rating are unrated (playable, no strokes) until a rating is added.
 
-- **Two-way holes with a second rating** (owner's request, 2026-12-05; built, **waiting for the owner's yes**): a tee
-  can carry a second rating for when its two-way holes play long (Eastward Ho!'s 18th as a par 5: par 72, Black 73.2 /
-  144, Blue 71.0 / 138). Tee off then asks which way the hole plays (no "Don't know"), the course handicaps use the
-  matching rating, a par change during the round moves them, and head-to-head matches use it too. Rule, the same in
-  the app and the database (`ratingFor` and `press.rating_for`): the second rating applies only when every two-way
-  hole being played is set long; a nine without the hole uses the normal rating. Migration
-  `20270101080000_two_way_ratings.sql`, `compete` redeploy, and `V2 add courses` update to turn Eastward Ho!'s tees
-  into two-way tees and remove the separate "Black (par 72)" and "Blue (par 72)" tees (kept if a round used them).
+- **Two-way holes with a second rating** (owner's request and yes, 2026-12-05; **Live**): a tee can carry a second
+  rating for when its two-way holes play long (Eastward Ho!'s 18th as a par 5: par 72, Black 73.2 / 144, Blue 71.0 /
+  138). Tee off asks which way the hole plays (no "Don't know"), the course handicaps use the matching rating, a par
+  change during the round moves them, and head-to-head matches use it too. Rule, the same in the app and the database
+  (`ratingFor` and `press.rating_for`): the second rating applies only when every two-way hole being played is set
+  long; a nine without the hole uses the normal rating. Migration `20270101080000_two_way_ratings.sql` applied,
+  `compete` redeployed, and `V2 add courses` update run: Eastward Ho!'s seven tees got a new version with the 4/5
+  18th, and the separate "Black (par 72)" and "Blue (par 72)" tees were removed (nothing had been played on them).
+  Library now: 13 courses, 84 tees.
 
 Waiting, one at a time:
 1. The owner sets a password from the email and signs in.

@@ -13,6 +13,7 @@ import type { HoleScore, HoleSpec } from '../domain/golf/types';
 import { canWrite, finishReview, gameResult, ghostGross, nextHole, participantSummary, type Participant, type Round } from '../domain/round/round';
 import { ghostLabel } from '../domain/ghost/ghost';
 import { NoteFab, NotesTab } from '../components/Journal';
+import { SyncBar } from '../components/SyncBar';
 
 const grossAt = (r: Round, pid: string, holeId: string) => (r.ghosts?.[pid] ? ghostGross(r, pid, holeId) : r.scores[pid]?.[holeId]?.gross ?? null);
 const nameOf = (r: Round, p: Participant) => (r.ghosts?.[p.id] ? ghostLabel(r.ghosts[p.id]!) : p.name);
@@ -58,6 +59,7 @@ export function RoundScreen({ id, tab, arg, basePath }: { id: string; tab: strin
     <Base.Provider value={base.slice(1)}>
     <main>
       <Top back="#/play" title="The Press" ctx={ctx} />
+      <SyncBar round={r} onChanged={() => void api.round(id).then((x) => x && setR(x))} />
       <nav className="rtabs" aria-label="Round">{tabs.map(([k, t]) => <a key={k} href={`${base}/${k}`} aria-current={tab === k ? 'page' : undefined}>{t}</a>)}</nav>
       {r.status !== 'in_progress' && tab !== 'finish' && <p className="small muted">This round is {r.status === 'finished' ? 'finished' : 'stopped'}. Scores are read-only.</p>}
       {tab === 'hole' && <HoleTab r={r} meId={me.id} n={arg ? Number(arg) : null} send={send} results={results} />}

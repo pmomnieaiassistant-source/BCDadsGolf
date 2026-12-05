@@ -50,4 +50,5 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   const w = await p.evaluate(() => document.documentElement.scrollWidth);
   console.log('scrollWidth', w, 'errors', errs);
   await b.close();
+  if (errs.length || w > 402) { console.error('FAIL', errs.length ? 'console errors' : 'sideways scroll'); process.exit(1); }
 })().catch((e) => { console.error('FAIL', e.message); process.exit(1); });

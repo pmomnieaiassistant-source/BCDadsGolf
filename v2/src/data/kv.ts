@@ -4,6 +4,8 @@ export interface KV {
   set(key: string, value: string): Promise<void>;
   del(key: string): Promise<void>;
   keys(prefix: string): Promise<string[]>;
+  /** Let go of the database (needed before it can be deleted). */
+  close?(): void;
 }
 
 export class MemoryKV implements KV {
@@ -34,8 +36,28 @@ export async function openKV(name = 'the-press-v2'): Promise<KV> {
       set: async (k, v) => { await tx('readwrite', (s) => s.put(v, k)); },
       del: async (k) => { await tx('readwrite', (s) => s.delete(k)); },
       keys: async (p) => ((await tx('readonly', (s) => s.getAllKeys(IDBKeyRange.bound(p, p + '￿')))) as string[]).sort(),
+      close: () => db.close(),
     };
   } catch {
     return new MemoryKV();
   }
+}
+
+/** Each sign-in account keeps its own database on the phone, so one member never sees another's saved data. */
+export const accountDb = (subject: string) => `press2-acct-${subject}`;
+/** The single database used before accounts were kept apart (adopted by its owner, then removed). */
+export const LEGACY_DB = 'press2-server';
+
+export function deleteKV(name: string): Promise<void> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve();
+  return new Promise((res) => { const r = indexedDB.deleteDatabase(name); r.onsuccess = r.onerror = r.onblocked = () => res(); });
+}
+
+/** Copy the old shared database into this account's own, but only when it was this member's (its saved profile says so). */
+export async function adoptLegacy(legacy: KV, mine: KV, memberId: string): Promise<'adopted' | 'not_mine' | 'empty'> {
+  const keys = await legacy.keys('');
+  if (!keys.length) return 'empty';
+  try { if ((JSON.parse((await legacy.get('me')) ?? '{}') as { id?: string }).id !== memberId) return 'not_mine'; } catch { return 'not_mine'; }
+  for (const k of keys) if ((await mine.get(k)) === null) await mine.set(k, (await legacy.get(k))!);
+  return 'adopted';
 }

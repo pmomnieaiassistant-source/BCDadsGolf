@@ -21,6 +21,14 @@ export function useLoad<T>(f: () => Promise<T>, deps: unknown[]) {
   return state;
 }
 
+/** Account actions for the signed-in member (server only; the phone-only app has no account). */
+export interface AccountPort {
+  signOut(everywhere: boolean): Promise<void>;
+  changePassword(current: string, next: string): Promise<{ ok: true } | { ok: false; message: string }>;
+}
+export const AccountCtx = createContext<AccountPort | null>(null);
+export const useAccount = () => useContext(AccountCtx);
+
 export const newId = () => crypto.randomUUID();
 export const nowIso = () => new Date().toISOString();
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };

@@ -17,9 +17,15 @@ import { FLAGS } from '../app/flags';
 interface DraftPlayer { id: string; kind: 'member' | 'guest' | 'ghost'; name: string; memberId: string | null; index: number | null; ghost?: GhostSource }
 interface Draft { id: string; courseId: string | null; teeId: string | null; scope: Scope; playDate: string; players: DraftPlayer[]; games: Array<NewGame & { id: string }>; parChoices: Record<string, number> }
 
-const KEY = 'press2.setup';
-const load = (): Draft | null => { try { const s = localStorage.getItem(KEY); return s ? (JSON.parse(s) as Draft) : null; } catch { return null; } };
-const save = (d: Draft | null) => { try { if (d) localStorage.setItem(KEY, JSON.stringify(d)); else localStorage.removeItem(KEY); } catch { /* private mode: draft lives in memory */ } };
+/** The setup in progress is kept per member, so a second account on this phone never sees it. Cleared on sign-out. */
+export const SETUP_KEY = 'press2.setup';
+const keyFor = (memberId: string) => `${SETUP_KEY}:${memberId}`;
+const load = (memberId: string): Draft | null => { try { const s = localStorage.getItem(keyFor(memberId)); return s ? (JSON.parse(s) as Draft) : null; } catch { return null; } };
+const save = (memberId: string, d: Draft | null) => { try { if (d) localStorage.setItem(keyFor(memberId), JSON.stringify(d)); else localStorage.removeItem(keyFor(memberId)); } catch { /* private mode: draft lives in memory */ } };
+/** Remove every saved setup on this phone (sign-out). */
+export function clearSetups() {
+  try { for (const k of Object.keys(localStorage)) if (k === SETUP_KEY || k.startsWith(`${SETUP_KEY}:`)) localStorage.removeItem(k); } catch { /* nothing kept */ }
+}
 
 export const layoutOf = (c: Course, teeId: string): LayoutSnapshot => {
   const t = c.tees.find((x) => x.tee.teeId === teeId) ?? c.tees[0]!;
@@ -34,7 +40,7 @@ export function Setup() {
     players: x.players.map((p) => (p.kind === 'member' && p.memberId === me.id ? { ...p, index: me.index } : p)),
   };
   const courses = useLoad(() => api.courses(), []);
-  const [d, setD] = useState<Draft>(() => fresh(load()) ?? { id: newId(), courseId: null, teeId: null, scope: 'all', playDate: today(), players: [{ id: newId(), kind: 'member', name: me.name, memberId: me.id, index: me.index }], games: [], parChoices: {} });
+  const [d, setD] = useState<Draft>(() => fresh(load(me.id)) ?? { id: newId(), courseId: null, teeId: null, scope: 'all', playDate: today(), players: [{ id: newId(), kind: 'member', name: me.name, memberId: me.id, index: me.index }], games: [], parChoices: {} });
   const [q, setQ] = useState('');
   const [guest, setGuest] = useState<{ name: string; index: string } | null>(null);
   const [ghosting, setGhosting] = useState(false);
@@ -42,7 +48,7 @@ export function Setup() {
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => save(d), [d]);
+  useEffect(() => save(me.id, d), [d, me.id]);
   const up = (p: Partial<Draft>) => setD((s) => ({ ...s, ...p }));
 
   const course = courses.data?.find((c) => c.id === d.courseId) ?? null;
@@ -86,7 +92,7 @@ export function Setup() {
     setBusy(true); setErr(null);
     try {
       const r = await api.startRound({ ...roundDraft, createdAt: nowIso() });
-      save(null);
+      save(me.id, null);
       go(`/play/round/${r.id}/hole`, true);
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   };
@@ -95,7 +101,7 @@ export function Setup() {
 
   return (
     <main>
-      <Top back="#/play" title="New round" right={<button className="link" onClick={() => { save(null); go('/play'); }}>Discard</button>} />
+      <Top back="#/play" title="New round" right={<button className="link" onClick={() => { save(me.id, null); go('/play'); }}>Discard</button>} />
 
       <h2>Course</h2>
       {!course ? (

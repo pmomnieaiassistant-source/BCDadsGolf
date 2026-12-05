@@ -4,7 +4,7 @@
 // never dropped silently. Resending is safe: every function on the server ignores a request id it has seen.
 import { formatById } from '../domain/games/registry';
 import { startRound as buildRound, RoundError, type Round, type RoundDraft } from '../domain/round/round';
-import type { Course, Me, NewCourseCard, PressBackend, RoundCommand, RoundListItem } from './backend';
+import type { Course, Me, NewCourseCard, PressBackend, RoundCommand, RoundListItem, SyncState } from './backend';
 import type { ImportDraft, ImportedRound, IndexEntry } from '../domain/history/history';
 import { upsertNote, type JournalNote } from '../domain/journal/journal';
 import { feedItem, orderFeed, type FeedItem } from '../domain/feed/feed';
@@ -129,8 +129,10 @@ export class ServerBackend implements PressBackend {
       const next = applyCommand(r, me.id, c); // refuses a wrong tap at once, with the same words as the server
       if (next === r) return r;
       await this.keep(next);
-      // Send what the rules produced (for example the checked game settings), not the raw tap.
-      const sent: RoundCommand = c.type === 'addGame' ? { ...c, settings: next.games.find((g) => g.id === c.gameId)!.settings } : c;
+      // Send what the rules produced (for example the checked game settings), not the raw tap. A score carries what
+      // this phone saw before, so the server can tell a change made on top of another phone's newer score.
+      const sent: RoundCommand = c.type === 'addGame' ? { ...c, settings: next.games.find((g) => g.id === c.gameId)!.settings }
+        : c.type === 'score' ? { ...c, before: beforeOf(r, c) } : c;
       await this.outbox.enqueue(roundId, sent, this.now());
       await this.flushNow();
       return (await this.local(roundId))!;
@@ -187,8 +189,53 @@ export class ServerBackend implements PressBackend {
   /** Send everything waiting, in order. Call when the app comes back online or to the front. */
   sync() { return this.serial(() => this.flushNow()); }
 
-  async syncState() {
-    return { pending: (await this.outbox.pending()).length, rejected: (await this.outbox.rejected()).map((x) => ({ seq: x.seq, reason: x.reason })) };
+  async syncState(): Promise<SyncState> {
+    return {
+      pending: (await this.outbox.pending()).length,
+      rejected: (await this.outbox.rejected()).map((x) => ({
+        seq: x.seq, roundId: x.roundId, code: x.code, reason: x.reason,
+        ...(x.command.type === 'score' ? { holeId: x.command.holeId, participantId: x.command.participantId, mine: x.command.patch.gross ?? null } : {}),
+      })),
+    };
+  }
+
+  /** Settle a refused change. "mine": send it again on top of the card as it is now; "theirs": let it go. */
+  resolve(seq: number, keep: 'mine' | 'theirs') {
+    return this.serial(async () => {
+      const x = (await this.outbox.rejected()).find((q) => q.seq === seq);
+      if (!x) return;
+      await this.outbox.dismiss(seq);
+      if (keep === 'theirs' || x.command.type !== 'score') {
+        try { await this.keep(await this.rpc.call<Round>('round_state', { p_round: x.roundId })); } catch { /* no signal: the copy refreshes later */ }
+        return;
+      }
+      const c = x.command;
+      const card = await this.rpc.call<Round>('round_state', { p_round: x.roundId }); // needs a signal: the choice is made against the card
+      const again = { ...c, requestId: `${c.requestId.slice(0, 60)}:keep:${seq}`, before: beforeOf(card, c) };
+      await this.keep(applyCommand(card, (await this.me()).id, { ...again, before: undefined }));
+      await this.outbox.enqueue(x.roundId, again, this.now());
+      await this.flushNow();
+    });
+  }
+
+  /**
+   * Sign-out: remove everything this phone remembers for the account (profile, club, courses, rounds, notes), except
+   * changes not yet sent and the rounds they belong to, so nothing typed on the course is lost. They are sent the
+   * next time this account signs in on this phone. Returns how many changes were kept.
+   */
+  forget() {
+    return this.serial(async () => {
+      const waiting = [...(await this.outbox.pending()), ...(await this.outbox.rejected())];
+      const keepRounds = new Set(waiting.map((q) => q.roundId));
+      for (const k of await this.kv.keys('')) {
+        if (k.startsWith('sync:')) continue;
+        const id = /^(?:round|journal):(.+)$/.exec(k)?.[1];
+        if (id && keepRounds.has(id)) continue;
+        await this.kv.del(k);
+      }
+      this.profile = null;
+      return { kept: waiting.length };
+    });
   }
 
   private async flushNow() {
@@ -250,8 +297,11 @@ export function toCall(roundId: string, c: SyncCommand): [string, Record<string,
       for (const k of SCORE_FIELDS) if (k in c.patch) patch[k] = c.patch[k];
       if (c.patch.gir && c.patch.gir.source === 'explicit') patch.gir = { value: c.patch.gir.value };
       if (c.patch.gir && c.patch.gir.source !== 'explicit') patch.gir = { value: null };
-      // Last change wins per hole; every change is kept in the round's audit on the server.
-      return ['set_score', { p_round: roundId, p_pid: c.participantId, p_hole: c.holeId, p_patch: patch, p_request: c.requestId, p_expected: null }];
+      // With "before", a change made on top of another phone's newer value is refused as a conflict (the golfer then
+      // chooses). Every change is kept in the round's audit on the server.
+      const before: Record<string, unknown> = {};
+      for (const k of SCORE_FIELDS) if (c.before && k in c.before && k in patch) before[k] = c.before[k];
+      return ['set_score', { p_round: roundId, p_pid: c.participantId, p_hole: c.holeId, p_patch: patch, p_request: c.requestId, p_expected: null, ...(c.before ? { p_before: before } : {}) }];
     }
     case 'par': return ['choose_par', { p_round: roundId, p_hole: c.holeId, p_par: c.par, p_request: c.requestId }];
     case 'addGame': return ['add_game', { p_round: roundId, p_game: c.gameId, p_format: c.formatId, p_ruleset: formatById(c.formatId)?.rulesetVersion ?? c.formatId, p_settings: c.settings ?? {}, p_players: c.playerIds, p_holes: c.holeIds ?? null, p_request: c.requestId }];
@@ -259,4 +309,16 @@ export function toCall(roundId: string, c: SyncCommand): [string, Record<string,
     case 'status': return ['set_round_status', { p_round: roundId, p_status: c.status, p_request: c.requestId }];
     case 'note': return ['save_journal_note', { p_id: c.note.id, p_round: roundId, p_hole: c.note.holeId, p_body: c.note.text }];
   }
+}
+
+/** What a round's card held, before a score change, for each field the change touches. */
+export function beforeOf(r: Round, c: Extract<RoundCommand, { type: 'score' }>): Record<string, unknown> {
+  const prev = r.scores[c.participantId]?.[c.holeId];
+  const out: Record<string, unknown> = {};
+  for (const k of SCORE_FIELDS) {
+    if (!(k in c.patch)) continue;
+    const v = prev?.[k];
+    out[k] = v === undefined ? (k === 'teeDirection' || k === 'teeOutcome' ? 'unknown' : null) : v;
+  }
+  return out;
 }

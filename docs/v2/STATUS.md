@@ -225,3 +225,7 @@ Hosting: Vercel builds the app from `main` (project `v2`, root directory `v2`, s
 - **A tied challenge:** the terms offer "halved" or "playoff". How should a playoff work: sudden death on the
   next hole, or a replay?
 
+
+## Visual system (separate ChatGPT branch, 2026-12-05)
+
+Initial reusable React/CSS library and synthetic preview are in `v2/src/visual/`, with `v2/visual-preview.html` as a development-only entry. See `docs/v2/VISUAL_SYSTEM.md` for design tokens, routes, match-strip requirements, and backend handoff. No production screen, database, feature flag, scoring rule or deployment configuration changed. Typecheck and browser verification still required; visual fixtures are not a live backend integration.

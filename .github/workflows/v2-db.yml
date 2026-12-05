@@ -125,6 +125,11 @@ jobs:
           psql -qAt -c "select '  ' || relname from pg_class where relnamespace = 'press'::regnamespace and relkind = 'r' and not relrowsecurity" 
           echo "Grants on press tables to anon:"
           psql -qAt -c "select '  ' || table_name || ' ' || privilege_type from information_schema.role_table_grants where table_schema = 'press' and grantee = 'anon'"
+          echo "Server switches:"
+          psql -qAt -c "select '  ' || id || '  ' || case when enabled then 'on' else 'off' end from press.features order by id" 2>/dev/null || echo "  none yet"
+          # Outcome, model, size, cost and time only: never who asked or what was said (this log is public).
+          echo "AI requests, newest 10 (task, outcome, model, tokens in/out, cost in dollars, ms, when):"
+          psql -qAt -F '  ' -c "select '  ' || task, status, model, input_tokens || '/' || output_tokens, to_char(cost_micro_usd / 1e6, 'FM0.000000'), ms, to_char(at, 'YYYY-MM-DD HH24:MI:SS TZ') from press.ai_usage order by id desc limit 10" 2>/dev/null || echo "  none yet"
 
       - name: Rehearse (everything is rolled back)
         if: ${{ inputs.mode == 'rehearse' }}

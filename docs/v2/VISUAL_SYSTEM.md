@@ -3,7 +3,7 @@
 This is source code, not a rendering. Branch: chatgpt/press-visual-system. Based on the original approved deck and sections 3.4, 10.3 and 11.3 of THE_PRESS_V2_REBUILD_SPEC.md, plus the owner's later aged-white-paper correction. All fixtures are synthetic, no real member names or scores. No production route, flag, database, AI or scoring engine changes.
 
 ## Reproduce
-From v2, run npm ci, then npm run dev. Open http://localhost:5173/visual-preview.html (or the port printed by Vite). Choose the live hole, asynchronous match, or cross-course view in the preview. npm run typecheck and npm test run the normal checks, including components.test.ts. The separate preview HTML is not a production build entry; do not expose it via the production router. No extra packages, remote artwork or network calls. The preview has deliberately simulated interactions and no persistence.
+From v2, run npm ci, then npm run dev. Open http://localhost:5173/visual-preview.html (or the port printed by Vite). Choose the live hole, asynchronous match, or cross-course view in the preview. npm run typecheck and npm test run the normal checks, including tests/visual/components.test.ts. The separate preview HTML is not a production build entry; do not expose it via the production router. No extra packages, remote artwork or network calls. The preview has deliberately simulated interactions and no persistence.
 
 ## Library
 - src/visual/press-visual.css: scoped aged-white design tokens, typography, touch controls, tabs, score grids and semantic tables.

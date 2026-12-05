@@ -197,7 +197,7 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
    - `20270101150000_tighten_reads`: **changes who can read something**: a member's handicap index becomes readable
      only through the club's member list, by active members (today any signed-in caller, such as a suspended member,
      can ask for it directly). The app works the same.
-3. **Redeploy the functions** with `V2 deploy functions`: `compete` (tournament matches scored from a round) and, with
+3. **Done 2026-12-05 (owner's yes): dry run, then deployed `compete`, `invite` (unchanged) and `ai`**; all three answer the app's address, refuse any other address and refuse callers who are not signed in. Settings and the sign-in address list unchanged. **Redeploy the functions** with `V2 deploy functions`: `compete` (tournament matches scored from a round) and, with
    the `with_ai` box ticked, the new `ai` function. With every switch off, `ai` answers "This is switched off." to
    everyone and no request reaches Anthropic. (A dry run first shows what would change.)
 4. **The AI key test**, only with your yes for exactly this: switch on `ai` and `ai_check`, then you tap

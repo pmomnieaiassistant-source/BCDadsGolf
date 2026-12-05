@@ -8,6 +8,8 @@ import './preview.css';
 const holes=[1,2,3,4,5,6,7,8,9];
 const names={A:'Alex',B:'Morgan'};
 const initialLead=[1,1,0,1,2,1,null,null,null];
+const otherLead=[-1,-2,-1,-2,-1,-2,null,null,null];
+const finalLead=[1,1,1,2,2,2,3,null,null];
 const initialCells:MatchCell[]=holes.map((hole,i)=>({hole,lead:initialLead[i]??null}));
 const pars=[4,4,3,4,5,4,4,3,5];
 const paired=[5,1,8,4,2,9,3,6,7];
@@ -15,6 +17,7 @@ const siA=[7,11,17,5,1,13,3,15,9];
 const siB=[9,5,17,11,3,1,13,15,7];
 const grossA=[4,4,4,4,4,5,null,null,null];
 const grossB=[5,4,3,5,5,4,null,null,null];
+const ghostGross=[5,4,3,5,5,4,5,3,5];
 function card(side:'A'|'B'):CardColumn[]{
   const gross=side==='A'?grossA:grossB;
   return holes.map((n,i)=>({hole:side==='A'?n:paired[i]!,par:pars[i]!,si:(side==='A'?siA:siB)[i]!,gross:gross[i]??null,strokes:0,net:gross[i]??null,lead:initialLead[i]??null}));
@@ -33,11 +36,11 @@ function HolePreview(){
     <Wordmark right={<span className="pv-kicker">Practice</span>}/>
     <h1 style={{marginBottom:3}}>The Links</h1><div className="pv-caption">Illustrative nine · practice round</div>
     <HoleStrip holes={holes} current={hole} scored={Object.keys(scores).map(Number)} onChoose={select}/>
-    <HoleHeading hole={hole} par={par} si={siA[hole-1]} art={<SampleHoleArt/>}/>
+    <HoleHeading hole={hole} par={par} si={siA[hole-1]} art={hole===7?<SampleHoleArt/>:undefined}/>
     <div className="pv-row"><h2>You</h2><span className="pv-caption">Gross score</span></div>
     <ScoreTiles scores={Array.from({length:5},(_,i)=>Math.max(1,par-2)+i)} par={par} value={scores[hole]??null} onPick={n=>setScores(s=>({...s,[hole]:n}))} onMore={()=>setMore(!more)}/>
     {more&&<div className="pv-choice-row"><label htmlFor="pv-more">Other score</label><input id="pv-more" type="number" min="1" max="99" value={scores[hole]??''} onChange={e=>{const n=Number(e.target.value);if(Number.isInteger(n)&&n>=1&&n<=99)setScores(s=>({...s,[hole]:n}));}}/><button onClick={()=>setMore(false)}>Done</button></div>}
-    <hr className="pv-rule"/><div className="pv-row"><span className="pv-ghost">Morgan · May 9, 2025</span><strong>{scores[hole]===undefined?'–':(grossB[hole-1]??5)}</strong></div>
+    <hr className="pv-rule"/><div className="pv-row"><span className="pv-ghost">Morgan · May 9, 2025</span><strong>{scores[hole]===undefined?'–':ghostGross[hole-1]}</strong></div>
     <p className="pv-caption">Historical opponent · synthetic example</p>
     <ChoiceRow label="Putts" options={['0','1','2','3','4+']} value={details[hole]?.Putts??null} onChange={v=>choose('Putts',v)}/>
     {par>=4&&<ChoiceRow label="Tee" options={['Left','Fairway','Right']} value={details[hole]?.Tee??null} onChange={v=>choose('Tee',v)}/>}
@@ -53,10 +56,10 @@ function MatchPreview(){
   const [more,setMore]=useState(false);
   const [revealed,setRevealed]=useState(false);
   const live=state==='live';
-  const cells=live?initialCells.map((c,i)=>i===6&&revealed?{...c,lead:pick===null?1:pick<4?0:pick===4?1:2}:c):holes.map((hole,i)=>({hole,lead:state==='square'?(i<6?0:null):state==='other'?(i<6?-(i%2+1):null):i<7?Math.min(i+1,3):null}));
+  const cells=live?initialCells.map((c,i)=>i===6&&revealed?{...c,lead:pick===null?1:pick<4?0:pick===4?1:2}:c):holes.map((hole,i)=>({hole,lead:state==='square'?(i<6?0:null):state==='other'?(otherLead[i]??null):(finalLead[i]??null)}));
   const lead=live?(revealed&&pick!==null?(pick<4?0:pick===4?1:2):1):state==='square'?0:state==='other'?-2:3;
   return <><Wordmark right={<span className="pv-kicker">Challenge</span>}/><h1>Match play</h1><p className="pv-caption">Different days · score-only chase</p>
-    <label className="pv-caption">Preview state <select value={state} onChange={e=>{setState(e.target.value as typeof state);setRevealed(false);setPick(null);}}><option value="live">Leading / concealed</option><option value="square">All square</option><option value="other">Opposite leader</option><option value="final">Final · 3 &amp; 2</option></select></label>
+    <label className="pv-caption">Preview state <select value={state} onChange={e=>{setState(e.target.value as typeof state);setRevealed(false);setPick(null);setMore(false);}}><option value="live">Leading / concealed</option><option value="square">All square</option><option value="other">Opposite leader</option><option value="final">Final · 3 &amp; 2</option></select></label>
     <MatchStrip names={names} cells={cells} currentLead={lead} currentIndex={live&&!revealed?6:undefined} finalLabel={state==='final'?'Alex wins 3 & 2':undefined}/>
     {live&&<><hr className="pv-rule"/><HoleHeading hole={7} par={4} si={3} art={<SampleHoleArt/>}/><div className="pv-row"><h3>Alex</h3><strong>{revealed?'4':'–'}</strong></div><div className="pv-row"><h3>Morgan (you)</h3><span className="pv-caption">Gross score</span></div>
     <ScoreTiles scores={[2,3,4,5,6]} par={4} value={pick} disabled={revealed} onPick={setPick} onMore={()=>setMore(!more)}/>

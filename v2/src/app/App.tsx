@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { LocalBackend } from '../data/local';
 import { openKV } from '../data/kv';
 import type { Me, PressBackend } from '../data/backend';
@@ -16,13 +16,15 @@ import { CourseEditor, CourseSaved } from '../screens/CourseEditor';
 import { CourseDetail, CoursesList } from '../screens/Courses';
 import { GamesGuide } from '../screens/GamesGuide';
 import { ImportRound } from '../screens/Import';
-import { DesignLab } from '../design-lab/DesignLab';
 import { UpdateBar } from '../pwa/update';
 import type { CompetePort } from '../data/compete';
 import type { AdminPort } from '../data/admin';
 import type { SeasonPort } from '../data/seasons';
 import type { TournamentPort } from '../data/tournaments';
 import { CompeteRoutes } from '../screens/Compete';
+
+// The design lab exists only in development: a production build leaves it (and its made-up data) out entirely.
+const DesignLab = import.meta.env.DEV ? lazy(() => import('../design-lab/DesignLab').then((m) => ({ default: m.DesignLab }))) : null;
 import { useApi, useLoad } from './backend';
 
 /** Loads the club directory and course library once, then shows the Compete screens. */
@@ -51,7 +53,7 @@ export function App({ backend, compete, seasons, tournaments, admin }: { backend
   const section = top === 'feed' || top === 'compete' || top === 'home' ? top : 'play';
   const inRound = route[0] === 'play' && route[1] === 'round';
   let screen;
-  if (top === 'design-lab' && FLAGS.designLab) screen = <DesignLab route={route.slice(1)} />;
+  if (top === 'design-lab' && FLAGS.designLab && DesignLab) screen = <Suspense fallback={<main aria-busy="true" />}><DesignLab route={route.slice(1)} /></Suspense>;
   else if (top === 'feed' && FLAGS.feed) screen = <FeedScreen route={route.slice(1)} />;
   else if (top === 'feed') screen = <ComingLater title="Feed" text="Following friends’ rounds, results and the clubhouse chat will appear here once the club’s shared server is set up." />;
   else if (top === 'compete' && FLAGS.challenges && compete) screen = <CompeteArea port={compete} seasons={seasons} tournaments={tournaments} route={route.slice(1)} />;

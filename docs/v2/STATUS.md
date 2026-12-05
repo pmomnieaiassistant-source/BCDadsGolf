@@ -121,8 +121,11 @@ Feature flags (`src/app/flags.ts`): **on** (owner's yes, 2026-12-04): challenges
 - The ghost's random draw is seeded on the phone. Fine for friendly play; a challenge never uses it.
 - If two phones change the same hole at once, the last one wins (live today). Every change is kept in the audit
   history. Fixed on `claude/infra-phase-two` (the golfer chooses), waiting for the owner's yes.
-- The server's ghost pool uses app rounds and your own hole-by-hole past rounds. Rounds brought in from GHIN are totals
-  only, so they cannot be a ghost (the sheet says so); the simulated golfer is always there instead.
+- The server's ghost pool uses app rounds and your own hole-by-hole past rounds, and lists your total-only rounds with
+  the reason. The first GHIN import saved totals only; on the branch, the import saves a fully played round hole by hole
+  when the library has its course and tee with the same pars (31 of the owner's 37 should match; the other six stay
+  totals: one with no hole scores, two part rounds, and three at Eastward Ho! with the 18th as a par 5, which the
+  library tee does not hold).
 - A ghost from other tees or another course plays off its course handicap for where it played, adjusted by the par
   difference: CH on its tees (over the holes it plays) + par of those holes - par of the holes here. Hand-worked in
   `tests/unit/ghost.test.ts` and checked to agree between the phone and the server in `tests/db/ghostAnywhere.test.ts`.
@@ -226,6 +229,14 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
       from any course, members only). Nothing is deleted and existing rounds are unchanged. Today's live app keeps
       working with it.
    2. Merge the branch to `main`. Vercel rebuilds the app with the new ghost sheet. No function redeploy is needed.
+9. **Your GHIN rounds as ghosts (waiting).** In this order, each its own yes:
+   1. Rehearse, then apply `20270101170000_import_nines` with the `V2 database` job. It lets a past round from a
+      handicap service hold adjusted hole scores (labelled, kept out of averages), lets a nine played on an
+      eighteen-hole tee be saved hole by hole, and lists total-only rounds in the ghost pool with the reason. Nothing is
+      deleted; existing past rounds are unchanged; today's app keeps working.
+   2. Merge the branch to `main`, so the app labels adjusted hole scores and keeps them out of averages.
+   3. `V2 import rounds` `check` (a dry run), then `apply` with `paul-ghin.csv`: the owner's matching GHIN rounds become
+      hole by hole. Each keeps its id and its score.
 Later, each separately: switch on `ghostExtraStrokes`, four-ball, Sixes, `social` (with the Feed screens), `course_intel`.
 
 Waiting, one at a time:

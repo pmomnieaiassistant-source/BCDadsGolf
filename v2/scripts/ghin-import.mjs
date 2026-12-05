@@ -1,5 +1,6 @@
 // Turns a GHIN export CSV (format in data/rounds/README.md) into what the database import needs:
-//   rounds: one press.save_import() payload per round (an adjusted total, from the handicap service, with its GHIN id)
+//   rounds: one press.save_import() payload per round (an adjusted total, from the handicap service, with its GHIN id),
+//           plus, when every hole was played, its card (tee, side, pars, adjusted hole scores) for the job to match
 //   index:  the handicap index going into each round, one entry per change, oldest first
 // Ids are made from the GHIN id, so running the import again changes nothing.
 // Usage: node v2/scripts/ghin-import.mjs data/rounds/paul-ghin.csv > out.json   (prints counts only on stderr)
@@ -24,6 +25,22 @@ function parseCsv(text) {
 
 const SIDE = { front: 'front nine', back: 'back nine', all: '' };
 
+/**
+ * The hole-by-hole part of a round, when every hole of it was played and scored: the tee as the library names it (GHIN
+ * writes Black Rock's "Tee 1" as "1"), the side, and the pars and scores in hole order. The import job saves the round
+ * hole by hole only when the library has that course and tee with the same pars; otherwise it keeps the total.
+ */
+export function cardOf(r, holes, played) {
+  if (played !== holes || !r.scores || !r.pars || !['front', 'back', 'all'].includes(r.side)) return null;
+  const scores = r.scores.split(/\s+/).map(Number), pars = r.pars.split(/\s+/).map(Number);
+  if (scores.length !== holes || pars.length !== holes) return null;
+  if (!scores.every((x) => Number.isInteger(x) && x >= 1 && x <= 20) || !pars.every((x) => [3, 4, 5, 6].includes(x))) return null;
+  if (holes === 18 && r.side !== 'all') return null;
+  if (scores.reduce((a, b) => a + b, 0) !== Number(r.gross)) return null; // the holes must add up to the posted score
+  const tee = /^\d$/.test(r.tees) ? `Tee ${r.tees}` : r.tees;
+  return { card: { tee: tee.slice(0, 30), side: holes === 18 ? 'all' : r.side, pars, scores } };
+}
+
 export function convert(text) {
   const rows = parseCsv(text);
   const rounds = rows.map((r, n) => {
@@ -36,6 +53,7 @@ export function convert(text) {
     if (r.source !== 'ghin' || !/^\d{1,20}$/.test(r.source_ref)) throw new Error(`${line}: needs a GHIN id.`);
     const note = ['GHIN', SIDE[r.side] ?? '', played < holes ? `${played} of ${holes} holes played` : ''].filter(Boolean).join(' · ');
     return {
+      ...(cardOf(r, holes, played) ?? {}),
       id: roundId(r.source_ref), playDate: r.played_on, courseName: r.course.slice(0, 80), teeName: r.tees ? r.tees.slice(0, 30) : null,
       holesCount: holes, kind: 'total', total, totalKind: 'adjusted', indexAtPlay: index,
       source: 'handicap_service', sourceNote: note.slice(0, 80), sourceRef: r.source_ref,
@@ -49,6 +67,7 @@ export function convert(text) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const out = convert(readFileSync(process.argv[2], 'utf8'));
+  process.stderr.write(`With every hole scored: ${out.rounds.filter((r) => r.card).length}\n`);
   process.stderr.write(`Rounds: ${out.rounds.length} (${out.rounds[0]?.playDate} to ${out.rounds.at(-1)?.playDate}); index changes: ${out.index.length}\n`);
   process.stdout.write(JSON.stringify(out));
 }

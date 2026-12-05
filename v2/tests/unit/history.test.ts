@@ -104,6 +104,15 @@ describe('personal stats', () => {
     expect(s.gir).toEqual({ pct: 0, known: 18 });
     expect(fromRound(app, 'someone-else')).toBeNull();
   });
+  it('a hole-by-hole round with adjusted scores (from GHIN) is labelled adjusted and kept out of averages', () => {
+    const gross = Object.fromEntries(harborHoles.map((h) => [h.id, h.par + 2]));
+    const x = { ...finishImport(draft({ id: 'e', kind: 'holes', holes: harborHoles, gross, total: null }), T), totalKind: 'adjusted' as const, source: 'handicap_service' as const };
+    const item = fromImport(x);
+    expect(item).toMatchObject({ gross: null, adjusted: 108, holeScores: true, complete: true, toPar: 36 });
+    const s = personalStats([item, fromImport(finishImport(draft({ id: 'a', total: 86 }), T))]);
+    expect(s.eighteen).toMatchObject({ rounds: 2, average: 86 }); // counted as played, left out of the average
+    expect(s.adjustedOnly).toBe(1);
+  });
   it('filters by year and course, newest first', () => {
     const items = [fromImport(finishImport(draft({ id: 'a', playDate: '2025-05-01' }), T)), fromImport(finishImport(draft({ id: 'b', playDate: '2026-05-01', courseName: 'Pine Ridge' }), T)), fromRound(app, 'me')!];
     expect(filterHistory(items, { year: '2026' }).map((x) => x.id)).toEqual(['r1', 'b']);

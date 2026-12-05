@@ -274,7 +274,10 @@ describe.skipIf(!hasPg)('rounds on the server', () => {
 
   it('handicap history: members set their own index, read the club, cannot write rows', async () => {
     await q(ids[BOB]!, 'select press.set_my_index(18.6)');
-    expect((await one<{ i: number }>(ids[CAROL]!, 'select press.current_index($1)::float i', [mem[BOB]])).i).toBe(18.6);
+    // Club members read each other's index through the member list; the helper itself is not open to callers.
+    const club = await one<{ m: Array<{ id: string; index: number }> }>(ids[CAROL]!, 'select press.club_members() m');
+    expect(club.m.find((x) => x.id === mem[BOB])!.index).toBe(18.6);
+    await expect(q(ids[CAROL]!, 'select press.current_index($1)', [mem[BOB]])).rejects.toThrow(/permission denied/i);
     await expect(q(ids[BOB]!, 'select press.set_my_index(60)')).rejects.toThrow('+10 to 54');
     await expect(q(ids[BOB]!, `insert into press.handicap_history (member_id, index_value, effective_on) values ($1, 1, current_date)`, [mem[BOB]])).rejects.toThrow(/permission denied/i);
     expect(await q(ids[EVE]!, 'select * from press.handicap_history')).toEqual([]);

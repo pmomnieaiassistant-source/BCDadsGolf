@@ -137,7 +137,7 @@ describe.skipIf(!hasPg)('ServerBackend on the real schema', () => {
     await api.sync();
     const st = await api.syncState();
     expect(st.pending).toBe(0);
-    expect(st.rejected).toEqual([{ seq: 2, reason: 'This round is finished. Reopen it to change a score.' }]);
+    expect(st.rejected).toEqual([{ seq: 2, roundId: R, code: 'invalid', reason: 'This round is finished. Reopen it to change a score.', holeId: 'h5', participantId: 'p1', mine: 7 }]);
     const r = (await api.round(R))!;
     expect(r.status).toBe('finished');
     expect(r.scores.p1!.h5).toBeUndefined();
@@ -202,5 +202,84 @@ describe.skipIf(!hasPg)('ServerBackend on the real schema', () => {
 
     const feed = await bob.feed();
     expect(feed.map((x) => [x.roundId, x.status, x.lines.map((l) => l.name)])).toEqual([[R, 'in_progress', ['Olive', 'Bob', 'Gus']]]);
+  });
+
+  it('two phones score the same hole: the second change is a conflict, not a silent overwrite, and the golfer chooses', async () => {
+    const a = new ServerBackend(shim(OLIVE), new MemoryKV());
+    await a.startRound(await draft(a, R));
+    const bNet = { up: false };
+    const b = new ServerBackend(shim(OLIVE, bNet), new MemoryKV()); // the same golfer's second phone
+    bNet.up = true; await b.me(); await b.round(R); bNet.up = false; // it has the card, then loses signal
+    await b.command(R, { type: 'score', requestId: 'b1', participantId: 'p1', holeId: 'h1', patch: { gross: 6 }, at: '' }); // queued
+    await a.command(R, { type: 'score', requestId: 'a1', participantId: 'p1', holeId: 'h1', patch: { gross: 4 }, at: '' }); // reaches the card first
+    await b.command(R, { type: 'score', requestId: 'b2', participantId: 'p1', holeId: 'h2', patch: { gross: 5 }, at: '' }); // a different hole: no conflict
+    bNet.up = true; await b.sync();
+    const st = await b.syncState();
+    expect(st.pending).toBe(0);
+    expect(st.rejected).toEqual([expect.objectContaining({ roundId: R, code: 'conflict', holeId: 'h1', participantId: 'p1', mine: 6 })]);
+    expect(st.rejected[0]!.reason).toContain('Hole 1: changed on another phone');
+    const card = (await a.round(R))!;
+    expect([card.scores.p1!.h1!.gross, card.scores.p1!.h2!.gross]).toEqual([4, 5]); // nothing overwritten; the other hole arrived
+    // The same value from both phones is not a conflict.
+    await a.command(R, { type: 'score', requestId: 'a3', participantId: 'p1', holeId: 'h3', patch: { gross: 3 }, at: '' });
+    bNet.up = false;
+    await b.command(R, { type: 'score', requestId: 'b3', participantId: 'p1', holeId: 'h3', patch: { gross: 3 }, at: '' });
+    bNet.up = true; await b.sync();
+    expect((await b.syncState()).rejected).toHaveLength(1);
+    // Keep this phone's 6: sent again on top of the card.
+    await b.resolve(st.rejected[0]!.seq, 'mine');
+    expect((await b.syncState()).rejected).toEqual([]);
+    expect((await a.round(R))!.scores.p1!.h1!.gross).toBe(6);
+  });
+
+  it('keeping the card’s value drops this phone’s change; sign-out forgets everything except unsent changes', async () => {
+    const kv = new MemoryKV();
+    const a = new ServerBackend(shim(OLIVE), new MemoryKV());
+    await a.startRound(await draft(a, R));
+    const net = { up: true };
+    const b = new ServerBackend(shim(OLIVE, net), kv);
+    await b.me(); await b.round(R); await b.courses(); await b.members();
+    net.up = false;
+    await b.command(R, { type: 'score', requestId: 'b1', participantId: 'p1', holeId: 'h1', patch: { gross: 7 }, at: '' });
+    await a.command(R, { type: 'score', requestId: 'a1', participantId: 'p1', holeId: 'h1', patch: { gross: 5 }, at: '' });
+    net.up = true; await b.sync();
+    const [issue] = (await b.syncState()).rejected;
+    await b.resolve(issue!.seq, 'theirs');
+    expect((await b.round(R))!.scores.p1!.h1!.gross).toBe(5);
+    expect((await a.round(R))!.scores.p1!.h1!.gross).toBe(5);
+
+    net.up = false;
+    await b.command(R, { type: 'score', requestId: 'b9', participantId: 'p1', holeId: 'h9', patch: { gross: 4 }, at: '' });
+    expect(await b.forget()).toEqual({ kept: 1 });
+    expect((await kv.keys('')).filter((k) => !k.startsWith('sync:'))).toEqual([`round:${R}`]); // profile, club and courses gone
+    net.up = true; await b.sync();
+    expect((await a.round(R))!.scores.p1!.h9!.gross).toBe(4); // the unsent score still arrived
+  });
+
+  it('weak signal: sends that fail before or after reaching the server still land every score exactly once', async () => {
+    const base = shim(OLIVE);
+    let n = 0;
+    // A fixed pattern (no randomness): every third call fails before arriving, every fifth arrives but its answer is lost.
+    const flaky: Rpc = { async call<T>(fn: string, args?: Record<string, unknown>) {
+      n++;
+      if (fn !== 'my_profile' && n % 3 === 0) throw new RpcError('network', 'No signal.', true);
+      const out = await base.call<T>(fn, args);
+      if (fn !== 'my_profile' && n % 5 === 0) throw new RpcError('network', 'No signal.', true);
+      return out;
+    } };
+    const api = new ServerBackend(flaky, new MemoryKV());
+    await api.me();
+    await api.startRound(await draft(api, R)).catch(() => undefined);
+    const typed: Record<string, number> = {};
+    for (let i = 1; i <= 18; i++) {
+      typed[`h${i}`] = 3 + (i % 4);
+      await api.command(R, { type: 'score', requestId: `s${i}`, participantId: 'p1', holeId: `h${i}`, patch: { gross: typed[`h${i}`] }, at: '' }).catch(() => undefined);
+    }
+    for (let i = 0; i < 40 && (await api.syncState()).pending > 0; i++) await api.sync();
+    expect(await api.syncState()).toEqual({ pending: 0, rejected: [] });
+    const card = (await new ServerBackend(shim(OLIVE), new MemoryKV()).round(R))!;
+    expect(Object.fromEntries(Object.entries(card.scores.p1!).map(([k, v]) => [k, v.gross]))).toEqual(typed);
+    const audit = await rows<{ n: number; d: number }>(db, `select count(*)::int n, count(distinct request_id)::int d from press.round_audit where round_id = $1 and kind = 'score'`, [R]);
+    expect(audit[0]).toEqual({ n: 18, d: 18 }); // each score recorded once, however many times it was sent
   });
 });

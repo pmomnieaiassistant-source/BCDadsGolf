@@ -175,6 +175,57 @@ describe.skipIf(!hasPg)('rounds on the server', () => {
     await expect(q(ids[OWNER]!, `select press.add_game($1, $2, 'wolf', 'wolf@1', '{}', array['me','gh'], null, 'w')`, [R1, G1])).rejects.toThrow('ghost cannot make live decisions');
   });
 
+  it('a ghost from my own hole-by-hole past round, with extra strokes and how it was chosen kept (Phase 2)', async () => {
+    const P1 = '30000000-0000-4000-8000-000000000001', P2 = '30000000-0000-4000-8000-000000000002';
+    const gross = Object.fromEntries(card().map((h, i) => [h.id, 11 + (i % 9)])); // sentinel values 11..19
+    const imp = (id: string, extra: Record<string, unknown>) => JSON.stringify({ id, playDate: '2026-04-10', courseName: 'Harbor Links', teeName: 'Blue', holesCount: 18,
+      indexAtPlay: 15.0, source: 'paper', sourceNote: 'club card', ...extra });
+    await q(ids[OWNER]!, 'select press.save_import($1::jsonb)', [imp(P1, { kind: 'holes', layoutId: layout, gross })]);
+    await q(ids[OWNER]!, 'select press.save_import($1::jsonb)', [imp(P2, { kind: 'total', total: 90, totalKind: 'gross' })]);
+    // the pool: my hole-by-hole round is there for me only; a total-only round never is
+    const pool = (uid: string) => one<{ j: any[] }>(uid, 'select press.ghost_rounds($1) j', [layout]).then((r) => r.j);
+    expect((await pool(ids[OWNER]!)).map((r) => [r.id, r.source, r.shareable])).toEqual([[P1, 'import_holes', false]]);
+    expect(await pool(ids[BOB]!)).toEqual([]);
+    const teeOffWith = (uid: string, member: string, ghost: Record<string, unknown>) =>
+      start(uid, { id: R1, layout_id: layout, players: [{ pid: 'me', kind: 'member', member_id: member }, { pid: 'gh', kind: 'ghost', ...ghost }] });
+    await expect(teeOffWith(ids[BOB]!, mem[BOB]!, { ghost_past: P1 })).rejects.toThrow('cannot be used as a ghost'); // private to its owner
+    await expect(teeOffWith(ids[OWNER]!, mem[OWNER]!, { ghost_past: P2 })).rejects.toThrow('cannot be used as a ghost'); // a total only
+    await expect(teeOffWith(ids[OWNER]!, mem[OWNER]!, { ghost_past: P1, ghost_strokes: 19 })).rejects.toThrow('-18 to 18');
+    await teeOffWith(ids[OWNER]!, mem[OWNER]!, { ghost_past: P1, ghost_strokes: 3,
+      ghost_draw: { policy: { kind: 'weighted_recent', n: 500, note: 'ignore me' }, seed: 's-1', other: 'dropped' } });
+    let s = await state(ids[OWNER]!, R1);
+    const base = (await one<{ ch: number }>(ids[OWNER]!, `select press.course_handicap(15.0, 71.2, 128, l.par, 18, 18) ch from press.layouts l where l.id = $1`, [layout])).ch;
+    expect(s.participants[1]).toMatchObject({ kind: 'ghost', name: 'Olive', index: 15, courseHandicap: base + 3, canScore: false });
+    expect(s.ghosts.gh).toMatchObject({ roundId: P1, strokes: 3, policy: { kind: 'weighted_recent', n: 50 }, seed: 's-1', gross: {} });
+    expect(JSON.stringify(s)).not.toMatch(/ignore me|dropped/);
+    expect(JSON.stringify(s)).not.toMatch(/"h\d+":1\d/); // no hole of the ghost shown before it is played
+    await score(ids[OWNER]!, R1, 'me', 'h1', { gross: 5 }, 'a');
+    s = await state(ids[OWNER]!, R1);
+    expect(s.ghosts.gh.gross).toEqual({ h1: 11 });
+    // a ghost from an app round still works, with no extra strokes
+    expect((await rows<{ n: number }>(db, `select count(*)::int n from press.round_players where kind = 'ghost' and ghost_strokes = 3 and ghost_past is not null`))[0]!.n).toBe(1);
+    // only a ghost can have extra strokes
+    await expect(rows(db, `update press.round_players set ghost_strokes = 2 where kind = 'member'`)).rejects.toThrow(/ghost_strokes_only_ghosts/);
+  });
+
+  it('games come from the server\'s list; a game switched off is refused until the owner turns it on (Phase 2)', async () => {
+    await teeOff();
+    const add = (format: string, game: string, players: string[]) =>
+      q(ids[OWNER]!, `select press.add_game($1, $2, $3, $4, '{}', $5, null, $6)`, [R1, game, format, `${format}-1`, players, `g-${game}`]);
+    await expect(add('fourball', G1, ['p1', 'p2', 'p3'])).rejects.toThrow('not switched on yet');
+    await expect(add('poker', G1, ['p1', 'p2'])).rejects.toThrow('Unknown game');
+    expect((await one<{ g: string[] }>(ids[BOB]!, 'select press.games_on() g')).g).toEqual(['match', 'nassau', 'skins', 'snake', 'stableford', 'stroke', 'vegas', 'wolf']);
+    // members can read the list but not change it
+    await expect(q(ids[OWNER]!, `update press.game_formats set enabled = true where id = 'fourball'`)).rejects.toThrow(/permission denied/i);
+    await rows(db, `update press.game_formats set enabled = true where id = 'fourball'`); // the owner's switch, run by the database job
+    await add('fourball', G1, ['p1', 'p2', 'p3']);
+    expect((await state(ids[OWNER]!, R1)).games.map((g: any) => g.formatId)).toEqual(['fourball']);
+  });
+
+  it('the server refuses a simulated opponent or any unknown kind of player', async () => {
+    await expect(start(ids[OWNER]!, { id: R3, layout_id: layout, players: [{ pid: 'me', kind: 'member', member_id: mem[OWNER] }, { pid: 'sim', kind: 'simulated', index: 12 }] })).rejects.toThrow('Unknown kind of player');
+  });
+
   it('a two-way hole with a second rating: needed at tee off, picks the rating, and a change moves course handicaps', async () => {
     const course = (await one<{ id: string }>(ids[OWNER]!, 'select id from press.courses')).id;
     await expect(q(ids[OWNER]!, `select press.save_layout($1, 'Gold', $2::jsonb, 70.8, 137, 71.0)`, [course, JSON.stringify(card())])).rejects.toThrow('second rating and its slope');
@@ -223,7 +274,10 @@ describe.skipIf(!hasPg)('rounds on the server', () => {
 
   it('handicap history: members set their own index, read the club, cannot write rows', async () => {
     await q(ids[BOB]!, 'select press.set_my_index(18.6)');
-    expect((await one<{ i: number }>(ids[CAROL]!, 'select press.current_index($1)::float i', [mem[BOB]])).i).toBe(18.6);
+    // Club members read each other's index through the member list; the helper itself is not open to callers.
+    const club = await one<{ m: Array<{ id: string; index: number }> }>(ids[CAROL]!, 'select press.club_members() m');
+    expect(club.m.find((x) => x.id === mem[BOB])!.index).toBe(18.6);
+    await expect(q(ids[CAROL]!, 'select press.current_index($1)', [mem[BOB]])).rejects.toThrow(/permission denied/i);
     await expect(q(ids[BOB]!, 'select press.set_my_index(60)')).rejects.toThrow('+10 to 54');
     await expect(q(ids[BOB]!, `insert into press.handicap_history (member_id, index_value, effective_on) values ($1, 1, current_date)`, [mem[BOB]])).rejects.toThrow(/permission denied/i);
     expect(await q(ids[EVE]!, 'select * from press.handicap_history')).toEqual([]);

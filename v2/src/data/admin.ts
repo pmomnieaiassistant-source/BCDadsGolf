@@ -16,7 +16,14 @@ export interface AdminPort {
   closeRequest(id: string, state: 'invited' | 'declined'): Promise<void>;
   setStatus(memberId: string, status: 'active' | 'suspended'): Promise<void>;
   setRole(memberId: string, role: 'admin' | 'member'): Promise<void>;
+  /** The owner's key test for the AI service: whether the server has it switched on, and how many tries are left today. */
+  aiCheckStatus(): Promise<AiCheckStatus>;
+  /** One tiny request through the `ai` server function; the server checks the owner and its switches again. */
+  aiCheck(): Promise<void>;
 }
+
+/** `unreachable`: the `ai` function is not deployed yet, or there is no signal. */
+export type AiCheckStatus = { state: 'off' | 'on' | 'unreachable'; left: number };
 
 export function remoteAdmin(rpc: Rpc, cfg: { url: string; publishableKey: string; token(): Promise<string | null>; fetch?: typeof fetch }): AdminPort {
   const fn = async (body: Record<string, unknown>): Promise<{ emailed: boolean }> => {
@@ -28,7 +35,25 @@ export function remoteAdmin(rpc: Rpc, cfg: { url: string; publishableKey: string
     if (res.ok) return { emailed: !!j.emailed };
     throw new RpcError(j.error?.code === 'forbidden' ? 'forbidden' : res.status >= 500 ? 'server' : 'invalid', j.error?.message ?? 'That was not accepted.', res.status >= 500);
   };
+  const ai = async (body: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    let res: Response;
+    try {
+      res = await (cfg.fetch ?? fetch)(`${cfg.url.replace(/\/$/, '')}/functions/v1/ai`, { method: 'POST', headers: { apikey: cfg.publishableKey, authorization: `Bearer ${(await cfg.token()) ?? ''}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    } catch { throw new RpcError('network', 'The AI service could not be reached. It may not be set up yet, or there is no signal.', true); }
+    const j = (await res.json().catch(() => ({}))) as { error?: { code: string; message: string } } & Record<string, unknown>;
+    if (res.ok) return j;
+    if (res.status === 404 && !j.error) throw new RpcError('network', 'The AI service is not set up yet.', false);
+    throw new RpcError(j.error?.code === 'forbidden' ? 'forbidden' : res.status >= 500 ? 'server' : 'invalid', j.error?.message ?? 'That was not accepted.', res.status >= 500);
+  };
   return {
+    aiCheckStatus: async () => {
+      try {
+        const j = await ai({ action: 'status' }) as { tasks?: Array<{ id: string; on: boolean; left: number }> };
+        const t = j.tasks?.find((x) => x.id === 'check');
+        return t ? { state: t.on ? 'on' : 'off', left: t.left } : { state: 'off', left: 0 };
+      } catch (e) { if (e instanceof RpcError && e.code === 'network') return { state: 'unreachable', left: 0 }; throw e; }
+    },
+    aiCheck: async () => { await ai({ action: 'run', task: 'check', input: {} }); },
     members: () => rpc.call('admin_members'),
     invitations: () => rpc.call('admin_invitations'),
     requests: () => rpc.call('admin_invite_requests'),
@@ -69,4 +94,7 @@ export class FakeAdmin implements AdminPort {
   async closeRequest(id: string) { this.req = this.req.filter((r) => r.id !== id); }
   async setStatus(id: string, status: 'active' | 'suspended') { const m = this.ms.find((x) => x.id === id)!; if (m.role === 'owner') throw new RpcError('invalid', 'The owner cannot be suspended.', false); m.status = status; }
   async setRole(id: string, role: 'admin' | 'member') { this.ms.find((x) => x.id === id)!.role = role; }
+  private aiLeft = 5;
+  async aiCheckStatus(): Promise<AiCheckStatus> { return { state: 'on', left: this.aiLeft }; }
+  async aiCheck() { if (this.aiLeft <= 0) throw new RpcError('invalid', 'That is all for today. Try again tomorrow.', false); this.aiLeft -= 1; }
 }

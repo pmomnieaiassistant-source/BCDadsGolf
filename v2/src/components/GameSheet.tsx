@@ -1,23 +1,27 @@
 // Add a game: one scrollable list of formats (no hard-coded favourite), participants, hole scope and the format's own rules.
 import { useMemo, useState } from 'react';
-import { catalog } from '../domain/games/registry';
+import { catalog, NEW_GAMES } from '../domain/games/registry';
+import { scopeOptions } from '../domain/games/scope';
+import { FLAGS } from '../app/flags';
 import type { FieldSpec, GamePlayer } from '../domain/games/types';
 import type { HoleSpec } from '../domain/golf/types';
 import { Seg, Sheet } from './ui';
 
 export interface NewGame { formatId: string; settings: Record<string, unknown>; playerIds: string[]; holeIds: string[] }
 
-export function GameSheet({ players, holes, onAdd, onClose }: { players: GamePlayer[]; holes: HoleSpec[]; onAdd: (g: NewGame) => void; onClose: () => void }) {
+export function GameSheet({ players, holes, next = 0, onAdd, onClose }: { players: GamePlayer[]; holes: HoleSpec[]; next?: number; onAdd: (g: NewGame) => void; onClose: () => void }) {
   const [formatId, setFormatId] = useState('match');
   const [picked, setPicked] = useState<string[]>(players.slice(0, 2).map((p) => p.id));
-  const [scope, setScope] = useState<'all' | 'front' | 'back'>('all');
+  const scopes = useMemo(() => scopeOptions(holes, next), [holes, next]);
+  const [scope, setScope] = useState<string>(next > 0 ? (scopes.find((o) => o.key === 'rest' || o.key === 'back')?.key ?? 'all') : 'all');
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [team1, setTeam1] = useState<string[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
 
-  const scoped = scope === 'all' || holes.length !== 18 ? holes : scope === 'front' ? holes.slice(0, 9) : holes.slice(9);
+  const chosen = scopes.find((o) => o.key === scope) ?? scopes[0]!;
+  const scoped = holes.filter((h) => chosen.holeIds.includes(h.id));
   const ctx = { holes: scoped, players: players.filter((p) => picked.includes(p.id)), mode: { asynchronous: false, crossCourse: false } };
-  const list = useMemo(() => catalog(ctx), [formatId, picked.join(), scope]); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = useMemo(() => catalog(ctx, FLAGS.newGames || FLAGS.designLab ? [] : NEW_GAMES), [formatId, picked.join(), scope]); // eslint-disable-line react-hooks/exhaustive-deps
   const entry = list.find((x) => x.format.id === formatId)!;
   const f = entry.format;
 
@@ -53,7 +57,9 @@ export function GameSheet({ players, holes, onAdd, onClose }: { players: GamePla
         <label key={p.id} className="check"><input type="checkbox" checked={picked.includes(p.id)} onChange={(e) => setPicked((s) => (e.target.checked ? [...s, p.id] : s.filter((x) => x !== p.id)))} />{p.name}{p.courseHandicap === null ? <span className="small muted">no handicap</span> : <span className="small muted num">plays off {p.courseHandicap}</span>}</label>
       ))}
 
-      {holes.length === 18 && (<><div className="label" style={{ margin: '14px 0 6px' }}>Holes</div><Seg label="Holes" value={scope} onChange={setScope} options={[['all', 'All 18'], ['front', 'Front 9'], ['back', 'Back 9']]} /></>)}
+      {scopes.length > 1 && (<><div className="label" style={{ margin: '14px 0 6px' }}>Holes</div>
+        {scopes.length <= 3 ? <Seg label="Holes" value={scope} onChange={setScope} options={scopes.map((o) => [o.key, o.label] as [string, string])} />
+          : <label className="field" style={{ marginTop: 0 }}><span>Which holes</span><select value={scope} onChange={(e) => setScope(e.target.value)}>{scopes.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</select></label>}</>)}
 
       {f.fields.length > 0 && <div className="label" style={{ marginTop: 16 }}>Rules</div>}
       {f.fields.map((fs) => <Field key={fs.key} fs={fs} value={value(fs.key)} onChange={(v) => set(fs.key, v)} players={players.filter((p) => picked.includes(p.id))} team1={team1} setTeam1={setTeam1} />)}

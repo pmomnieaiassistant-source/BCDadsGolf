@@ -6,6 +6,7 @@ import { GameSheet } from '../components/GameSheet';
 import { Empty, Sheet, Top } from '../components/ui';
 import type { RoundCommand } from '../data/backend';
 import { formatById } from '../domain/games/registry';
+import { nextHoleIndex } from '../domain/games/scope';
 import type { GameEvent, GameResult } from '../domain/games/types';
 import { allocateStrokes } from '../domain/golf/handicap';
 import { markOf, quickScores, toParText } from '../domain/golf/scores';
@@ -13,6 +14,7 @@ import type { HoleScore, HoleSpec } from '../domain/golf/types';
 import { canWrite, finishReview, gameResult, ghostGross, nextHole, participantSummary, type Participant, type Round } from '../domain/round/round';
 import { ghostLabel } from '../domain/ghost/ghost';
 import { NoteFab, NotesTab } from '../components/Journal';
+import { SyncBar } from '../components/SyncBar';
 
 const grossAt = (r: Round, pid: string, holeId: string) => (r.ghosts?.[pid] ? ghostGross(r, pid, holeId) : r.scores[pid]?.[holeId]?.gross ?? null);
 const nameOf = (r: Round, p: Participant) => (r.ghosts?.[p.id] ? ghostLabel(r.ghosts[p.id]!) : p.name);
@@ -58,6 +60,7 @@ export function RoundScreen({ id, tab, arg, basePath }: { id: string; tab: strin
     <Base.Provider value={base.slice(1)}>
     <main>
       <Top back="#/play" title="The Press" ctx={ctx} />
+      <SyncBar round={r} onChanged={() => void api.round(id).then((x) => x && setR(x))} />
       <nav className="rtabs" aria-label="Round">{tabs.map(([k, t]) => <a key={k} href={`${base}/${k}`} aria-current={tab === k ? 'page' : undefined}>{t}</a>)}</nav>
       {r.status !== 'in_progress' && tab !== 'finish' && <p className="small muted">This round is {r.status === 'finished' ? 'finished' : 'stopped'}. Scores are read-only.</p>}
       {tab === 'hole' && <HoleTab r={r} meId={me.id} n={arg ? Number(arg) : null} send={send} results={results} />}
@@ -295,6 +298,7 @@ function GamesTab({ r, meId, send, results }: { r: Round; meId: string; send: Se
   const [adding, setAdding] = useState(false);
   const name = (pid: string) => r.participants.find((p) => p.id === pid)?.name ?? '?';
   const players = r.participants.map((p) => ({ id: p.id, name: p.name, kind: p.kind, courseHandicap: p.courseHandicap }));
+  const next = nextHoleIndex(r.holes, Object.fromEntries(r.participants.map((p) => [p.id, Object.fromEntries(Object.entries(r.scores[p.id] ?? {}).map(([h, x]) => [h, x.gross]))])), r.participants.filter((p) => p.canScore).map((p) => p.id));
   return (
     <>
       {!results.length && <Empty title="No games in this round"><p className="small">Games read the same scores you enter on the Hole screen.</p></Empty>}
@@ -311,7 +315,7 @@ function GamesTab({ r, meId, send, results }: { r: Round; meId: string; send: Se
         </details>
       ))}
       {r.status === 'in_progress' && r.createdBy === meId && <button className="btn quiet" onClick={() => setAdding(true)}>Add a game</button>}
-      {adding && <GameSheet players={players} holes={r.holes} onClose={() => setAdding(false)} onAdd={async (g) => { if (await send({ type: 'addGame', requestId: newId(), gameId: newId(), formatId: g.formatId, settings: g.settings, playerIds: g.playerIds, holeIds: g.holeIds, at: nowIso() })) setAdding(false); }} />}
+      {adding && <GameSheet players={players} holes={r.holes} next={next} onClose={() => setAdding(false)} onAdd={async (g) => { if (await send({ type: 'addGame', requestId: newId(), gameId: newId(), formatId: g.formatId, settings: g.settings, playerIds: g.playerIds, holeIds: g.holeIds, at: nowIso() })) setAdding(false); }} />}
     </>
   );
 }

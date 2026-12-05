@@ -7,6 +7,16 @@ import { RpcError, type Rpc } from './rpc';
 export interface Session { access_token: string; refresh_token: string; expires_at: number } // seconds since 1970
 export interface SessionStore { get(): Session | null; set(s: Session | null): void }
 
+/** The sign-in account's id (the token's "sub"), used only to keep each account's data on this phone apart. */
+export function subjectOf(s: Session | null): string | null {
+  if (!s) return null;
+  try {
+    const part = s.access_token.split('.')[1] ?? '';
+    const json = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '='))) as { sub?: unknown };
+    return typeof json.sub === 'string' && /^[0-9a-f-]{36}$/i.test(json.sub) ? json.sub.toLowerCase() : null;
+  } catch { return null; }
+}
+
 export const memoryStore = (): SessionStore => { let s: Session | null = null; return { get: () => s, set: (x) => { s = x; } }; };
 /**
  * The session lives in this phone's storage. A copy also goes in a cookie for one reason: when an iPhone adds the app
@@ -85,6 +95,8 @@ export class SupabaseAuth implements AuthPort {
   }
 
   signedIn() { return this.cfg.store.get() !== null; }
+  /** Which sign-in account this phone is using (null when signed out). */
+  subject() { return subjectOf(this.cfg.store.get()); }
 
   /**
    * A fresh access token for the database, refreshing it a minute before it runs out (or now, when `fresh` is set
@@ -141,6 +153,22 @@ export class SupabaseAuth implements AuthPort {
       const res = await this.post('user', { password }, t, 'PUT');
       if (res.ok) return { ok: true };
       return { ok: false, message: res.status === 422 ? 'Choose a password you have not used here before.' : 'That did not work. Ask for a new link.' };
+    } catch { return { ok: false, message: 'No signal. Try again when you are back online.' }; }
+  }
+
+  /** Change the password from the app: the current password is checked first (a recent sign-in), then the new one is set. */
+  async changePassword(current: string, next: string): Promise<AuthResult> {
+    const p = passwordProblem(next);
+    if (p) return { ok: false, message: p };
+    const t = await this.token();
+    if (!t) return { ok: false, message: 'Please sign in again.' };
+    try {
+      const who = await this.f()(`${this.cfg.url.replace(/\/$/, '')}/auth/v1/user`, { headers: { apikey: this.cfg.publishableKey, authorization: `Bearer ${t}` } });
+      const email = who.ok ? ((await who.json()) as { email?: string }).email : undefined;
+      if (!email) return { ok: false, message: 'Could not check your account. Try again in a moment.' };
+      const check = await this.signIn(email, current);
+      if (!check.ok) return { ok: false, message: 'Your current password is not right.' };
+      return this.setNewPassword(next);
     } catch { return { ok: false, message: 'No signal. Try again when you are back online.' }; }
   }
 

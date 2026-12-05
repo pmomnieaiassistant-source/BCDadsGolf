@@ -5,7 +5,9 @@ name: V2 deploy functions
 # addresses are left as they are (the redirect list is only added to).
 #   dry_run on  - tests and builds everything and says what it would change. Changes nothing.
 #   dry_run off - does it, then checks both functions answer. Only after the owner's yes in the chat.
-# No secret is set or printed: the functions use the platform's own database address and keys.
+# No secret is set or printed: the functions use the platform's own database address and keys. The `ai` function
+# (only with with_ai) reads the owner's ANTHROPIC_API_KEY from the platform's function secrets; this job never sets,
+# reads or prints it. Every AI feature stays off in press.features until the owner switches it on.
 
 on:
   workflow_dispatch:
@@ -14,6 +16,10 @@ on:
         description: 'Only build, test and say what would change'
         type: boolean
         default: true
+      with_ai:
+        description: 'Also deploy the ai function (its features stay switched off in the database)'
+        type: boolean
+        default: false
 
 concurrency:
   group: v2-deploy
@@ -36,6 +42,7 @@ jobs:
       APP_ORIGINS: https://thepressgolf.vercel.app,https://v2-three-sage.vercel.app
       APP_URL: https://thepressgolf.vercel.app/
       DRY_RUN: ${{ inputs.dry_run }}
+      FUNCTIONS: ${{ inputs.with_ai && 'compete invite ai' || 'compete invite' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -59,7 +66,7 @@ jobs:
           set -euo pipefail
           w="$RUNNER_TEMP/fn"; mkdir -p "$w/supabase/functions"
           printf 'project_id = "press-v2"\n' > "$w/supabase/config.toml"
-          for f in compete invite; do
+          for f in $FUNCTIONS; do
             mkdir -p "$w/supabase/functions/$f"
             cp "v2/dist-edge/$f/index.js" "$w/supabase/functions/$f/index.js"
             printf '\n[functions.%s]\nverify_jwt = false\nentrypoint = "./functions/%s/index.js"\n' "$f" "$f" >> "$w/supabase/config.toml"
@@ -80,7 +87,7 @@ jobs:
           list=$(curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/config/auth" | jq -r '.uri_allow_list // ""')
           echo "Sign-in redirect addresses now: $(tr ',' '\n' <<<"$list" | grep -c . || true)"
           if tr ',' '\n' <<<"$list" | grep -qxF "${APP_URL}**"; then echo "V2's address is already on the list."; else echo "Would add: ${APP_URL}**"; fi
-          echo "Would deploy: compete, invite (no sign-in check at the gateway; each function checks the caller itself)"
+          echo "Would deploy: $FUNCTIONS (no sign-in check at the gateway; each function checks the caller itself)"
           echo "Would set: PRESS_APP_ORIGINS=$APP_ORIGINS, PRESS_APP_URL=$APP_URL, PRESS_PUBLISHABLE_KEY (the project's public key)"
 
       - name: Deploy
@@ -91,6 +98,7 @@ jobs:
           supabase secrets set --project-ref "$PROJECT_REF" PRESS_APP_ORIGINS="$APP_ORIGINS" PRESS_APP_URL="$APP_URL" PRESS_PUBLISHABLE_KEY="$PUBLISHABLE" --yes
           supabase functions deploy compete --project-ref "$PROJECT_REF" --use-api --no-verify-jwt --yes
           supabase functions deploy invite --project-ref "$PROJECT_REF" --use-api --no-verify-jwt --yes
+          if [ "$FUNCTIONS" != "compete invite" ]; then supabase functions deploy ai --project-ref "$PROJECT_REF" --use-api --no-verify-jwt --yes; fi
 
       - name: Add V2's address to the sign-in redirect list
         if: ${{ inputs.dry_run == false }}
@@ -108,7 +116,7 @@ jobs:
         run: |
           set -euo pipefail
           sleep 10
-          for f in compete invite; do
+          for f in $FUNCTIONS; do
             u="https://$PROJECT_REF.supabase.co/functions/v1/$f"
             pre=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS -H "Origin: $APP_ORIGIN" -H 'Access-Control-Request-Method: POST' "$u")
             other=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: https://example.com' -H 'Access-Control-Request-Method: POST' "$u")
@@ -116,4 +124,4 @@ jobs:
             echo "$f: app address $pre (want 204), other address $other (want 403), no sign-in: $(head -c 120 <<<"$body")"
             [ "$pre" = "204" ] && [ "$other" = "403" ] && grep -q unauthorized <<<"$body" || { echo "$f did not answer as expected"; exit 1; }
           done
-          echo "- compete and invite deployed and answering" >> "$GITHUB_STEP_SUMMARY"
+          echo "- deployed and answering: $FUNCTIONS" >> "$GITHUB_STEP_SUMMARY"

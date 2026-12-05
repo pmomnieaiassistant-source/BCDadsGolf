@@ -12,6 +12,7 @@ import { CompeteLab, SeasonLab } from './CompeteLab';
 import { FeedScreen } from '../screens/Feed';
 import { ClubAdmin } from '../screens/Club';
 import { FakeAdmin } from '../data/admin';
+import { PHASE2 } from './phase2';
 
 const labAdmin = new FakeAdmin();
 import { AcceptInvite, CheckEmail, Forgot, LinkInvalid, NewPassword, SignIn, Suspended } from '../screens/Auth';
@@ -43,6 +44,11 @@ export function DesignLab({ route }: { route: string[] }) {
   if (fx === 'compete') return <CompeteLab route={route.slice(1)} />;
   if (fx === 'season') return <SeasonLab />;
   if (fx === 'feed') return <FeedLab route={route.slice(1)} />;
+  if (fx === 'data' && tab && PHASE2[tab]) return (
+    <main><Top back="#/design-lab" title={PHASE2[tab].label} />
+      <pre className="small" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(PHASE2[tab].data(), null, 2)}</pre>
+    </main>
+  );
   if (fx === 'club') return <BackendCtx.Provider value={{ ...parent, me: { ...LAB_ME, role: 'owner' } }}><ClubAdmin admin={labAdmin} back="#/design-lab" /></BackendCtx.Provider>;
   if (!fx || !FIXTURES[fx]) return (
     <main>
@@ -61,6 +67,10 @@ export function DesignLab({ route }: { route: string[] }) {
       <h2>Club</h2>
       <ul className="list card" style={{ padding: '0 14px' }}>
         <li><a className="row" href="#/design-lab/club"><div className="grow"><div className="title">Admin: invitations, requests and members</div></div>›</a></li>
+      </ul>
+      <h2>Phase 2 data (for the redesign)</h2>
+      <ul className="list card" style={{ padding: '0 14px' }}>
+        {Object.entries(PHASE2).map(([k, f]) => <li key={k}><a className="row" href={`#/design-lab/data/${k}`}><div className="grow"><div className="title">{f.label}</div></div>›</a></li>)}
       </ul>
       <h2>Sign-in screens</h2>
       <ul className="list card" style={{ padding: '0 14px' }}>

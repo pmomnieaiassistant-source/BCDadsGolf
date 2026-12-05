@@ -6,26 +6,26 @@ import type { GameFormat, GameInput, GamePlayer, GameResult, HoleLine } from './
 
 // ------------------------------------------------------------------ shared helpers
 
-const pct = (v: unknown, d = 100) => { const n = v == null ? d : Number(v); if (!Number.isFinite(n) || n < 0 || n > 100) throw new Error('Handicap allowance must be 0 to 100%.'); return Math.round(n); };
-const bool = (v: unknown, d: boolean) => (v == null ? d : v === true || v === false ? v : (() => { throw new Error('Expected yes or no.'); })());
-const intIn = (v: unknown, d: number | null, min: number, max: number, nullable = false): number | null => {
+export const pct = (v: unknown, d = 100) => { const n = v == null ? d : Number(v); if (!Number.isFinite(n) || n < 0 || n > 100) throw new Error('Handicap allowance must be 0 to 100%.'); return Math.round(n); };
+export const bool = (v: unknown, d: boolean) => (v == null ? d : v === true || v === false ? v : (() => { throw new Error('Expected yes or no.'); })());
+export const intIn = (v: unknown, d: number | null, min: number, max: number, nullable = false): number | null => {
   if (v == null || v === '') { if (d === null && !nullable) throw new Error('Missing value.'); return d; }
   const n = Number(v); if (!Number.isInteger(n) || n < min || n > max) throw new Error(`Must be a whole number from ${min} to ${max}.`); return n;
 };
-const obj = (raw: unknown): Record<string, unknown> => (raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {});
+export const obj = (raw: unknown): Record<string, unknown> => (raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {});
 
-const nameOf = (players: GamePlayer[], id: string) => players.find((p) => p.id === id)?.name ?? '?';
-const grossOf = (inp: GameInput<any>, pid: string, hid: string) => inp.gross[pid]?.[hid] ?? null;
-const pickedUp = (inp: GameInput<any>, pid: string, hid: string) => inp.events.some((e) => e.type === 'pickup' && e.player === pid && e.holeId === hid);
+export const nameOf = (players: GamePlayer[], id: string) => players.find((p) => p.id === id)?.name ?? '?';
+export const grossOf = (inp: GameInput<any>, pid: string, hid: string) => inp.gross[pid]?.[hid] ?? null;
+export const pickedUp = (inp: GameInput<any>, pid: string, hid: string) => inp.events.some((e) => e.type === 'pickup' && e.player === pid && e.holeId === hid);
 const allScored = (inp: GameInput<any>, hid: string) => inp.ctx.players.every((p) => grossOf(inp, p.id, hid) != null);
 
 /** Per-hole strokes for a game. Relative (from the lowest) for head-to-head formats; absolute for stableford/stroke net. */
-function strokesFor(players: GamePlayer[], holes: HoleSpec[], allowancePct: number, net: boolean, relative: boolean) {
+export function strokesFor(players: GamePlayer[], holes: HoleSpec[], allowancePct: number, net: boolean, relative: boolean) {
   const subjects = players.map((p) => ({ id: p.id, playingHandicap: net ? playingHandicap(p.courseHandicap, allowancePct) : 0 }));
   return relative ? relativeStrokes(subjects, holes) : absoluteStrokes(subjects, holes);
 }
 
-const zeroPoints = (players: GamePlayer[]) => Object.fromEntries(players.map((p) => [p.id, 0])) as Record<string, number>;
+export const zeroPoints = (players: GamePlayer[]) => Object.fromEntries(players.map((p) => [p.id, 0])) as Record<string, number>;
 
 // ------------------------------------------------------------------ match play
 

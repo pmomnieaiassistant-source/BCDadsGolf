@@ -1,8 +1,8 @@
 // The app with the club's shared server: sign-in first, then the same screens over ServerBackend.
 // Used only when the build is given a server address and publishable key (VITE_PRESS_URL, VITE_PRESS_KEY);
 // without them the app runs on this phone alone (LocalBackend), which is how development and the design lab work.
-import { useEffect, useMemo, useState } from 'react';
-import { openKV, type KV } from '../data/kv';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { accountDb, adoptLegacy, deleteKV, LEGACY_DB, openKV, type KV } from '../data/kv';
 import { restRpc, RpcError } from '../data/rpc';
 import { remoteCompete } from '../data/compete';
 import { remoteAdmin } from '../data/admin';
@@ -12,6 +12,8 @@ import { ServerBackend } from '../data/server';
 import { localStore, sessionFromHash, SupabaseAuth } from '../data/supabaseAuth';
 import { AcceptInvite, Forgot, LinkInvalid, NewPassword, SignIn, Suspended } from '../screens/Auth';
 import { App } from './App';
+import { AccountCtx, type AccountPort } from './backend';
+import { clearSetups } from '../screens/Setup';
 import { go, useRoute } from './router';
 
 export interface ServerConfig { url: string; publishableKey: string }
@@ -37,6 +39,7 @@ export function ServerApp({ cfg }: { cfg: ServerConfig }) {
   const store = useMemo(() => localStore(), []);
   const [kv, setKv] = useState<KV | null>(null);
   const [signedIn, setSignedIn] = useState(() => store.get() !== null);
+  const [subject, setSubject] = useState<string | null>(null);
   const [state, setState] = useState<'checking' | 'member' | 'not_member'>('checking');
   const route = useRoute();
 
@@ -51,15 +54,40 @@ export function ServerApp({ cfg }: { cfg: ServerConfig }) {
     return { auth: a, api: kv ? new ServerBackend(rpc, kv) : null, compete, seasons, tournaments, admin };
   }, [cfg, store, kv]);
 
-  useEffect(() => { openKV('press2-server').then(setKv); }, []);
+  // Each sign-in account has its own database on this phone (spec §18.3): nothing saved for one member is ever read
+  // while another is signed in. Opened once the account is known; closed on sign-out.
+  useEffect(() => { setSubject(signedIn ? auth.subject() ?? 'session' : null); }, [signedIn, auth]);
+  useEffect(() => {
+    if (!subject) { setKv(null); return; }
+    let live = true, opened: KV | null = null;
+    openKV(accountDb(subject)).then((k) => { opened = k; if (live) setKv(k); else k.close?.(); });
+    return () => { live = false; opened?.close?.(); };
+  }, [subject]);
 
-  // Send waiting changes as soon as there is signal again, or the app comes back to the front.
+  // Send waiting changes as soon as there is signal again, when the app comes back to the front, and every 20
+  // seconds while something is waiting (a weak signal can drop a send without the phone ever going "offline").
   useEffect(() => {
     if (!api) return;
     const kick = () => { if (document.visibilityState !== 'hidden') void api.sync(); };
     window.addEventListener('online', kick); document.addEventListener('visibilitychange', kick);
-    return () => { window.removeEventListener('online', kick); document.removeEventListener('visibilitychange', kick); };
+    const timer = setInterval(async () => { if (document.visibilityState !== 'hidden' && (await api.syncState()).pending > 0) void api.sync(); }, 20000);
+    return () => { window.removeEventListener('online', kick); document.removeEventListener('visibilitychange', kick); clearInterval(timer); };
   }, [api]);
+
+  // Once: the phone's old shared database (before accounts were kept apart) moves into its owner's own database.
+  const adopted = useRef(false);
+  useEffect(() => {
+    if (state !== 'member' || !api || !kv || adopted.current) return;
+    adopted.current = true;
+    (async () => {
+      const me = await api.me();
+      const legacy = await openKV(LEGACY_DB);
+      const got = await adoptLegacy(legacy, kv, me.id);
+      legacy.close?.();
+      if (got !== 'not_mine') await deleteKV(LEGACY_DB);
+      if (got === 'adopted') void api.sync();
+    })().catch(() => undefined);
+  }, [state, api, kv]);
 
   useEffect(() => {
     if (!signedIn || !api) return;
@@ -74,7 +102,22 @@ export function ServerApp({ cfg }: { cfg: ServerConfig }) {
   useEffect(() => { if (signedIn) void navigator.storage?.persist?.().catch(() => false); }, [signedIn]);
 
   const enter = () => { setSignedIn(true); go('/play', true); };
-  const leave = async () => { await auth.signOut(); setSignedIn(false); go('/auth/sign-in', true); };
+  /**
+   * Sign out: changes not yet sent stay on this phone (in this account's own database) and go the next time this
+   * account signs in here; everything else saved for the account is removed, and so are saved round setups.
+   */
+  const leave = async (everywhere = false) => {
+    if (api) {
+      const waiting = (await api.syncState()).pending;
+      if (waiting > 0 && !window.confirm(`${waiting} change${waiting === 1 ? ' has' : 's have'} not reached the club yet. ${waiting === 1 ? 'It stays' : 'They stay'} on this phone and ${waiting === 1 ? 'is' : 'are'} sent the next time you sign in here. Sign out anyway?`)) return;
+      await api.forget();
+    }
+    clearSetups();
+    await auth.signOut(everywhere);
+    setSignedIn(false); setState('checking'); adopted.current = false;
+    go('/auth/sign-in', true);
+  };
+  const account: AccountPort = { signOut: leave, changePassword: (cur, next) => auth.changePassword(cur, next) };
 
   if (route[0] === 'auth') {
     if (route[1] === 'forgot') return <Forgot auth={auth} />;
@@ -85,6 +128,6 @@ export function ServerApp({ cfg }: { cfg: ServerConfig }) {
   }
   if (!signedIn) return <SignIn auth={auth} onDone={enter} />;
   if (!api || state === 'checking') return <main aria-busy="true" />;
-  if (state === 'not_member') return <Suspended onSignOut={leave} />;
-  return <App backend={api} compete={compete} seasons={seasons} tournaments={tournaments} admin={admin} />;
+  if (state === 'not_member') return <Suspended onSignOut={() => leave()} />;
+  return <AccountCtx.Provider value={account}><App backend={api} compete={compete} seasons={seasons} tournaments={tournaments} admin={admin} /></AccountCtx.Provider>;
 }

@@ -20,7 +20,9 @@ export interface Course { id: string; name: string; place: string; tees: CourseT
 export interface RoundListItem { id: string; courseName: string; teeName: string | null; playDate: string; status: Round['status']; players: string[]; holes: number; scored: number }
 
 export type RoundCommand =
-  | { type: 'score'; requestId: string; expectedRevision?: number; participantId: string; holeId: string; patch: Partial<HoleScore>; at: string }
+  | { type: 'score'; requestId: string; expectedRevision?: number; participantId: string; holeId: string; patch: Partial<HoleScore>; at: string;
+      /** What this phone saw for each changed field before the change (filled in by the server backend; see SyncIssue). */
+      before?: Record<string, unknown> }
   | { type: 'par'; requestId: string; holeId: string; par: number; at: string }
   | { type: 'addGame'; requestId: string; gameId: string; formatId: string; settings?: unknown; playerIds: string[]; holeIds?: string[]; at: string }
   | { type: 'gameEvent'; requestId: string; gameId: string; event: GameEvent }
@@ -56,5 +58,15 @@ export interface PressBackend {
   /** Club members (server only; the local backend has just you). */
   members?(): Promise<Me[]>;
   /** Changes waiting for a signal, and ones the server refused (server only). */
-  syncState?(): Promise<{ pending: number; rejected: Array<{ seq: number; reason: string }> }>;
+  syncState?(): Promise<SyncState>;
+  /** Send what is waiting now (server only). */
+  sync?(): Promise<unknown>;
+  /** Settle a refused change: keep this phone's value (send it again on top of the card) or the card's (drop it). */
+  resolve?(seq: number, keep: 'mine' | 'theirs'): Promise<void>;
+  /** Called on sign-out: removes what this phone remembers for the account, except changes not yet sent. */
+  forget?(): Promise<{ kept: number }>;
 }
+
+/** A change the server refused. A conflict means another phone changed the same thing first; the golfer chooses. */
+export interface SyncIssue { seq: number; roundId: string; code: string; reason: string; holeId?: string; participantId?: string; mine?: number | null }
+export interface SyncState { pending: number; rejected: SyncIssue[] }

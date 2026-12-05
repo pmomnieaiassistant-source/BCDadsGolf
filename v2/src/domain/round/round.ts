@@ -7,7 +7,7 @@ import { emptyScore, girOf, summarize, validateScorePatch } from '../golf/scores
 import type { HoleScore, HoleSpec, LayoutSnapshot, SubjectKind } from '../golf/types';
 import { formatById } from '../games/registry';
 import { eligibility, type GameContext, type GameEvent, type GamePlayer, type GameResult } from '../games/types';
-import type { GhostSource } from '../ghost/ghost';
+import { checkGhostStrokes, type GhostSource } from '../ghost/ghost';
 
 export const ROUND_SCHEMA = 1;
 
@@ -88,6 +88,14 @@ function tryBuild(d: RoundDraft): Round | { error: string } {
 /** Why a two-way hole must be set before tee off. */
 export const twoWayMessage = (h: HoleSpec) => `Say whether hole ${h.number} plays as par ${h.par} or par ${h.altPar} today. It changes the course rating.`;
 
+/** A ghost's agreed extra strokes go on top of its course handicap that day (negative: fewer strokes). */
+export function withGhostStrokes(ch: number | null, strokes: number | undefined): number | null {
+  const n = checkGhostStrokes(strokes);
+  if (!n) return ch;
+  if (ch == null) throw new RoundError('ghost', 'A ghost without a handicap on this tee cannot get extra strokes.');
+  return ch + n;
+}
+
 /** Create the round. Everything a later rule needs is snapshotted here (layout, indexes, course handicaps). */
 export function startRound(d: RoundDraft): Round {
   const scoped = selectScope(d.layout.holes, d.scope);
@@ -107,7 +115,7 @@ export function startRound(d: RoundDraft): Round {
   const participants: Participant[] = d.players.map((x) => ({
     id: x.id, kind: x.kind, name: x.name.trim().slice(0, 40), memberId: x.memberId ?? null,
     index: x.index,
-    courseHandicap: courseHandicap({ index: x.index, tee, holesPlayed: holes.length === 9 ? 9 : 18 }),
+    courseHandicap: withGhostStrokes(courseHandicap({ index: x.index, tee, holesPlayed: holes.length === 9 ? 9 : 18 }), x.ghost?.strokes),
     canScore: x.kind !== 'ghost',
   }));
   const base: Round = {
@@ -164,7 +172,7 @@ export function choosePar(r: Round, actor: string, c: { requestId: string; holeI
   // A tee with a second rating: the course handicaps follow the choice (the same index, the rating for the new par).
   const tee = ratingFor(r.layout.tee, holes);
   const participants = r.layout.tee?.long
-    ? r.participants.map((p) => ({ ...p, courseHandicap: courseHandicap({ index: p.index, tee, holesPlayed: holes.length === 9 ? 9 : 18 }) }))
+    ? r.participants.map((p) => ({ ...p, courseHandicap: withGhostStrokes(courseHandicap({ index: p.index, tee, holesPlayed: holes.length === 9 ? 9 : 18 }), r.ghosts[p.id]?.strokes) }))
     : r.participants;
   return { ...r, holes, unresolved, parChoices: choices, participants, audit: [...r.audit, { kind: 'status', requestId: c.requestId, actor, at: c.at, holeId: c.holeId, after: c.par, note: 'par' }], seen: [...r.seen, c.requestId], revision: r.revision + 1 };
 }

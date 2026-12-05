@@ -3,7 +3,8 @@ name: V2 database
 # Sets up The Press V2's database (the `press` schema) on the existing Supabase project, from v2/db/migrations.
 # It never touches V1's tables or V1's migration history (that is the `Database migrate` job's), and keeps its own
 # record of which V2 files have run in `press_meta.applied_files`.
-#   list     - reads only: which V2 files have run, which would run, and which schemas the app's API serves.
+#   list     - reads only: which V2 files have run, which would run, which schemas the app's API serves, Supabase's
+#              security advisor findings (names and levels only) and who may run each privileged press function.
 #   rehearse - runs every waiting V2 file inside one transaction and then ROLLS IT ALL BACK, to prove the SQL works
 #              on the real database. Nothing is kept.
 #   apply    - runs every waiting V2 file in one transaction (all or nothing) and records them. Only after the
@@ -94,6 +95,24 @@ jobs:
           api=$(curl -s -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/postgrest" | jq -r '.db_schema // "not readable with this key"')
           echo "Schemas the app's API serves: $api"
           { echo "### V2 database: $MODE"; echo "- Files waiting: $(wc -w <<<"$pending")"; echo "- API schemas: $api"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Security review (reads only)
+        if: ${{ inputs.mode == 'list' }}
+        run: |
+          set -uo pipefail
+          echo "Supabase security advisor (rule, level, object):"
+          curl -s -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$API/projects/$PROJECT_REF/advisors/security" \
+            | jq -r '(.lints // .) | if type == "array" then .[] | "  \(.name)  \(.level)  \((.metadata.schema // "") + "." + (.metadata.name // ""))" else "  not readable with this key" end' | sort | uniq -c
+          echo "Privileged press functions (security definer) and who may run them:"
+          psql -qAt -F '  ' -c "select '  ' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')',
+              case when has_function_privilege('anon', p.oid, 'execute') then 'ANON' else '-' end,
+              case when has_function_privilege('authenticated', p.oid, 'execute') then 'members' else '-' end,
+              coalesce(array_to_string(p.proconfig, ','), 'NO search_path')
+            from pg_proc p where p.pronamespace = 'press'::regnamespace and p.prosecdef order by 1"
+          echo "Tables in press with row level security off:"
+          psql -qAt -c "select '  ' || relname from pg_class where relnamespace = 'press'::regnamespace and relkind = 'r' and not relrowsecurity" 
+          echo "Grants on press tables to anon:"
+          psql -qAt -c "select '  ' || table_name || ' ' || privilege_type from information_schema.role_table_grants where table_schema = 'press' and grantee = 'anon'"
 
       - name: Rehearse (everything is rolled back)
         if: ${{ inputs.mode == 'rehearse' }}

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { harbor } from '../../src/domain/fixtures/courses';
 import { COURSES } from '../../src/domain/fixtures/library';
-import { checkDraft, finishReview, gameResult, nextHole, participantSummary, RoundError, startRound, type RoundDraft } from '../../src/domain/round/round';
+import { checkDraft, choosePar, finishReview, gameResult, nextHole, participantSummary, RoundError, startRound, type RoundDraft } from '../../src/domain/round/round';
+import { ratingFor } from '../../src/domain/golf/handicap';
+import { planMatch } from '../../src/domain/competition/crossCourse';
+import type { LayoutSnapshot } from '../../src/domain/golf/types';
 import { applyCommand, LocalBackend } from '../../src/data/local';
 import { MemoryKV } from '../../src/data/kv';
 import { Outbox } from '../../src/data/outbox';
@@ -140,5 +143,48 @@ describe('outbox', () => {
     expect((await ob.rejected()).map((x) => [x.command.v, x.code])).toEqual([[2, 'stale']]);
     await ob.enqueue('r1', { requestId: 'k9', v: 9 }, T);
     expect((await ob.pending())[0]!.seq).toBe(4); // numbering never reuses a sequence
+  });
+});
+
+// A made-up course whose 18th is a two-way hole (4 or 5), rated both ways: par 71 at 70.8 / 137, par 72 at 71.0 / 138.
+describe('two-way hole that changes the rating', () => {
+  const holes = harbor.holes.map((h) => (h.number === 18 ? { ...h, par: 4, altPar: 5 } : h));
+  const tee = { teeId: 'tw', name: 'Blue', holes: 18 as const, rating: 70.8, slope: 137, par: 71, long: { rating: 71.0, slope: 138, par: 72 } };
+  const twoWay: LayoutSnapshot = { layoutId: 'tw', version: 1, courseName: 'Two Way Links', holes, tee };
+  const d = (over: Partial<RoundDraft> = {}) => draft({ layout: twoWay, players: [{ id: 'p1', kind: 'member', name: 'Ann', memberId: 'me', index: 17.9 }], ...over });
+  const h18 = 'harbor-h18';
+
+  it('uses the second rating only when the hole plays long', () => {
+    const short = holes.map((h) => (h.id === h18 ? { ...h, par: 4 } : h));
+    const long = holes.map((h) => (h.id === h18 ? { ...h, par: 5 } : h));
+    expect(ratingFor(tee, short)).toMatchObject({ rating: 70.8, slope: 137, par: 71 });
+    expect(ratingFor(tee, long)).toMatchObject({ rating: 71.0, slope: 138, par: 72 });
+    expect(ratingFor(tee, long.slice(0, 9))).toMatchObject({ rating: 70.8 }); // the front nine has no two-way hole
+    expect(ratingFor({ ...tee, long: null }, long)).toMatchObject({ rating: 70.8 }); // no second rating published
+  });
+  it('par 4: 17.9 x 137/113 + (70.8 - 71) = 21.50, so 22; par 5: 17.9 x 138/113 + (71.0 - 72) = 20.86, so 21', () => {
+    expect(startRound(d({ parChoices: { [h18]: 4 } })).participants[0]!.courseHandicap).toBe(22);
+    expect(startRound(d({ parChoices: { [h18]: 5 } })).participants[0]!.courseHandicap).toBe(21);
+  });
+  it('nine holes: the back nine takes half of whichever 18-hole value applies (10.43 -> 10, 10.75 -> 11)', () => {
+    expect(startRound(d({ scope: 'back', parChoices: { [h18]: 5 } })).participants[0]!.courseHandicap).toBe(10);
+    expect(startRound(d({ scope: 'back', parChoices: { [h18]: 4 } })).participants[0]!.courseHandicap).toBe(11);
+    expect(startRound(d({ scope: 'front' })).participants[0]!.courseHandicap).toBe(11); // no choice needed
+  });
+  it('the choice is needed before tee off, because it changes the rating', () => {
+    expect(checkDraft(d())).toEqual([{ field: 'course', message: 'Say whether hole 18 plays as par 4 or par 5 today. It changes the course rating.' }]);
+    expect(() => startRound(d())).toThrow(RoundError);
+    // Without a second rating, "Don't know" is still allowed.
+    expect(checkDraft(d({ layout: { ...twoWay, tee: { ...tee, long: null } } }))).toEqual([]);
+  });
+  it('a head-to-head match uses the rating that matches how the hole was played', () => {
+    const side = (par: number) => { const r = startRound(d({ parChoices: { [h18]: par } })); return { layout: { ...r.layout, holes: r.holes }, index: 17.9, allowancePct: 100 }; };
+    expect(planMatch(side(5), side(4))).toMatchObject({ handicapA: 21, handicapB: 22 });
+  });
+  it('changing the par during the round moves the course handicap with it', () => {
+    const r = startRound(d({ parChoices: { [h18]: 4 } }));
+    const r2 = choosePar(r, 'me', { requestId: 'c1', holeId: h18, par: 5, at: T });
+    expect(r2.participants[0]!.courseHandicap).toBe(21);
+    expect(choosePar(r2, 'me', { requestId: 'c2', holeId: h18, par: 4, at: T }).participants[0]!.courseHandicap).toBe(22);
   });
 });

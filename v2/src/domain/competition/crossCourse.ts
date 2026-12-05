@@ -1,5 +1,5 @@
 // Cross-course and same-course head-to-head scoring (spec §11). Recreational policy, versioned; not a certified WHS rule.
-import { allocateStrokes, courseHandicap, playingHandicap } from '../golf/handicap';
+import { allocateStrokes, courseHandicap, playingHandicap, ratingFor } from '../golf/handicap';
 import type { HoleSpec, LayoutSnapshot } from '../golf/types';
 import { progress, type Comparison, type MatchState } from '../golf/match';
 import { pairLayouts, type PairingResult } from './pairing';
@@ -25,8 +25,9 @@ export interface MatchPlan {
 export function planMatch(A: SideInput, B: SideInput): MatchPlan {
   const problems: string[] = [];
   const holesA = A.layout.holes.length as 9 | 18, holesB = B.layout.holes.length as 9 | 18;
-  const chA = courseHandicap({ index: A.index, tee: A.layout.tee, holesPlayed: holesA });
-  const chB = courseHandicap({ index: B.index, tee: B.layout.tee, holesPlayed: holesB });
+  // A tee rated both ways uses the rating that matches how its two-way holes were played (layout.holes carry the round's pars).
+  const chA = courseHandicap({ index: A.index, tee: ratingFor(A.layout.tee, A.layout.holes), holesPlayed: holesA });
+  const chB = courseHandicap({ index: B.index, tee: ratingFor(B.layout.tee, B.layout.holes), holesPlayed: holesB });
   if (A.layout.tee == null) problems.push(`${A.layout.courseName} has no rating and slope yet.`);
   if (B.layout.tee == null) problems.push(`${B.layout.courseName} has no rating and slope yet.`);
   if (A.index == null || B.index == null) problems.push('Both golfers need a handicap index for a net match.');

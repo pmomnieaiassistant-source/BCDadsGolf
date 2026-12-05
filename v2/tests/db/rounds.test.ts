@@ -1,6 +1,6 @@
 // Rounds, scores, games and ghosts on real Postgres (spec §4, §6.1, §7, §8, §18). Synthetic people and courses only.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { courseHandicap } from '../../src/domain/golf/handicap';
+import { courseHandicap, ratingFor } from '../../src/domain/golf/handicap';
 import { as, freshDb, hasPg, rows, user, type PG } from './pg';
 
 const OWNER = 1, BOB = 2, CAROL = 3, EVE = 4;
@@ -173,6 +173,41 @@ describe.skipIf(!hasPg)('rounds on the server', () => {
     await expect(start(ids[CAROL]!, { id: R3, layout_id: layout, players: [{ pid: 'gh', kind: 'ghost', ghost_round: R2, ghost_pid: 'b' }] })).rejects.toThrow('someone to play against');
     // Wolf with a ghost is refused
     await expect(q(ids[OWNER]!, `select press.add_game($1, $2, 'wolf', 'wolf@1', '{}', array['me','gh'], null, 'w')`, [R1, G1])).rejects.toThrow('ghost cannot make live decisions');
+  });
+
+  it('a two-way hole with a second rating: needed at tee off, picks the rating, and a change moves course handicaps', async () => {
+    const course = (await one<{ id: string }>(ids[OWNER]!, 'select id from press.courses')).id;
+    await expect(q(ids[OWNER]!, `select press.save_layout($1, 'Gold', $2::jsonb, 70.8, 137, 71.0)`, [course, JSON.stringify(card())])).rejects.toThrow('second rating and its slope');
+    await expect(q(ids[OWNER]!, `select press.save_layout($1, 'Gold', $2::jsonb, null, null, 71.0, 138)`, [course, JSON.stringify(card())])).rejects.toThrow('needs the normal rating');
+    const plain = card().map(({ altPar: _a, ...h }) => h);
+    await expect(q(ids[OWNER]!, `select press.save_layout($1, 'Gold', $2::jsonb, 70.8, 137, 71.0, 138)`, [course, JSON.stringify(plain)])).rejects.toThrow('two-way hole');
+    await expect(q(ids[OWNER]!, `select press.save_course_card($1, null, null, 'Gold', $2::jsonb, 70.8, 137, 91.0, 138)`, [course, JSON.stringify(card())])).rejects.toThrow('looks wrong for 18');
+    const gold = (await one<{ j: { layoutId: string } }>(ids[OWNER]!, `select press.save_course_card($1, null, null, 'Gold', $2::jsonb, 70.8, 137, 71.0, 138) j`, [course, JSON.stringify(card())])).j.layoutId;
+    const lib = (await one<{ l: any[] }>(ids[BOB]!, 'select press.course_library() l')).l;
+    const tee = lib[0].tees.find((t: any) => t.tee.name === 'Gold').tee;
+    expect(tee).toMatchObject({ rating: 70.8, slope: 137, par: 71, long: { rating: 71.0, slope: 138, par: 72 } });
+    expect(lib[0].tees.find((t: any) => t.tee.name === 'Blue').tee.long).toBeUndefined();
+
+    // The database and the app agree on which rating applies.
+    const h18 = (par: number) => card().map((h) => (h.id === 'h18' ? { ...h, par } : h));
+    for (const played of [h18(4), h18(5), h18(5).slice(0, 9), h18(5).slice(9)]) {
+      const sql = await one<{ rating: number; slope: number; par: number }>(ids[OWNER]!, 'select rating::float rating, slope, par from press.rating_for($1::jsonb, $2::jsonb)', [JSON.stringify(tee), JSON.stringify(played)]);
+      const app = ratingFor(tee, played)!;
+      expect(sql).toEqual({ rating: app.rating, slope: app.slope, par: app.par });
+    }
+
+    const players = [{ pid: 'p1', kind: 'member', member_id: mem[OWNER] }, { pid: 'p2', kind: 'guest', name: 'Gus', index: 17.9 }];
+    await expect(start(ids[OWNER]!, { id: R1, layout_id: gold, scope: 'all', players })).rejects.toThrow('Say whether hole 18 plays as par 4 or par 5 today');
+    await start(ids[OWNER]!, { id: R1, layout_id: gold, scope: 'all', players, par_choices: { h18: 4 } });
+    const ch = async () => (await state(ids[OWNER]!, R1)).participants.map((p: any) => p.courseHandicap);
+    // 12.4 x 137/113 + (70.8 - 71) = 14.83 -> 15; 17.9 x 137/113 - 0.2 = 21.50 -> 22
+    expect(await ch()).toEqual([15, 22]);
+    await q(ids[OWNER]!, 'select press.choose_par($1, $2, $3, $4)', [R1, 'h18', 5, 'c1']);
+    // 12.4 x 138/113 + (71.0 - 72) = 14.14 -> 14; 17.9 x 138/113 - 1 = 20.86 -> 21
+    expect(await ch()).toEqual([14, 21]);
+    // The front nine has no two-way hole: no choice needed, the normal rating.
+    await start(ids[OWNER]!, { id: R2, layout_id: gold, scope: 'front', players });
+    expect((await state(ids[OWNER]!, R2)).participants.map((p: any) => p.courseHandicap)).toEqual([7, 11]);
   });
 
   it('my rounds lists the rounds I play in, newest first', async () => {

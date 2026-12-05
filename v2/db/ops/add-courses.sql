@@ -20,7 +20,8 @@ begin
     cid := press.add_course(c ->> 'name', c ->> 'place');
     added := added + 1;
     for t in select * from jsonb_array_elements(c -> 'tees') loop
-      perform press.save_layout(cid, t ->> 'tee', t -> 'holes', (t ->> 'rating')::numeric, (t ->> 'slope')::int);
+      perform press.save_layout(cid, t ->> 'tee', t -> 'holes', (t ->> 'rating')::numeric, (t ->> 'slope')::int,
+        (t ->> 'longRating')::numeric, (t ->> 'longSlope')::int);
       tees := tees + 1;
     end loop;
   end loop;

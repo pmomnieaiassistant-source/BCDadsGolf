@@ -33,6 +33,24 @@ export function courseHandicap({ index, tee, holesPlayed }: CourseHandicapInput)
   return roundHalfUp(holesPlayed === 9 ? full / 2 : full);
 }
 
+/**
+ * The rating that applies to the holes being played, after this round's par choices. A tee with a second rating for
+ * its two-way holes uses it only when every two-way hole being played is set to its longer par; otherwise (some
+ * short, or none being played) the normal rating. Must agree with press.rating_for() in the database.
+ */
+export function ratingFor(tee: TeeRating | null, played: readonly HoleSpec[]): TeeRating | null {
+  if (!tee || !tee.long) return tee;
+  const twoWay = played.filter((h) => h.altPar != null);
+  if (!twoWay.length || !twoWay.every((h) => h.par === h.altPar)) return tee;
+  return { ...tee, rating: tee.long.rating, slope: tee.long.slope, par: tee.long.par };
+}
+
+/** Two-way holes being played that still need a choice before tee off, because the choice changes the rating. */
+export function parChoicesNeeded(tee: TeeRating | null, played: readonly HoleSpec[], unresolved: readonly string[]): HoleSpec[] {
+  if (!tee?.long) return [];
+  return played.filter((h) => h.altPar != null && unresolved.includes(h.id));
+}
+
 /** Playing handicap: course handicap x allowance %, rounded. Allowance 0..100. */
 export function playingHandicap(ch: number | null, allowancePct: number): number | null {
   if (ch === null) return null;

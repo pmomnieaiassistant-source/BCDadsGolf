@@ -54,8 +54,9 @@ A golf app for one club of friends, rebuilt from scratch as V2 (the first versio
   already made, so `create` will refuse to make a second one).
 - `V2 import rounds`: `check` (reads only) and `apply` (saves a GHIN export from `data/rounds/` as the owner's past
   rounds and index history; safe to run twice; needs Paul's yes).
-- `V2 add courses`: `check` (reads only) and `apply` (adds the courses in `data/courses/` to the club's library as the
-  owner; a course already there is left alone; needs Paul's yes).
+- `V2 add courses`: `check` (reads only), `apply` (adds the courses in `data/courses/` to the club's library as the
+  owner; a course already there is left alone) and `update` (a changed tee gets a new version; a tee the file says it
+  replaces is removed only if nothing was played or planned on it). `apply` and `update` need Paul's yes.
 - `V1 remove`: `list` (reads only) and `remove` (deletes what is left of V1; needs Paul's yes).
 
 ## Style

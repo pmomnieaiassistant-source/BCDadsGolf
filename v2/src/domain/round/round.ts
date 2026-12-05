@@ -1,7 +1,7 @@
 // The round aggregate (spec §4, §5, §7). One canonical gross per (round, participant, actual hole); games reference it.
 // Commands are pure: (round, command) -> new round. Every change bumps the revision and appends an audit event.
 // Retries with the same requestId are no-ops, so an offline outbox can resend safely.
-import { courseHandicap } from '../golf/handicap';
+import { courseHandicap, parChoicesNeeded, ratingFor } from '../golf/handicap';
 import { applyParChoices, selectScope, snapshot, validateHoles, type Scope } from '../golf/layout';
 import { emptyScore, girOf, summarize, validateScorePatch } from '../golf/scores';
 import type { HoleScore, HoleSpec, LayoutSnapshot, SubjectKind } from '../golf/types';
@@ -71,6 +71,10 @@ export function checkDraft(d: RoundDraft): Array<{ field: string; message: strin
   d.players.forEach((x) => { if (!x.name.trim()) p.push({ field: 'players', message: 'Every player needs a name.' }); });
   if (d.layout.holes.length === 9 && d.scope !== 'all') p.push({ field: 'course', message: 'A nine-hole card is played as a whole.' });
   if (!p.length) {
+    const { holes, unresolved } = applyParChoices(selectScope(d.layout.holes, d.scope), d.parChoices ?? {});
+    for (const h of parChoicesNeeded(d.layout.tee, holes, unresolved)) p.push({ field: 'course', message: twoWayMessage(h) });
+  }
+  if (!p.length) {
     const r = tryBuild(d);
     if ('error' in r) p.push({ field: 'games', message: r.error });
   }
@@ -81,11 +85,16 @@ function tryBuild(d: RoundDraft): Round | { error: string } {
   try { return startRound(d); } catch (e) { return { error: (e as Error).message }; }
 }
 
+/** Why a two-way hole must be set before tee off. */
+export const twoWayMessage = (h: HoleSpec) => `Say whether hole ${h.number} plays as par ${h.par} or par ${h.altPar} today. It changes the course rating.`;
+
 /** Create the round. Everything a later rule needs is snapshotted here (layout, indexes, course handicaps). */
 export function startRound(d: RoundDraft): Round {
   const scoped = selectScope(d.layout.holes, d.scope);
   const { holes, unresolved } = applyParChoices(scoped, d.parChoices ?? {});
-  const tee = d.layout.tee;
+  const open = parChoicesNeeded(d.layout.tee, holes, unresolved);
+  if (open.length) throw new RoundError('par', twoWayMessage(open[0]!));
+  const tee = ratingFor(d.layout.tee, holes);
   const ghosts: Record<string, GhostSource> = {};
   for (const x of d.players) {
     if (x.kind !== 'ghost') { if (x.ghost) throw new RoundError('ghost', 'Only a ghost player can have a past round.'); continue; }
@@ -152,7 +161,12 @@ export function choosePar(r: Round, actor: string, c: { requestId: string; holeI
   const base = selectScope(r.layout.holes, r.scope);
   const choices = { ...r.parChoices, [c.holeId]: c.par };
   const { holes, unresolved } = applyParChoices(base, choices);
-  return { ...r, holes, unresolved, parChoices: choices, audit: [...r.audit, { kind: 'status', requestId: c.requestId, actor, at: c.at, holeId: c.holeId, after: c.par, note: 'par' }], seen: [...r.seen, c.requestId], revision: r.revision + 1 };
+  // A tee with a second rating: the course handicaps follow the choice (the same index, the rating for the new par).
+  const tee = ratingFor(r.layout.tee, holes);
+  const participants = r.layout.tee?.long
+    ? r.participants.map((p) => ({ ...p, courseHandicap: courseHandicap({ index: p.index, tee, holesPlayed: holes.length === 9 ? 9 : 18 }) }))
+    : r.participants;
+  return { ...r, holes, unresolved, parChoices: choices, participants, audit: [...r.audit, { kind: 'status', requestId: c.requestId, actor, at: c.at, holeId: c.holeId, after: c.par, note: 'par' }], seen: [...r.seen, c.requestId], revision: r.revision + 1 };
 }
 
 export function gameContext(r: Round, g: Pick<GameInstance, 'playerIds' | 'holeIds'>): GameContext {

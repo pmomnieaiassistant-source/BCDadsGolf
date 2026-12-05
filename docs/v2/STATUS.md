@@ -1,7 +1,7 @@
 # The Press V2: build status and what needs the owner's approval
 
-Last updated: 2026-12-04. Branch `claude/confident-franklin-tpm57t`. Code in `v2/`. **Nothing here is deployed**,
-no live database has been touched, and V1 is unchanged.
+Last updated: 2026-12-05. Live app: `main` (https://thepressgolf.vercel.app/). Phase 2 infrastructure work:
+branch `claude/infra-phase-two` (nothing on it is live until the owner approves a merge). Code in `v2/`.
 
 ## How to run it
 
@@ -28,6 +28,52 @@ clean, function build clean. The phone-width walk-throughs (round from setup to 
 past rounds, notes, Home, Feed and the follow view; the Club admin screen) passed with no console errors and no
 sideways scroll.
 
+## Phase 2 (brief of 2026-12-05): review and progress
+
+The brief asks for infrastructure stability and security first, then complete competition, live scoring across
+competitions, Feed and following, a central AI service, course intelligence and assets, and contracts for future GPS
+shot tracking, while ChatGPT prepares the visual redesign. This section is the running record; it is updated with
+every change on `claude/infra-phase-two`.
+
+### Review: brief and spec against the code (2026-12-05)
+
+| Brief item | What the code had | Gap and plan |
+|---|---|---|
+| Account-specific storage and queues | One IndexedDB database (`press2-server`) for every account on a phone; sign-out left it all in place; the round setup draft was one shared key | **Fixed on the branch**: one database per sign-in account, old database adopted only by its owner, per-member setup drafts |
+| Safe sign-out and account switching | No sign-out button in the app (only on the Suspended screen); no change password; no "sign out everywhere" | **Fixed on the branch**: Home → Account with sign out, sign out on every device, change password (checks the current one); unsent scores are kept for that account and sent on its next sign-in |
+| Two phones scoring the same round | Last change won silently per hole (`p_expected` never sent) | **Fixed on the branch**: a change carries what the phone saw; the server refuses one made on top of another phone's newer value; the round shows both values and the golfer chooses |
+| Failed and interrupted sync | Refused changes were set aside but never shown; retries only on "online" or returning to the app | **Fixed on the branch**: the round shows what is waiting (Send now) and what was refused (with the reason); background resend every 20 s; a weak-signal test proves every score lands exactly once |
+| Duplicate submissions | Request ids on every change, deduplicated by the server | Was already sound; now proven under lost replies |
+| Server-side authorization | Every member write is a checked `press.*` function; row level security on every table | Sound. A read-only security review is added to the `V2 database` job (`list`) to compare with the live project |
+| Supabase security advisor | Not reviewed | Local review (below). The live advisor list needs the `list` run once the job change is on `main` |
+| Automated tests on pull requests | `V2 build and test` ran by hand only; the browser walk-through did not fail on errors | **Fixed on the branch**: runs on every pull request and on `main`, with the browser walk-through, which now fails on a console error or sideways scroll; Vercel's build runs the unit tests first |
+| One round, many competitions | Challenges and championship fixtures already use the golfer's ordinary round (declare a round; `reuseRound` term); side games run on the same gross | Tournament matches are still entered by hand: next, a tournament singles match becomes a linked challenge so its result is worked out from the rounds (as championship fixtures are). Team formats (four-ball, foursomes, scramble) need team scoring in the round engine |
+| Ghost players | Specific round, random from N most recent, random from N with the most recorded data; historical index; seeded; revealed hole by hole; shareable flag | Missing: random from the best recent scores, data-weighted draw, stroke allowance setting, server ghost pool for hole-by-hole imported rounds |
+| Simulated opponents | Not present | Contract and a switched-off flag, enforced on the server, to be added |
+| Games framework | Eight formats; games can start mid-round on chosen holes | Missing: best ball, alternate shot, scramble, rotating partners, points games; quick scopes ("back nine", "remaining", "next three") in the add-game sheet |
+| Asynchronous concealment | Sealed rounds excluded from every read (`can_view_round`), the opponent's card released hole by hole by the server | Sound; to add: a recursive sentinel test over every member-facing read, and the stage-reveal contract (on the green, lying three) without a score |
+| Cross-course fairness | Deterministic pairing, versioned (`press-xc-1`), unrated courses refused for net play | Missing: the fairness simulation (thousands of matches) and its report |
+| Championships | Round-robin, weekly windows, 9 or 18, points, playoffs top 2/4/8, best of 3, forfeits by the organiser | Missing: several regular-season cycles, extensions, archives view, tiebreak options |
+| Feed and following | Club rounds, live and finished; flag off | Missing: competition events, follows, chat, comments, reactions, notifications, records |
+| AI service | Removed with V1 | To build: one server function with providers (Anthropic first, a fake one for tests), task settings, validation, limits, usage log, switches enforced on the server; off until the owner approves |
+| Course intelligence and assets | Course, tees, layouts with versions | To build: assets, geometry revisions, enrichment tasks, provenance and review tables and contracts |
+| GPS shot tracking | Not present | Contract only (types and table design), no location collection |
+| Design lab | Rounds, chase, cross-course, compete, season, feed, auth, club | To extend with the brief's full list and a handoff document |
+
+### Security review (local copy of every migration, 2026-12-05)
+
+- 48 privileged (`security definer`) functions in `press`; every one has a fixed `search_path`. 45 can be run by
+  signed-in accounts on purpose: each starts with `press.require_member()` (or an admin check) and acts only within
+  the caller's club. Supabase's advisor flags these as "security definer function executable by authenticated";
+  that is intentional here (it is how every write is checked), not a fault.
+- Signed-out visitors can run exactly one function, `invitation_status(token)`, which answers only for a valid
+  64-character invitation token (the invitation screen needs it before sign-in).
+- Every `press` table has row level security on. Tables with no policy at all (`ghost_cards`, `journal_notes`,
+  `matches`, `past_rounds`, `round_requests`, `round_seals`, `seasons`, `tournaments`) are reachable only through
+  checked functions or the server functions; the advisor lists them as "RLS enabled, no policy", which is intended.
+- Signed-in accounts may `select` 14 tables, each filtered by a policy; no table is granted to signed-out visitors.
+- To do: run the job's read-only review against the live project once it is on `main`, and record the result here.
+
 ## What is built
 
 | Area | Where | State |
@@ -53,9 +99,9 @@ sideways scroll.
 | Home: profile, handicap index history, your stats (18 and 9 holes counted apart, partial rounds not averaged), round history with year and course filters, round detail | `src/screens/Home.tsx` | Done |
 | Private round notes (a pencil on the Hole screen and a Notes tab; only you can read them; they queue with no signal) | `src/components/Journal.tsx` | Done; typed notes only (the AI reading of notes is a later step, flag off) |
 | Feed: club rounds, live and finished, with a read-only follow view | `src/screens/Feed.tsx` | Done; **flag off**. Private rounds and sealed matches never appear |
-| Ghost player from a past round (pool with reasons, seeded draw, read-only, revealed hole by hole) | `src/domain/ghost`, setup | Done; **flag off** |
-| Compete: challenge inbox, offer, counter, accept, declare, sealed chase, cross-course card | `src/screens/Compete.tsx`, `Match.tsx` | Done; **flag off** |
-| Season standings, fixtures and knockout bracket | `src/domain/competition`, `src/screens/Season.tsx` | Engines and views done; **flag off** |
+| Ghost player from a past round (pool with reasons, seeded draw, read-only, revealed hole by hole) | `src/domain/ghost`, setup | **Live** (switched on 2026-12-04) |
+| Compete: challenge inbox, offer, counter, accept, declare, sealed chase, cross-course card | `src/screens/Compete.tsx`, `Match.tsx` | **Live** (switched on 2026-12-04) |
+| Season standings, fixtures and knockout bracket | `src/domain/competition`, `src/screens/Season.tsx` | **Live** (part of Championships) |
 | Design lab with made-up golfers | `#/design-lab` (dev builds only) | Every screen above in its states |
 
 Feature flags (`src/app/flags.ts`): **on** (owner's yes, 2026-12-04): challenges, sealed matches, cross-course matches
@@ -73,7 +119,8 @@ Feature flags (`src/app/flags.ts`): **on** (owner's yes, 2026-12-04): challenges
 ## Known limits
 
 - The ghost's random draw is seeded on the phone. Fine for friendly play; a challenge never uses it.
-- If two phones change the same hole at once, the last one wins. Every change is kept in the audit history.
+- If two phones change the same hole at once, the last one wins (live today). Every change is kept in the audit
+  history. Fixed on `claude/infra-phase-two` (the golfer chooses), waiting for the owner's yes.
 - The server's ghost pool uses app rounds only; past rounds added by hand are ghosts on the phone backend only.
 - A sealed match's first poster can reopen their round. The sealed card they posted is what the match uses.
 - The course editor does not take a two-way hole or a second rating yet; those come in through `data/courses/`.
@@ -128,6 +175,16 @@ Done (each approved in the chat on 2026-12-04):
   `compete` redeployed, and `V2 add courses` update run: Eastward Ho!'s seven tees got a new version with the 4/5
   18th, and the separate "Black (par 72)" and "Blue (par 72)" tees were removed (nothing had been played on them).
   Library now: 13 courses, 84 tees.
+
+Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-two`), one at a time:
+- **A. Merge the branch to `main`.** Vercel rebuilds the app: each account gets its own storage on the phone, the
+  Account card (sign out, sign out everywhere, change password), the waiting and refused changes bar on the round,
+  and tests on every pull request. Nothing in the database changes. The two-phone check stays off until B.
+- **B. Apply migration `20270101090000_score_conflicts.sql`** with the `V2 database` job (rehearse first). It replaces
+  `press.set_score` with a version that refuses a change made on top of another phone's newer value. Old phones that
+  do not send what they saw keep working as today. No data changes; it can be undone by a later file.
+- **C. Require the `V2 build and test` check before anything merges to `main`** (a GitHub repository setting).
+- **D. Run `V2 database` in `list` mode** after A, to record the live security advisor findings here (reads only).
 
 Waiting, one at a time:
 1. The owner sets a password from the email and signs in.

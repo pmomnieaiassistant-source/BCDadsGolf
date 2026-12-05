@@ -288,7 +288,8 @@ export function toCall(roundId: string, c: SyncCommand): [string, Record<string,
         id: d.id, layout_id: d.layout.layoutId, scope: d.scope, par_choices: d.parChoices ?? {}, play_date: d.playDate, time_zone: d.timeZone, visibility: d.visibility ?? 'private',
         players: d.players.map((p) => p.kind === 'member' ? { pid: p.id, kind: 'member', member_id: p.memberId }
           : p.kind === 'guest' ? { pid: p.id, kind: 'guest', name: p.name, index: p.index }
-          : { pid: p.id, kind: 'ghost', ghost_round: p.ghost?.roundId, ghost_member: p.ghost?.ownerId }),
+          : { pid: p.id, kind: 'ghost', ...(p.ghost?.source === 'import_holes' ? { ghost_past: p.ghost.roundId } : { ghost_round: p.ghost?.roundId, ghost_member: p.ghost?.ownerId }),
+              ...(p.ghost?.strokes ? { ghost_strokes: p.ghost.strokes } : {}), ...(p.ghost ? { ghost_draw: { policy: p.ghost.policy, seed: p.ghost.seed } } : {}) }),
         games: (d.games ?? []).map((g) => ({ game_id: g.id, format_id: g.formatId, ruleset: formatById(g.formatId)?.rulesetVersion ?? g.formatId, settings: g.settings ?? {}, player_ids: g.playerIds, ...(g.holeIds ? { hole_ids: g.holeIds } : {}) })),
       } }];
     }

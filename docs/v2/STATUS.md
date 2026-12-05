@@ -48,7 +48,7 @@ every change on `claude/infra-phase-two`.
 | Supabase security advisor | Not reviewed | Local review (below). The live advisor list needs the `list` run once the job change is on `main` |
 | Automated tests on pull requests | `V2 build and test` ran by hand only; the browser walk-through did not fail on errors | **Fixed on the branch**: runs on every pull request and on `main`, with the browser walk-through, which now fails on a console error or sideways scroll; Vercel's build runs the unit tests first |
 | One round, many competitions | Challenges and championship fixtures already use the golfer's ordinary round (declare a round; `reuseRound` term); side games run on the same gross | Tournament matches are still entered by hand: next, a tournament singles match becomes a linked challenge so its result is worked out from the rounds (as championship fixtures are). Team formats (four-ball, foursomes, scramble) need team scoring in the round engine |
-| Ghost players | Specific round, random from N most recent, random from N with the most recorded data; historical index; seeded; revealed hole by hole; shareable flag | Missing: random from the best recent scores, data-weighted draw, stroke allowance setting, server ghost pool for hole-by-hole imported rounds |
+| Ghost players | Specific round, random from N most recent, random from N with the most recorded data; historical index; seeded; revealed hole by hole; shareable flag | **Done on the branch**: random from the n best totals of the last 20 rounds, a draw where rounds with more detail are more likely (weight 1 + 3 x share of holes with stats), pool size 3/5/10/20, agreed extra strokes for the ghost (-18 to 18, on its course handicap, kept through a par change), a golfer's own hole-by-hole past rounds in the server's pool (never someone else's; total-only rounds never), and the way the ghost was chosen kept with the round. Migration `20270101100000_ghost_choices.sql` (not applied); the extra-strokes box stays hidden (`ghostExtraStrokes` off) until it is |
 | Simulated opponents | Not present | Contract and a switched-off flag, enforced on the server, to be added |
 | Games framework | Eight formats; games can start mid-round on chosen holes | Missing: best ball, alternate shot, scramble, rotating partners, points games; quick scopes ("back nine", "remaining", "next three") in the add-game sheet |
 | Asynchronous concealment | Sealed rounds excluded from every read (`can_view_round`), the opponent's card released hole by hole by the server | Sound; to add: a recursive sentinel test over every member-facing read, and the stage-reveal contract (on the green, lying three) without a score |
@@ -184,6 +184,9 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
   `press.set_score` with a version that refuses a change made on top of another phone's newer value. Old phones that
   do not send what they saw keep working as today. No data changes; it can be undone by a later file.
 - **C. Require the `V2 build and test` check before anything merges to `main`** (a GitHub repository setting).
+- **B2. Apply migration `20270101100000_ghost_choices.sql`** (with B, one job run). Adds three columns to the round's
+  players (a past round of your own as the ghost's source, extra strokes, how it was chosen) and updates tee off, the
+  par change, the round read and the ghost pool. Existing rounds are unchanged. Then switch on `ghostExtraStrokes`.
 - **D. Run `V2 database` in `list` mode** after A, to record the live security advisor findings here (reads only).
 
 Waiting, one at a time:

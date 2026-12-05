@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { harbor, harborHoles } from '../../src/domain/fixtures/courses';
-import { chooseGhost, eligiblePool, ghostLabel, GhostError, type PastRound } from '../../src/domain/ghost/ghost';
+import { candidates, checkGhostStrokes, chooseGhost, describeDraw, drawWeights, eligiblePool, ghostLabel, GhostError, pickWeighted, policyFor, type PastRound } from '../../src/domain/ghost/ghost';
 import { applyCommand } from '../../src/data/local';
 import { gameResult, grossFor, participantSummary, startRound } from '../../src/domain/round/round';
 import { catalog } from '../../src/domain/games/registry';
@@ -70,5 +70,70 @@ describe('a round with a ghost', () => {
     const r = r0();
     const list = catalog({ holes: r.holes, players: [{ id: 'a', name: 'A', kind: 'member', courseHandicap: 1 }, { id: 'b', name: 'B', kind: 'member', courseHandicap: 1 }, { id: 'g', name: 'G', kind: 'ghost', courseHandicap: 1 }], mode: { asynchronous: false, crossCourse: false } });
     expect(list.find((x) => x.format.id === 'wolf')!.reasons[0]).toContain('ghost');
+  });
+});
+
+describe('more ways to choose a ghost (Phase 2)', () => {
+  // Six rounds on the same card, oldest first; each is par everywhere plus `extra` strokes on the first hole.
+  const plus = (extra: number) => card((p, i) => (i === 0 ? p + extra : p));
+  const six = [
+    past('r1', { playDate: '2026-04-01', gross: plus(0) }), // the best total, but too old for "the last 4"
+    past('r2', { playDate: '2026-05-01', gross: plus(5) }),
+    past('r3', { playDate: '2026-06-01', gross: plus(2) }),
+    past('r4', { playDate: '2026-07-01', gross: plus(1) }),
+    past('r5', { playDate: '2026-08-01', gross: plus(7) }),
+    past('r6', { playDate: '2026-09-01', gross: plus(3) }),
+  ];
+  it('best recent: the n lowest totals for these holes among the most recent rounds', () => {
+    // last 4 = r6 (+3), r5 (+7), r4 (+1), r3 (+2); best two = r4 then r3
+    expect(candidates(six, { kind: 'random_best_scores', n: 2, of: 4 }, ids).map((r) => r.id)).toEqual(['r4', 'r3']);
+    // over the whole set the oldest round is the best
+    expect(candidates(six, { kind: 'random_best_scores', n: 1, of: 20 }, ids).map((r) => r.id)).toEqual(['r1']);
+    // only the holes being played count: on hole 2 to 18 they are all level, so the most recent come first
+    expect(candidates(six, { kind: 'random_best_scores', n: 2, of: 20 }, ids.slice(1)).map((r) => r.id)).toEqual(['r6', 'r5']);
+    const g = chooseGhost(six, { kind: 'random_best_scores', n: 2, of: 4 }, 'seed', harborHoles);
+    expect(['r4', 'r3']).toContain(g.roundId);
+    expect(g.candidates).toEqual(['r4', 'r3']);
+  });
+  it('detail counts more: weight 1 + 3 x coverage, drawn with one seeded number', () => {
+    const three = [past('x', { playDate: '2026-09-03', statsCoverage: 0 }), past('y', { playDate: '2026-09-02', statsCoverage: 0.5 }), past('z', { playDate: '2026-09-01', statsCoverage: 1 })];
+    const c = candidates(three, { kind: 'weighted_recent', n: 3 });
+    expect(c.map((r) => r.id)).toEqual(['x', 'y', 'z']);
+    // weights 1, 2.5, 4 out of 7.5
+    const w = drawWeights(c, { kind: 'weighted_recent', n: 3 });
+    expect(w.map((x) => Math.round(x * 7.5 * 1000) / 1000)).toEqual([1, 2.5, 4]);
+    expect([0, 0.13, 0.14, 0.46, 0.47, 0.99].map((u) => pickWeighted(w, u))).toEqual([0, 0, 1, 1, 2, 2]);
+    // every other policy is an even draw
+    expect(drawWeights(c, { kind: 'random_recent', n: 3 })).toEqual([1 / 3, 1 / 3, 1 / 3]);
+    // the same seed still gives the same round
+    const a = chooseGhost(three, { kind: 'weighted_recent', n: 3 }, 'k', harborHoles);
+    expect(chooseGhost(three, { kind: 'weighted_recent', n: 3 }, 'k', harborHoles).roundId).toBe(a.roundId);
+  });
+  it('a pool size is kept between 1 and 50', () => {
+    expect(candidates(six, { kind: 'random_recent', n: 0 }).length).toBe(1);
+    expect(candidates(six, { kind: 'random_recent', n: 500 }).length).toBe(6);
+    expect(policyFor('random_best_scores', 5)).toEqual({ kind: 'random_best_scores', n: 5, of: 20 });
+    expect(policyFor('specific', 5, 'r2')).toEqual({ kind: 'specific', roundId: 'r2' });
+  });
+  it('says what the draw is made from before it is made', () => {
+    expect(describeDraw({ kind: 'random_best_scores', n: 3, of: 20 }, 3)).toBe('One of the 3 best totals for these holes from the last 20 rounds, drawn once.');
+    expect(describeDraw({ kind: 'random_recent', n: 5 }, 1)).toBe('The most recent round, drawn once.');
+    expect(describeDraw({ kind: 'weighted_recent', n: 5 }, 0)).toBe('No round fits.');
+  });
+  it('extra strokes for the ghost go on its course handicap, frozen at tee off', () => {
+    expect(checkGhostStrokes('')).toBe(0);
+    expect(checkGhostStrokes('-4')).toBe(-4);
+    expect(() => checkGhostStrokes(19)).toThrow(GhostError);
+    expect(() => checkGhostStrokes(2.5)).toThrow('whole number');
+    const g = chooseGhost(six, { kind: 'specific', roundId: 'r4' }, 's', harborHoles, 3);
+    expect(g.strokes).toBe(3);
+    expect(chooseGhost(six, { kind: 'specific', roundId: 'r4' }, 's', harborHoles).strokes).toBeUndefined();
+    const base = { id: 'r', createdBy: 'me', createdAt: T, playDate: '2027-05-01', timeZone: 'UTC', layout: harbor, scope: 'all' as const };
+    const players = (ghost: typeof g) => [{ id: 'p1', kind: 'member' as const, name: 'Me', memberId: 'me', index: 9.8 }, { id: 'g', kind: 'ghost' as const, name: 'Kev', index: 9.8, ghost }];
+    // index 9.8 on Blue 71.2 / 130, par 72: 9.8 x 130 / 113 + (71.2 - 72) = 10.47 -> 10
+    const r = startRound({ ...base, players: players(g) });
+    expect(r.participants.map((p) => p.courseHandicap)).toEqual([10, 13]);
+    const fewer = startRound({ ...base, players: players(chooseGhost(six, { kind: 'specific', roundId: 'r4' }, 's', harborHoles, -12)) });
+    expect(fewer.participants[1]!.courseHandicap).toBe(-2);
   });
 });

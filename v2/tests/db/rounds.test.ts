@@ -222,6 +222,10 @@ describe.skipIf(!hasPg)('rounds on the server', () => {
     expect((await state(ids[OWNER]!, R1)).games.map((g: any) => g.formatId)).toEqual(['fourball']);
   });
 
+  it('the server refuses a simulated opponent or any unknown kind of player', async () => {
+    await expect(start(ids[OWNER]!, { id: R3, layout_id: layout, players: [{ pid: 'me', kind: 'member', member_id: mem[OWNER] }, { pid: 'sim', kind: 'simulated', index: 12 }] })).rejects.toThrow('Unknown kind of player');
+  });
+
   it('a two-way hole with a second rating: needed at tee off, picks the rating, and a change moves course handicaps', async () => {
     const course = (await one<{ id: string }>(ids[OWNER]!, 'select id from press.courses')).id;
     await expect(q(ids[OWNER]!, `select press.save_layout($1, 'Gold', $2::jsonb, 70.8, 137, 71.0)`, [course, JSON.stringify(card())])).rejects.toThrow('second rating and its slope');

@@ -17,6 +17,7 @@ import { ghostLabel } from '../domain/ghost/ghost';
 import { NoteFab, NotesTab } from '../components/Journal';
 import { SyncBar } from '../components/SyncBar';
 import { ScanCard } from '../components/ScanCard';
+import { SayScores } from '../components/SayScores';
 import { GuestCards } from '../components/GuestCards';
 import { useLedger } from '../data/ledger';
 import { RoundMoney } from './Money';
@@ -173,6 +174,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
           </section>
         );
       })}
+      {live && !guest && <SayScores r={r} meId={meId} hole={hole} send={send} />}
       <div className="holenav">
         <button className="btn quiet" disabled={idx === 0} onClick={() => goHole(r.holes[idx - 1])}>‹ Hole {r.holes[idx - 1]?.number ?? ''}</button>
         {idx < r.holes.length - 1

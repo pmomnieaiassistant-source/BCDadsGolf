@@ -62,6 +62,26 @@ export function labScan(r: Round): ScanResult {
   const reads = golfers.flatMap((p, i) => r.holes.slice(0, -1).map((h, j) => ({ pid: p.id, holeId: h.id, hole: h.number, gross: h.par + ((i + j) % 3 === 0 ? 1 : 0), sure: !(i === 0 && j === 4) })));
   return { reads, unmatched: ['Robin G.'], unreadable: golfers.length, dropped: 0 };
 }
+/** A pretend reading of scores said out loud, for the lab only: "I" is the lab golfer; a first name followed by a
+ *  number (digits or a word) or par/birdie/bogey within three words gives that golfer's score on the hole. */
+export function labSaid(r: Round, hole: number | null, text: string, me: string): ScanResult {
+  const W: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+  const P: Record<string, number> = { par: 0, birdie: -1, bogey: 1, double: 2, eagle: -2 };
+  const h = r.holes.find((x) => x.number === hole);
+  if (!h) return { reads: [], unmatched: [], unreadable: 0, dropped: 0 };
+  const t: string[] = text.toLowerCase().match(/[a-z]+|\d+/g) ?? [];
+  const reads: ScanResult['reads'] = [];
+  for (const p of r.participants.filter((x) => x.kind !== 'ghost')) {
+    const key = p.memberId === me ? 'i' : p.name.split(' ')[0]!.toLowerCase();
+    const at = t.indexOf(key);
+    if (at < 0) continue;
+    for (const w of t.slice(at + 1, at + 5)) {
+      const g = /^\d+$/.test(w) ? Number(w) : W[w] ?? (P[w] !== undefined ? h.par + P[w]! : null);
+      if (g) { reads.push({ pid: p.id, holeId: h.id, hole: h.number, gross: g, sure: true }); break; }
+    }
+  }
+  return { reads, unmatched: [], unreadable: 0, dropped: 0 };
+}
 /** States the scan button handles: switched off (no button), scans left, none left today. */
 export const AI_SCAN_STATES = { off: null, ready: { scan: { on: true, left: 20 } }, usedUp: { scan: { on: true, left: 0 } } };
 /** The plain errors the AI service can answer with (kept equal to server/ai/service.ts by a test). */

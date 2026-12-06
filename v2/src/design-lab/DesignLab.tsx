@@ -12,7 +12,7 @@ import { CompeteLab, SeasonLab } from './CompeteLab';
 import { FeedScreen } from '../screens/Feed';
 import { ClubAdmin } from '../screens/Club';
 import { FakeAdmin } from '../data/admin';
-import { labScan, PHASE2 } from './phase2';
+import { labSaid, labScan, PHASE2 } from './phase2';
 import { AiCtx, FakeAi } from '../data/ai';
 import { GuestScorecard, TourGuestPage } from '../app/GuestApp';
 import { MoneyLab } from './MoneyLab';
@@ -115,7 +115,7 @@ export function DesignLab({ route }: { route: string[] }) {
 
 /** A pretend AI service per fixture: the card scan reads a made-up card for that fixture's round. */
 const labAis: Record<string, FakeAi> = {};
-const labAi = (fx: string) => (labAis[fx] ??= new FakeAi(() => labScan(FIXTURES[fx]!.round()), 20, 1200));
+const labAi = (fx: string) => (labAis[fx] ??= new FakeAi(() => labScan(FIXTURES[fx]!.round()), 20, 1200, (_id, hole, text) => labSaid(FIXTURES[fx]!.round(), hole, text, LAB_ME.id)));
 
 function LabRound({ fx, tab, arg }: { fx: string; tab: string; arg?: string }) {
   return <RoundScreen id="lab-round" tab={tab} arg={arg} basePath={`/design-lab/${fx}`} />;

@@ -13,6 +13,8 @@ export interface AiPort {
   status(): Promise<Record<string, AiTaskStatus> | null>;
   /** Read a photo of the paper card. Nothing is saved by this call. */
   scan(roundId: string, photo: CardPhoto): Promise<ScanResult>;
+  /** Turn scores said out loud (as text) into reads to check. Nothing is saved by this call. */
+  voice(roundId: string, hole: number | null, text: string): Promise<ScanResult>;
 }
 
 export const AiCtx = createContext<AiPort | null>(null);
@@ -41,13 +43,24 @@ export function remoteAi(cfg: { url: string; publishableKey: string; token(): Pr
       if (!j.output || !Array.isArray(j.output.reads)) throw new RpcError('server', 'The answer did not come back in a form the app can trust. Try again.', true);
       return j.output;
     },
+    async voice(roundId, hole, text) {
+      const j = (await call({ action: 'run', task: 'voice', input: { roundId, hole, text } })) as { output?: ScanResult };
+      if (!j.output || !Array.isArray(j.output.reads)) throw new RpcError('server', 'The answer did not come back in a form the app can trust. Try again.', true);
+      return j.output;
+    },
   };
 }
 
 /** A stand-in for the design lab and the walk-through: answers from a script, after a short wait. */
 export class FakeAi implements AiPort {
-  constructor(private answer: (roundId: string) => ScanResult | Error, private left = 20, private waitMs = 300) {}
-  async status() { return { scan: { on: true, left: this.left } }; }
+  constructor(private answer: (roundId: string) => ScanResult | Error, private left = 20, private waitMs = 300, private said?: (roundId: string, hole: number | null, text: string) => ScanResult | Error) {}
+  async status() { return { scan: { on: true, left: this.left }, ...(this.said ? { voice: { on: true, left: this.left } } : {}) }; }
+  async voice(roundId: string, hole: number | null, text: string) {
+    await new Promise((r) => setTimeout(r, this.waitMs));
+    const a = this.said ? this.said(roundId, hole, text) : new Error('This is switched off.');
+    if (a instanceof Error) throw a;
+    return a;
+  }
   async scan(roundId: string) {
     await new Promise((r) => setTimeout(r, this.waitMs));
     if (this.left <= 0) throw new RpcError('invalid', 'That is all for today. Try again tomorrow.', false);

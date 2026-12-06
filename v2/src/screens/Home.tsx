@@ -1,5 +1,7 @@
 // Home (spec §15): name and handicap index (with its history), honest stats over app rounds and imported ones,
 // and the full round history with filters. Stats say how many rounds or holes they cover.
+import { MoneyCard, MoneyRoutes, type ContextPeople } from './Money';
+import { useLedger } from '../data/ledger';
 import { useMemo, useState } from 'react';
 import { useApi, useLoad } from '../app/backend';
 import { go } from '../app/router';
@@ -22,8 +24,10 @@ async function loadHistory(api: PressBackend, meId: string) {
   return { items: filterHistory(items, {}), imports };
 }
 
-export function HomeScreen({ route, admin }: { route: string[]; admin?: AdminPort }) {
+export function HomeScreen({ route, admin, contextPeople }: { route: string[]; admin?: AdminPort; contextPeople?: ContextPeople }) {
   const { me } = useApi();
+  const ledger = useLedger();
+  if (route[0] === 'money' && ledger && contextPeople) return <MoneyRoutes port={ledger} route={route.slice(1)} contextPeople={contextPeople} />;
   if (route[0] === 'club' && admin && (me.role === 'owner' || me.role === 'admin')) return <ClubAdmin admin={admin} />;
   if (route[0] === 'history' && route[1]) return <HistoryDetail id={route[1]} />;
   if (route[0] === 'history') return <HistoryList />;
@@ -32,6 +36,7 @@ export function HomeScreen({ route, admin }: { route: string[]; admin?: AdminPor
 
 function HomeMain({ admin }: { admin?: AdminPort }) {
   const { api, me, setMe } = useApi();
+  const ledger = useLedger();
   const hist = useLoad(() => loadHistory(api, me.id), [api, me.id]);
   const timeline = useLoad(() => api.indexHistory(), [api, me.index]);
   const [name, setName] = useState(me.name);
@@ -54,6 +59,7 @@ function HomeMain({ admin }: { admin?: AdminPort }) {
     <main>
       <Top />
       <h1>Home</h1>
+      {ledger && <MoneyCard port={ledger} />}
       <div className="card">
         <label className="field"><span>Your name</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} /></label>
         <label className="field"><span>Handicap index</span><input value={idx} inputMode="decimal" placeholder="No handicap" onChange={(e) => setIdx(e.target.value)} /></label>

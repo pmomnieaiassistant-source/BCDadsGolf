@@ -122,7 +122,7 @@ export function NewChampionship({ env }: { env: SeasonEnv }) {
       {plan.length > 0 && <SchedulePreview plan={plan} config={c} name={env.name} />}
       {msg && <p className="problem" role="alert">{msg}</p>}
       <button className="btn primary block" disabled={busy || problems.length > 0} onClick={publish}>{busy ? 'Publishing…' : 'Publish the championship'}</button>
-      <p className="small muted">Publishing sets up every match in the golfers’ Compete inbox. For fun and bragging rights only: there is no money in The Press.</p>
+      <p className="small muted">Publishing sets up every match in the golfers’ Compete inbox.</p>
     </main>
   );
 }

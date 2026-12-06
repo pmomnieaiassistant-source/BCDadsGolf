@@ -1,4 +1,4 @@
-// The first game formats. Each is a pure function of (settings, scope, players, gross, events). No money: points only.
+// The first game formats. Each is a pure function of (settings, scope, players, gross, events). Points only; a stake turns points into money in src/domain/ledger.
 import { absoluteStrokes, allocateStrokes, playingHandicap, relativeStrokes } from '../golf/handicap';
 import { progress, statusLabel, type Comparison } from '../golf/match';
 import type { HoleSpec } from '../golf/types';

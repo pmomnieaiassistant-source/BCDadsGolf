@@ -14,6 +14,9 @@ import { commitChaseHole, newSession, sealFirstCard, viewFor, CommandError, type
 import type { HoleSpec, LayoutSnapshot, TeeRating } from '../src/domain/golf/types';
 import { summarize } from '../src/data/compete';
 import { summaryOf } from '../src/data/tournaments';
+import { gameResult, type Round } from '../src/domain/round/round';
+import { formatById } from '../src/domain/games/registry';
+import { gameNet, LedgerError } from '../src/domain/ledger/ledger';
 
 export interface Sql { q<T = Record<string, unknown>>(sql: string, args?: unknown[]): Promise<T[]> }
 export interface Deps { service: Sql; asUser: Sql; authUid: string; now(): string; uuid(): string }
@@ -42,7 +45,8 @@ export type CompeteCommand =
   | { action: 'tour_update'; requestId: string; tournamentId: string; plan: TourPlan }
   | { action: 'tour_result'; requestId: string; tournamentId: string; matchId: string; winner: 0 | 1 | null; label: string }
   | { action: 'tour_correct'; requestId: string; tournamentId: string; matchId: string; result: { winner: 0 | 1 | null; label: string } | null; reason: string }
-  | { action: 'tour_link'; requestId: string; tournamentId: string; matchId: string; roundId: string | null; guestPids?: Record<string, string> };
+  | { action: 'tour_link'; requestId: string; tournamentId: string; matchId: string; roundId: string | null; guestPids?: Record<string, string> }
+  | { action: 'ledger_post'; roundId: string };
 export type TourPlan = Pick<T.Tournament, 'name' | 'startDate' | 'endDate' | 'teams' | 'sessions' | 'guests'>;
 
 export class CompeteError extends Error { constructor(public code: 'forbidden' | 'conflict' | 'invalid' | 'state' | 'not_found', msg: string) { super(msg); } }
@@ -63,6 +67,7 @@ export async function compete(d: Deps, cmd: CompeteCommand): Promise<unknown> {
     if (e instanceof CommandError) throw new CompeteError(e.code, e.message);
     if (e instanceof S.SeasonError) throw new CompeteError(e.code, e.message);
     if (e instanceof T.TournamentError) throw new CompeteError(e.code, e.message);
+    if (e instanceof LedgerError) throw new CompeteError('invalid', e.message);
     throw e;
   }
 }
@@ -114,6 +119,7 @@ async function run(d: Deps, me: Member, cmd: CompeteCommand): Promise<unknown> {
     }
     case 'tour_view': return refreshTour(d, me, cmd.tournamentId);
     case 'tour_link': return tourLink(d, me, cmd);
+    case 'ledger_post': return ledgerPost(d, me, cmd.roundId);
     case 'tour_update': await checkGolfers(d, me, cmd.plan); return mutateTour(d, me, cmd.tournamentId, (t) => T.update(t, me.id, { requestId: cmd.requestId, at, ...cmd.plan }));
     case 'tour_result': return mutateTour(d, me, cmd.tournamentId, (t) => T.record(t, me.id, { requestId: cmd.requestId, matchId: cmd.matchId, winner: cmd.winner, label: cmd.label, at }));
     case 'tour_correct': return mutateTour(d, me, cmd.tournamentId, (t) => T.correct(t, me.id, { requestId: cmd.requestId, matchId: cmd.matchId, result: cmd.result, reason: cmd.reason, at }));
@@ -475,4 +481,38 @@ async function refreshTour(d: Deps, me: Member, id: string) {
     ? await mutateTour(d, me, id, (t) => finals.reduce((acc, f) => T.resultFromRound(acc, f.matchId, f.outcome, d.now()), t))
     : { tournament: t0, now: d.now() };
   return { ...out, live };
+}
+
+// ------------------------------------------------------------------ the money ledger: game stakes
+
+/**
+ * The money from each staked game in a finished round, worked out here from the round's own scores with the same
+ * game rules the app shows (never sent by a phone), and written with press.ledger_put_game. Safe to run again: a
+ * game already written is left alone unless its amounts changed (a corrected score), which its thread notes.
+ */
+async function ledgerPost(d: Deps, me: Member, roundId: string) {
+  const r = (await d.asUser.q<{ r: Round }>('select press.round_state($1) r', [roundId]))[0]?.r;
+  if (!r) throw new CompeteError('not_found', 'No such round.');
+  if (r.status !== 'finished') throw new CompeteError('state', 'Game money is worked out once the round is finished.');
+  const stakes = await d.service.q<{ game_id: string; cents: number }>('select game_id::text, cents from press.ledger_stakes where round_id = $1 order by game_id', [roundId]);
+  const posted: string[] = [], skipped: Array<{ gameId: string; why: string }> = [];
+  for (const s of stakes) {
+    const g = r.games.find((x) => x.id === s.game_id);
+    if (!g) continue;
+    const res = gameResult(r, g);
+    if (res.status !== 'complete') { skipped.push({ gameId: g.id, why: 'The game did not finish, so it has no result to pay out.' }); continue; }
+    const member = (pid: string) => r.participants.find((p) => p.id === pid)?.memberId ?? null;
+    if (g.playerIds.some((pid) => !member(pid))) { skipped.push({ gameId: g.id, why: 'Only games between members carry money.' }); continue; }
+    const points = Object.fromEntries(g.playerIds.map((pid) => [member(pid)!, res.points[pid] ?? 0]));
+    try {
+      const net = gameNet(g.formatId, points, s.cents);
+      const title = `${formatById(g.formatId)?.name ?? 'Game'} · ${r.layout.courseName}`.slice(0, 80);
+      await d.service.q('select press.ledger_put_game($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb)', [me.id, roundId, g.id, title, g.formatId, JSON.stringify(points), JSON.stringify(net)]);
+      posted.push(g.id);
+    } catch (e) {
+      if (!(e instanceof LedgerError)) throw e;
+      skipped.push({ gameId: g.id, why: e.message });
+    }
+  }
+  return { posted, skipped };
 }

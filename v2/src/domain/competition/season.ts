@@ -2,7 +2,7 @@
 // Pure and deterministic. Each fixture is played as an ordinary accepted challenge between its two golfers, so the
 // match itself (declaring a round, the sealed card, the chase, different courses) uses the rules in challenge.ts and
 // sealed.ts. This module only plans the season, records results once, and moves the playoffs on.
-// No stakes: there is no money field anywhere.
+// No stakes here: money between members lives in the ledger (src/domain/ledger).
 import { BYE, bracket as makeBracket, recordGame, champion, roundRobin, standings, type BracketMatch, type FinalResult, type Outcome, type PointsRule, type Row } from './schedule';
 
 export interface SeasonConfig {

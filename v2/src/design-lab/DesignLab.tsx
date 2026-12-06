@@ -15,6 +15,7 @@ import { FakeAdmin } from '../data/admin';
 import { labScan, PHASE2 } from './phase2';
 import { AiCtx, FakeAi } from '../data/ai';
 import { GuestScorecard, TourGuestPage } from '../app/GuestApp';
+import { MoneyLab } from './MoneyLab';
 import { LabLinksBackend, labGuestPort, labTourGuestPort } from './guestLab';
 
 const labAdmin = new FakeAdmin();
@@ -50,6 +51,7 @@ export function DesignLab({ route }: { route: string[] }) {
   if (fx === 'cross') return <CrossLab />;
   if (fx === 'compete') return <CompeteLab route={route.slice(1)} />;
   if (fx === 'season') return <SeasonLab />;
+  if (fx === 'money') return <MoneyLab route={route.slice(1)} />;
   if (fx === 'feed') return <FeedLab route={route.slice(1)} />;
   if (fx === 'data' && tab && PHASE2[tab]) return (
     <main><Top back="#/design-lab" title={PHASE2[tab].label} />
@@ -80,6 +82,15 @@ export function DesignLab({ route }: { route: string[] }) {
         <li><a className="row" href="#/design-lab/guest-tour/ended"><div className="grow"><div className="title">Tournament link expired</div></div>›</a></li>
       </ul>
       <p className="small muted">Sending a guest their link: open any round above, Card tab, Guests' scorecards.</p>
+      <h2>Money (made-up golfers)</h2>
+      <ul className="list card" style={{ padding: '0 14px' }}>
+        <li><a className="row" href="#/design-lab/money/start"><div className="grow"><div className="title">Home card and a round's stakes</div></div>›</a></li>
+        <li><a className="row" href="#/design-lab/money"><div className="grow"><div className="title">Money: balances, settle up, history</div></div>›</a></li>
+        <li><a className="row" href="#/design-lab/money/round/lab-round"><div className="grow"><div className="title">A round's costs and bets</div></div>›</a></li>
+        <li><a className="row" href="#/design-lab/money/e/b1"><div className="grow"><div className="title">A settled bet with its thread</div></div>›</a></li>
+        <li><a className="row" href="#/design-lab/money/add/cost/round/lab-round"><div className="grow"><div className="title">Add a cost</div></div>›</a></li>
+        <li><a className="row" href="#/design-lab/money/add/bet"><div className="grow"><div className="title">Add a bet</div></div>›</a></li>
+      </ul>
       <h2>Club</h2>
       <ul className="list card" style={{ padding: '0 14px' }}>
         <li><a className="row" href="#/design-lab/club"><div className="grow"><div className="title">Admin: invitations, requests and members</div></div>›</a></li>

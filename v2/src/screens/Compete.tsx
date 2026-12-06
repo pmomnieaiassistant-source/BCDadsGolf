@@ -166,7 +166,7 @@ export function TermsForm({ env, initial, submitLabel, onSubmit, pickOpponent }:
       {problems.map((p) => <p key={p} className="problem">{p}</p>)}
       {msg && <p className="problem" role="alert">{msg}</p>}
       <button className="btn primary block" disabled={busy || problems.length > 0 || (pickOpponent && !opp)} onClick={submit}>{busy ? 'Sending…' : submitLabel}</button>
-      <p className="small muted">For fun and bragging rights only. There is no money in The Press.</p>
+      <p className="small muted">Bets between members go in Home → Money.</p>
     </>
   );
 }

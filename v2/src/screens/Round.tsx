@@ -18,6 +18,8 @@ import { NoteFab, NotesTab } from '../components/Journal';
 import { SyncBar } from '../components/SyncBar';
 import { ScanCard } from '../components/ScanCard';
 import { GuestCards } from '../components/GuestCards';
+import { useLedger } from '../data/ledger';
+import { RoundMoney } from './Money';
 
 const grossAt = (r: Round, pid: string, holeId: string) => (r.ghosts?.[pid] ? ghostGross(r, pid, holeId) : r.scores[pid]?.[holeId]?.gross ?? null);
 const nameOf = (r: Round, p: Participant) => (r.ghosts?.[p.id] ? ghostLabel(r.ghosts[p.id]!) : p.name);
@@ -55,6 +57,7 @@ export function RoundScreen({ id, tab, arg, basePath, guestPid }: { id: string; 
   }, [api, id]);
 
   const results = useMemo(() => (r ? r.games.map((g) => ({ g, res: safeResult(r, g) })) : []), [r]);
+  const ledger = useLedger();
 
   if (r === undefined) return <main aria-busy="true"><Top back="#/play" /></main>;
   if (r === null) return <main><Top back="#/play" /><Empty title="This round is not on this phone"><p className="small">Rounds are kept on the phone that started them until the shared server is switched on.</p><a className="btn" href="#/play">Back to Play</a></Empty></main>;
@@ -77,6 +80,7 @@ export function RoundScreen({ id, tab, arg, basePath, guestPid }: { id: string; 
       {tab === 'card' && !guest && <ScanCard r={r} meId={me.id} send={send} />}
       {tab === 'card' && !guest && <GuestCards r={r} />}
       {tab === 'games' && <GamesTab r={r} meId={me.id} send={send} results={results} />}
+      {tab === 'games' && !guest && ledger && isPlayer(r, me.id) && <RoundMoney port={ledger} roundId={r.id} live={r.status === 'in_progress'} keeper={r.createdBy === me.id} games={r.games.map((g) => ({ id: g.id, formatId: g.formatId, name: formatById(g.formatId)?.name ?? 'Game', allMembers: g.playerIds.every((pid) => r.participants.some((p) => p.id === pid && p.kind === 'member' && !!p.memberId)) }))} />}
       {tab === 'standings' && <StandingsTab r={r} results={results} />}
       {tab === 'finish' && <FinishTab r={r} meId={me.id} send={send} />}
       {tab === 'journal' && !guest && isPlayer(r, me.id) && <NotesTab r={r} />}
@@ -350,7 +354,7 @@ function GamesTab({ r, meId, send, results }: { r: Round; meId: string; send: Se
           </summary>
           {Object.keys(res.points).length > 0 && <div style={{ marginTop: 10 }}>{g.playerIds.map((pid) => <div key={pid} className="lead-line"><span>{name(pid)}</span><span className="num">{res.points[pid] ?? 0} pts</span></div>)}</div>}
           {res.lines.length > 0 && <ul className="list small" style={{ marginTop: 8 }}>{res.lines.map((l, i) => <li key={i} style={{ padding: '4px 0' }}><span className="num muted" style={{ display: 'inline-block', width: 28 }}>{l.number}</span>{l.text}</li>)}</ul>}
-          <p className="small muted">{formatById(g.formatId)?.summary} Points only; no money.</p>
+          <p className="small muted">{formatById(g.formatId)?.summary}</p>
         </details>
       ))}
       {r.status === 'in_progress' && r.createdBy === meId && <button className="btn quiet" onClick={() => setAdding(true)}>Add a game</button>}

@@ -237,7 +237,7 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
    2. Merge the branch to `main`, so the app labels adjusted hole scores and keeps them out of averages.
    3. `V2 import rounds` `check` (a dry run), then `apply` with `paul-ghin.csv`: the owner's matching GHIN rounds become
       hole by hole. Each keeps its id and its score.
-10. **Live scores (built, waiting).** A score saved on one phone shows on the others in the round within about a second
+10. **Live scores (live 2026-12-06).** A score saved on one phone shows on the others in the round within about a second
     (before: within about 5 seconds). Two parts, each its own yes:
     1. Rehearse, then apply `20270101180000_live_ping` with the `V2 database` job. It adds a trigger on `press.rounds`
        that sends a ping (the round's new version number only, no score, no name) on the private channel
@@ -245,8 +245,8 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
        listen. A failed ping never stops a score being saved. Nothing is deleted or changed. Supabase Realtime must
        be on for the project (it is by default); check in Supabase if the first run shows nothing.
        **Rehearsed 2026-12-06: passed** (only this file was waiting; the project has `realtime.messages`, so the
-       listening rule was made; all rolled back).
-    2. Merge the branch to `main`. The app (`src/data/live.ts`, `watch()` in `src/data/server.ts`) opens one
+       listening rule was made; all rolled back). **Applied 2026-12-06** (recorded in `press_meta.applied_files`).
+    2. **Merged to `main` 2026-12-06.** The app (`src/data/live.ts`, `watch()` in `src/data/server.ts`) opens one
        WebSocket per watched round, and a ping makes the phone fetch the round the usual way, so sealed rounds and
        unrevealed ghost holes stay hidden by the server. The old check every 5 seconds stays as the safety net (every
        20 seconds while the live link is up). With no live link, or before step 1, nothing changes for anyone.

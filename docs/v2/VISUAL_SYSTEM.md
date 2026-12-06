@@ -2,6 +2,14 @@
 
 This is source code, not a rendering. Branch: chatgpt/press-visual-system. Based on the original approved deck and sections 3.4, 10.3 and 11.3 of THE_PRESS_V2_REBUILD_SPEC.md, plus the owner's later aged-white-paper correction. All fixtures are synthetic, no real member names or scores. No production route, flag, database, AI or scoring engine changes.
 
+## Owner priority clarification — 2026-12-05 (supersedes earlier map and GPS ambitions)
+
+- GPS shot tracking is shelved indefinitely. Do not spend development effort on it, request location permissions, or design shot-tracking controls unless the owner explicitly revives the project.
+- Accurate, bespoke illustrations of the actual hole being played are distant-future work, not a launch requirement. Pause geometry research, per-hole artwork generation and enrichment work for this purpose. Existing contracts may remain dormant; no destructive cleanup is requested.
+- Design every ordinary round screen to be complete with only existing scorecard data: hole number, par, stroke index, yardage when available, score entry, optional statistics, game status and the single green pencil. Do not reserve empty map space, show a map-loading state, or require an illustration. Generic decorative pen-and-ink golf artwork is welcome where it improves the composition; it must not be mistaken for the actual hole or crowd out scoring.
+- Preserve the approved deck's editorial aesthetic (with aged-white paper) while adapting its illustrated hole screen to this simpler requirement. Course logos and general course artwork may remain optional, never a prerequisite.
+- Focus near-term design and engineering on ordinary scoring, competitions, games, Ghost Players, reliable round-to-competition linking, and the usable club experience. The rest of the original specification is not canceled by this clarification.
+
 ## Reproduce
 From v2, run npm ci, then npm run dev. Open http://localhost:5173/visual-preview.html (or the port printed by Vite). Choose the live hole, asynchronous match, or cross-course view in the preview. npm run typecheck and npm test run the normal checks, including tests/visual/components.test.ts. The separate preview HTML is not a production build entry; do not expose it via the production router. No extra packages, remote artwork or network calls. The preview has deliberately simulated interactions and no persistence.
 
@@ -19,9 +27,9 @@ MatchStrip shows cumulative status after each released hole: AS, 1↑, 1↓, etc
 ## Integration path and enhancements for Opus
 1. Visual adapter for actual round score controls and game status using existing RoundScreen, quickScores, commands, and NoteFab; do not replace the engine.
 2. Match projection adapter using only released cells. Ensure early clinch and perspective, both course stroke indexes, allocated strokes and net values are available. Match net strokes vs net-to-par must be explicitly labeled; no client reconstruction of concealed data.
-3. Verified course art asset DTO: local/cached image, provenance, review state, optional dimensions and description; absent assets should not occupy scoring space. Preserve real course geometry.
+3. Optional general course artwork slots may use local/cached approved images. Accurate hole geometry and custom hole illustration are explicitly deferred; no screen depends on them.
 4. Round-to-many-competitions and one-tap fixture handoff will improve Play and Games cards. Keep manual game selection and existing round entry until supported.
-5. Future shot stage replay, live spectatorship, notifications and course enrichment stay gated. Never present them as currently enabled.
+5. Future shot stage replay, live spectatorship, notifications and course enrichment stay gated. GPS is shelved; exact hole illustration is distant-future work. Never present gated features as enabled.
 6. Later extend the library to sign-in, Play and setup, game sheet, tournament/season, Feed, Home, offline and error states; connect to the existing Design Lab fixtures.
 
 ## Scope and approval

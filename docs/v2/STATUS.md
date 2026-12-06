@@ -282,7 +282,7 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
        unrevealed ghost holes stay hidden by the server. The old check every 5 seconds stays as the safety net (every
        20 seconds while the live link is up). With no live link, or before step 1, nothing changes for anyone.
     There is no switch for this; it is part of scoring. Try it on a phone on mobile data with two phones in one round.
-11. **Leaving a round, one round at a time, games on the card (waiting: merge only, no database change).**
+11. **Leaving a round, one round at a time, games on the card (live 2026-12-06, owner's yes: merged as pull request #84, checks passed, live app checked; no database change).**
    - Back from a round you keep score for asks: pause it (it stays under Play), keep playing, or delete it.
    - Delete sets the round to stopped (the database status `abandoned`, through the audited status command): it
      leaves every list and never counts; its scores stay in the round's history, as every change does. The Finish

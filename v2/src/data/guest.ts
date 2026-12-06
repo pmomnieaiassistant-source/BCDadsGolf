@@ -6,6 +6,8 @@ import type { Round } from '../domain/round/round';
 import type { Course, Me, PressBackend, RoundCommand, RoundListItem } from './backend';
 import { RpcError, type Rpc } from './rpc';
 import { beforeOf, toCall } from './server';
+import type { Tournament } from '../domain/competition/tournament';
+import { matchFromRound, type FromRound, type LinkedRound } from '../domain/competition/tournamentRounds';
 
 /** What a guest's link opens: their card's id in the round, until when the link works, and the round. */
 export interface GuestView { pid: string; until: string; round: Round }
@@ -82,4 +84,46 @@ export class GuestBackend implements PressBackend {
 
   saveMe = no; courses = (): Promise<Course[]> => no(); rounds = (): Promise<RoundListItem[]> => no(); startRound = no; addCourse = no;
   imports = no; saveImport = no; removeImport = no; journal = no; saveNote = no; indexHistory = no; feed = no;
+}
+
+// ------------------------------------------------------------------ tournaments
+
+/** A guest's tournament link: #/guest/t/<token>. */
+export const tourGuestUrl = (token: string, loc: Pick<Location, 'origin' | 'pathname'> = location) => `${loc.origin}${loc.pathname}#/guest/t/${token}`;
+
+/**
+ * What a guest's tournament link opens. Member ids are swapped for labels ("member-0001"), named in `names`.
+ * rounds: for each match still being played from a round, that round's scores for the tournament's golfers only.
+ * cards: the guest's own matches that have a round, and their place in it.
+ */
+export interface TourGuestView {
+  guestId: string; until: string; tournament: Tournament; names: Record<string, string>;
+  rounds: Record<string, LinkedRound | { id: string; sealed: true }>;
+  cards: Array<{ matchId: string; session: string; roundId: string; pid: string }>;
+}
+export interface TourGuestPort { view(): Promise<TourGuestView>; round(roundId: string): GuestPort }
+
+export function remoteTourGuest(rpc: Rpc, token: string): TourGuestPort {
+  return {
+    view: () => rpc.call<TourGuestView>('tour_guest_view', { p_token: token }),
+    round: (roundId) => ({
+      view: async () => fix(await rpc.call<GuestView>('tour_guest_round', { p_token: token, p_round: roundId })),
+      score: async (holeId, patch, requestId, before) => fix(await rpc.call<GuestView>('tour_guest_set_score',
+        { p_token: token, p_round: roundId, p_hole: holeId, p_patch: patch, p_request: requestId, ...(before ? { p_before: before } : {}) })),
+    }),
+  };
+}
+
+/** How each match scored from a round stands, worked out on the phone with the same rules the club's screens use. */
+export function liveFromRounds(v: Pick<TourGuestView, 'tournament' | 'rounds'>): Record<string, FromRound | { state: 'problem'; headline: string }> {
+  const out: Record<string, FromRound | { state: 'problem'; headline: string }> = {};
+  const names: [string, string] = [v.tournament.teams[0].name, v.tournament.teams[1].name];
+  for (const s of v.tournament.sessions) for (const m of s.matches) {
+    if (m.result || !m.roundId) continue;
+    const r = v.rounds[m.roundId];
+    if (!r) continue;
+    if (r.sealed) { out[m.id] = { state: 'sealed', headline: 'Scored in a sealed round: shown once it is revealed.' }; continue; }
+    try { out[m.id] = matchFromRound(s, m, r as LinkedRound, names); } catch (e) { out[m.id] = { state: 'problem', headline: (e as Error).message }; }
+  }
+  return out;
 }

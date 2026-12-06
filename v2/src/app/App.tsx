@@ -34,7 +34,7 @@ function CompeteArea({ port, seasons, tournaments, route }: { port: CompetePort;
   if (!dir.data) return <main aria-busy="true">{dir.error && <p className="problem">{dir.error}</p>}</main>;
   const { members, courses } = dir.data;
   const name = (id: string) => (id === me.id ? 'You' : members.find((m) => m.id === id)?.name ?? 'A member');
-  return <CompeteRoutes port={port} seasons={FLAGS.championships ? seasons : undefined} tournaments={FLAGS.tournaments ? tournaments : undefined} route={route} base="#/compete" me={me.id} name={name} members={members} courses={courses} rounds={() => api.rounds()} />;
+  return <CompeteRoutes port={port} seasons={FLAGS.championships ? seasons : undefined} tournaments={FLAGS.tournaments ? tournaments : undefined} route={route} base="#/compete" me={me.id} name={name} members={members} courses={courses} rounds={() => api.rounds()} round={(id) => api.round(id)} />;
 }
 
 export function App({ backend, compete, seasons, tournaments, admin }: { backend?: PressBackend; compete?: CompetePort; seasons?: SeasonPort; tournaments?: TournamentPort; admin?: AdminPort }) {

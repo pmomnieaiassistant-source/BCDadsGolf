@@ -1,15 +1,19 @@
 // Tournaments (spec §12): a short team event, Ryder Cup style. The list, the plan (teams, captains, sessions and
 // pairings; the same form to create one and for the organiser to change it), and one tournament with its team score,
 // every session's matches and result entry. Names come from the club directory and are shown as text only.
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLoad } from '../app/backend';
 import { go } from '../app/router';
 import { Empty, Seg, Sheet, Top } from '../components/ui';
 import type { Outcome, TournamentPort, TourPlan } from '../data/tournaments';
 import * as T from '../domain/competition/tournament';
 import type { CompeteEnv } from './Compete';
+import { GuestLinkList, type GuestLinkPort } from '../components/GuestCards';
+import { tourGuestUrl } from '../data/guest';
+import type { Round } from '../domain/round/round';
 
-export type TourEnv = Pick<CompeteEnv, 'me' | 'name' | 'members' | 'base'> & { tournaments: TournamentPort; rounds?: CompeteEnv['rounds'] };
+/** round: one of the golfer's rounds in full, to say which golfer in it each guest is when a match is scored from it. */
+export type TourEnv = Pick<CompeteEnv, 'me' | 'name' | 'members' | 'base'> & { tournaments: TournamentPort; rounds?: CompeteEnv['rounds']; round?: (id: string) => Promise<Round | null> };
 
 const err = (e: unknown) => (e as Error).message;
 const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -35,7 +39,10 @@ export function scoreLine(t: Pick<T.Tournament, 'sessions' | 'teams'>): string {
   return `${ptsWord(s.toWin)} wins it. ${ptsWord(s.left)} still to play.`;
 }
 
-const sideNames = (env: Pick<TourEnv, 'name'>, ids: string[]) => ids.map(env.name).join(' & ');
+const sideNames = (name: (id: string) => string, ids: string[]) => ids.map(name).join(' & ');
+/** Names for a tournament's golfers: its guests by their own names, members from the club directory. */
+const namer = (t: Pick<T.Tournament, 'guests'>, env: Pick<TourEnv, 'name'>) => (id: string) => T.golferName(t, id, env.name);
+const newGuestId = () => `guest-${Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('')}`;
 
 // ------------------------------------------------------------------ list
 
@@ -86,7 +93,9 @@ export function EditTournament({ env, id }: { env: TourEnv; id: string }) {
 
 /** Who is on which team, the captains, and the sessions with their pairings. */
 function PlanForm({ env, initial, locked = new Set(), title, back, submit, save }: { env: TourEnv; initial: TourPlan; locked?: Set<string>; title: string; back: string; submit: string; save: (p: TourPlan) => Promise<string> }) {
-  const [p, setP] = useState<TourPlan>(() => ({ ...initial, teams: [{ ...initial.teams[0] }, { ...initial.teams[1] }], sessions: initial.sessions.map((s) => ({ ...s, matches: s.matches.map((m) => ({ ...m })) })) }));
+  const [p, setP] = useState<TourPlan>(() => ({ ...initial, guests: (initial.guests ?? []).map((g) => ({ ...g })), teams: [{ ...initial.teams[0] }, { ...initial.teams[1] }], sessions: initial.sessions.map((s) => ({ ...s, matches: s.matches.map((m) => ({ ...m })) })) }));
+  const [guestName, setGuestName] = useState('');
+  const nm = namer(p, env);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
@@ -104,7 +113,21 @@ function PlanForm({ env, initial, locked = new Set(), title, back, submit, save 
     const sessions = o.sessions.map((s) => ({ ...s, matches: s.matches.map((m) => (locked.has(m.id) ? m : { ...m, sides: m.sides.map((side, k) => side.map((g) => (g === id && k !== to ? '' : g))) as [string[], string[]] })) }));
     return { ...o, teams, sessions };
   });
-  const days = T.validate({ ...p, sessions: [] }).length ? [p.startDate] : daysBetween(p.startDate, p.endDate);
+  const addGuest = () => {
+    const name = guestName.trim().slice(0, 40);
+    if (!name) return;
+    const id = newGuestId();
+    const to: 0 | 1 = p.teams[0].players.length <= p.teams[1].players.length ? 0 : 1;
+    setP((o) => ({ ...o, guests: [...(o.guests ?? []), { id, name }], teams: o.teams.map((t, i) => (i === to ? { ...t, players: [...t.players, id] } : t)) as TourPlan['teams'] }));
+    setGuestName('');
+  };
+  const removeGuest = (id: string) => setP((o) => ({
+    ...o, guests: (o.guests ?? []).filter((g) => g.id !== id),
+    teams: o.teams.map((t) => ({ ...t, players: t.players.filter((x) => x !== id) })) as TourPlan['teams'],
+    sessions: o.sessions.map((s) => ({ ...s, matches: s.matches.map((m) => (locked.has(m.id) ? m : { ...m, sides: m.sides.map((side) => side.map((g) => (g === id ? '' : g))) as [string[], string[]] })) })),
+  }));
+  const renameGuest = (id: string, name: string) => setP((o) => ({ ...o, guests: (o.guests ?? []).map((g) => (g.id === id ? { ...g, name } : g)) }));
+  const days = T.validate({ ...p, guests: [], teams: [{ ...p.teams[0], players: p.teams[0].players.filter((x) => !T.isGuestId(x)) }, { ...p.teams[1], players: p.teams[1].players.filter((x) => !T.isGuestId(x)) }], sessions: [] }).length ? [p.startDate] : daysBetween(p.startDate, p.endDate);
   const addSession = () => setP((o) => ({ ...o, sessions: [...o.sessions, { id: shortId(), name: `Session ${o.sessions.length + 1}`, date: days[Math.min(o.sessions.length >> 1, days.length - 1)] ?? o.startDate, format: 'singles', holes: 'all', points: 1, matches: [] }] }));
   const problems = T.validate(p);
   const blanks = p.sessions.some((s) => s.matches.some((m) => m.sides.flat().some((g) => !g)));
@@ -130,10 +153,10 @@ function PlanForm({ env, initial, locked = new Set(), title, back, submit, save 
           <label className="field"><span>Captain</span>
             <select value={p.teams[i].captain ?? ''} onChange={(e) => setTeam(i, { captain: e.target.value || null })}>
               <option value="">No captain</option>
-              {p.teams[i].players.map((g) => <option key={g} value={g}>{env.name(g)}</option>)}
+              {p.teams[i].players.filter((g) => !T.isGuestId(g)).map((g) => <option key={g} value={g}>{env.name(g)}</option>)}
             </select>
           </label>
-          <p className="small muted" style={{ marginBottom: 0 }}>{p.teams[i].players.length ? p.teams[i].players.map(env.name).join(', ') : 'No golfers yet.'}</p>
+          <p className="small muted" style={{ marginBottom: 0 }}>{p.teams[i].players.length ? p.teams[i].players.map(nm).join(', ') : 'No golfers yet.'}</p>
         </div>
       ))}
       {label('Who plays for which team')}
@@ -151,7 +174,28 @@ function PlanForm({ env, initial, locked = new Set(), title, back, submit, save 
           );
         })}
       </ul>
-      <p className="small muted">You organise it whether or not you play. Captains can enter any match’s result.</p>
+      {label('Guests (not members of the club)')}
+      <ul className="list card" style={{ padding: '0 14px' }}>
+        {(p.guests ?? []).map((g) => {
+          const at = teamOf(g.id);
+          const fixed = withResult.has(g.id);
+          return (
+            <li key={g.id} className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
+              <input className="text" aria-label="Guest's name" value={g.name} maxLength={40} onChange={(e) => renameGuest(g.id, e.target.value)} style={{ flex: '1 1 140px', minWidth: 0 }} />
+              {fixed ? <span className="small muted">{p.teams[at ?? 0].name} · has a result</span> : <>
+                <Seg label={`Team for ${g.name}`} value={String(at ?? 0)} onChange={(v) => place(g.id, Number(v) as 0 | 1)}
+                  options={[['0', p.teams[0].name.trim() || 'Team 1'], ['1', p.teams[1].name.trim() || 'Team 2']]} />
+                <button className="link" style={{ color: 'var(--rust)' }} onClick={() => removeGuest(g.id)}>Remove</button>
+              </>}
+            </li>
+          );
+        })}
+        <li className="row" style={{ gap: 8 }}>
+          <input className="text" aria-label="New guest's name" value={guestName} maxLength={40} placeholder="A guest's name" onChange={(e) => setGuestName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addGuest(); }} style={{ flex: 1, minWidth: 0 }} />
+          <button className="btn quiet" disabled={!guestName.trim() || (p.guests ?? []).length >= 12} onClick={addGuest}>Add guest</button>
+        </li>
+      </ul>
+      <p className="small muted">You organise it whether or not you play. Captains can enter any match’s result. Guests get a link to follow the tournament and score their own matches, with no sign-in.</p>
 
       <h2>Sessions</h2>
       <p className="small muted">A session is a set of matches played the same day in one format, for example Saturday morning four-ball. Pair the golfers now or later.</p>
@@ -204,7 +248,7 @@ function SessionCard({ env, s, plan, days, locked, set, remove }: { env: TourEnv
       <ul className="list">
         {s.matches.map((m, n) => (
           <li key={m.id} style={{ padding: '8px 0' }}>
-            {locked.has(m.id) ? <div className="small"><b>Match {n + 1}</b> · {sideNames(env, m.sides[0])} v {sideNames(env, m.sides[1])} <span className="muted">· has a result</span></div> : <>
+            {locked.has(m.id) ? <div className="small"><b>Match {n + 1}</b> · {sideNames(namer(plan, env), m.sides[0])} v {sideNames(namer(plan, env), m.sides[1])} <span className="muted">· has a result</span></div> : <>
               <div className="row" style={{ minHeight: 0, padding: 0 }}><b className="small grow">Match {n + 1}</b><button className="link" onClick={() => set((x) => ({ ...x, matches: x.matches.filter((y) => y.id !== m.id) }))}>Remove</button></div>
               {([0, 1] as const).map((k) => (
                 <div key={k} style={{ display: 'grid', gridTemplateColumns: per === 2 ? '1fr 1fr' : '1fr', gap: 6, marginTop: 4 }}>
@@ -213,7 +257,7 @@ function SessionCard({ env, s, plan, days, locked, set, remove }: { env: TourEnv
                     return (
                       <select key={i} aria-label={`Match ${n + 1}, ${plan.teams[k].name} golfer ${i + 1}`} value={g} onChange={(e) => setSlot(m.id, k, i, e.target.value)} className={g ? 'pick' : 'pick has-problem'}>
                         <option value="">{plan.teams[k].name}: pick</option>
-                        {plan.teams[k].players.filter((x) => x === g || (!taken.has(x) && !m.sides[k].includes(x))).map((x) => <option key={x} value={x}>{env.name(x)}</option>)}
+                        {plan.teams[k].players.filter((x) => x === g || (!taken.has(x) && !m.sides[k].includes(x))).map((x) => <option key={x} value={x}>{T.golferName(plan, x, env.name)}</option>)}
                       </select>
                     );
                   })}
@@ -232,21 +276,56 @@ function SessionCard({ env, s, plan, days, locked, set, remove }: { env: TourEnv
   );
 }
 
+/**
+ * Which golfer in a round each tournament guest is, suggested by name: the same name (ignoring case and spaces), or
+ * else the only one with the same first name. Anything unclear is left for the member to pick.
+ */
+export function suggestPlaces(guests: Array<{ id: string; name: string }>, inRound: Array<{ id: string; name: string }>): Record<string, string> {
+  const norm = (x: string) => x.trim().toLowerCase().replace(/\s+/g, ' ');
+  const first = (x: string) => norm(x).split(' ')[0] ?? '';
+  const out: Record<string, string> = {};
+  const used = new Set<string>();
+  for (const pass of [(a: string, b: string) => norm(a) === norm(b), (a: string, b: string) => first(a) === first(b)]) {
+    for (const g of guests) {
+      if (out[g.id]) continue;
+      const hits = inRound.filter((x) => !used.has(x.id) && pass(g.name, x.name));
+      if (hits.length === 1) { out[g.id] = hits[0]!.id; used.add(hits[0]!.id); }
+    }
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------ one tournament
 
-export function TournamentDetail({ env, id }: { env: TourEnv; id: string }) {
+/**
+ * One tournament. opts (for a guest's link): no back arrow, refresh every few seconds, and something shown above the
+ * score (the guest's own scorecards).
+ */
+export function TournamentDetail({ env, id, opts }: { env: TourEnv; id: string; opts?: { noBack?: boolean; refreshMs?: number; top?: React.ReactNode } }) {
   const [n, setN] = useState(0);
   const v = useLoad(() => env.tournaments.view(id), [env.tournaments, id, n]);
   const [entering, setEntering] = useState<{ s: T.Session; m: T.TMatch; fix: boolean } | null>(null);
-  const back = `${env.base}/tournaments`;
+  useEffect(() => {
+    if (!opts?.refreshMs) return;
+    const timer = setInterval(() => { if (document.visibilityState !== 'hidden') setN((x) => x + 1); }, opts.refreshMs);
+    return () => clearInterval(timer);
+  }, [opts?.refreshMs]);
+  const guestPort = useMemo<GuestLinkPort | null>(() => {
+    const tp = env.tournaments;
+    return tp.guestLinks && tp.makeGuestLink && tp.stopGuestLink ? { list: () => tp.guestLinks!(id), make: (g) => tp.makeGuestLink!(id, g), stop: (g) => tp.stopGuestLink!(id, g) } : null;
+  }, [env.tournaments, id]);
+  const back = opts?.noBack ? undefined : `${env.base}/tournaments`;
   if (!v.data) return <main><Top back={back} title="Tournament" />{v.error ? <p className="problem" role="alert">{v.error}</p> : <p className="muted">Loading…</p>}</main>;
   const t = v.data.tournament;
+  const nm = namer(t, env);
+  const inIt = t.organizer === env.me || t.teams.some((x) => x.captain === env.me || x.players.includes(env.me));
   const sc = T.score(t);
   const organiser = t.organizer === env.me;
   const resultText = (m: T.TMatch) => (m.result!.winner === null ? 'Halved' : `${t.teams[m.result!.winner].name} win ${m.result!.label}`);
   return (
     <main>
       <Top back={back} title={t.name} />
+      {opts?.top}
       <div className="card" aria-label="Team score">
         <div className="vs">
           <TeamScore env={env} t={t} k={0} units={sc.units[0]} won={sc.winner === 0} />
@@ -270,9 +349,9 @@ export function TournamentDetail({ env, id }: { env: TourEnv; id: string }) {
               {s.matches.map((m) => (
                 <li key={m.id} className="row" style={{ alignItems: 'flex-start', padding: '10px 0' }}>
                   <div className="grow">
-                    <div style={{ fontWeight: m.result?.winner === 0 ? 700 : 400 }}>{sideNames(env, m.sides[0])}</div>
+                    <div style={{ fontWeight: m.result?.winner === 0 ? 700 : 400 }}>{sideNames(nm, m.sides[0])}</div>
                     <div className="small muted">v</div>
-                    <div style={{ fontWeight: m.result?.winner === 1 ? 700 : 400 }}>{sideNames(env, m.sides[1])}</div>
+                    <div style={{ fontWeight: m.result?.winner === 1 ? 700 : 400 }}>{sideNames(nm, m.sides[1])}</div>
                   </div>
                   <div style={{ textAlign: 'right', maxWidth: '45%' }}>
                     {m.result ? <><div className="small"><b>{resultText(m)}</b></div>{m.result.by === 'round' && <div className="small muted">From the round</div>}{organiser && <button className="link" onClick={() => setEntering({ s, m, fix: true })}>Correct</button>}</>
@@ -286,6 +365,10 @@ export function TournamentDetail({ env, id }: { env: TourEnv; id: string }) {
           </section>
         );
       })}
+
+      {guestPort && inIt && t.guests?.length ? <GuestLinkList key={t.id} port={guestPort} guests={t.guests} canStopAll={t.organizer === env.me} url={tourGuestUrl} title="Guests' links"
+        what={`your link for ${t.name}: follow the whole tournament and enter your own scores`}
+        about="A guest sees the whole tournament and enters only their own scores, in the round their match is scored from. No sign-in. Links stop working 30 days after the tournament's last round." /> : null}
 
       {t.history.length > 1 && <details style={{ marginTop: 16 }}><summary className="small">Changes ({t.history.length - 1})</summary>
         <ul className="list">{[...t.history].reverse().map((h, i) => <li key={i} className="small" style={{ padding: '6px 0' }}>{new Date(h.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · {env.name(h.by)}: {h.what}</li>)}</ul>
@@ -322,7 +405,7 @@ function ResultSheet({ env, t, s, m, fix, onClose, onSaved }: { env: TourEnv; t:
   };
   return (
     <Sheet title={fix ? 'Correct the result' : 'Enter the result'} onClose={onClose}>
-      <p className="small" style={{ marginTop: 0 }}>{s.name} · {sideNames(env, m.sides[0])} v {sideNames(env, m.sides[1])}</p>
+      <p className="small" style={{ marginTop: 0 }}>{s.name} · {sideNames(namer(t, env), m.sides[0])} v {sideNames(namer(t, env), m.sides[1])}</p>
       <div className="label" style={{ margin: '10px 0 6px' }}>Who won?</div>
       <Seg label="Who won" value={winner} onChange={(v) => { setWinner(v); if (v === 'h') setLabel(''); }} options={[['0', t.teams[0].name], ['h', 'Halved'], ['1', t.teams[1].name]]} />
       {(winner === '0' || winner === '1') && <label className="field"><span>By how much</span>
@@ -355,9 +438,16 @@ function FromRound({ env, t, s, m, onSaved }: { env: TourEnv; t: T.Tournament; s
   const fits = (rounds.data ?? []).filter((r) => r.status !== 'abandoned' && r.holes === holes && r.players.length >= m.sides.flat().length);
   const sameDay = fits.filter((r) => r.playDate === s.date);
   const shown = (sameDay.length ? sameDay : fits).slice(0, 10);
+  // Guests in the match: which golfer in the round each one is (a guest in the round). Suggested by name.
+  const guestsIn = m.sides.flat().filter(T.isGuestId);
+  const full = useLoad(async () => (pick && guestsIn.length && env.round ? env.round(pick) : null), [pick]);
+  const inRound = (full.data?.participants ?? []).filter((x) => x.kind === 'guest');
+  const [places, setPlaces] = useState<Record<string, string>>({});
+  useEffect(() => { setPlaces(suggestPlaces(guestsIn.map((g) => ({ id: g, name: T.golferName(t, g, env.name) })), inRound)); }, [full.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const placed = guestsIn.every((g) => places[g]) && new Set(guestsIn.map((g) => places[g])).size === guestsIn.length;
   const run = async (roundId: string | null) => {
     setBusy(true); setMsg(null);
-    try { await env.tournaments.link(t.id, m.id, roundId); onSaved(); } catch (e) { setMsg(err(e)); setBusy(false); }
+    try { await env.tournaments.link(t.id, m.id, roundId, roundId && guestsIn.length ? Object.fromEntries(guestsIn.map((g) => [g, places[g]!])) : undefined); onSaved(); } catch (e) { setMsg(err(e)); setBusy(false); }
   };
   return (
     <div style={{ marginTop: 18 }}>
@@ -371,7 +461,17 @@ function FromRound({ env, t, s, m, onSaved }: { env: TourEnv; t: T.Tournament; s
             {shown.map((r) => <option key={r.id} value={r.id}>{day(r.playDate)} · {r.courseName} · {r.players.join(', ')}</option>)}
           </select>
         </label>}
-        <button className="btn block" style={{ marginTop: 8 }} disabled={busy || !pick} onClick={() => run(pick)}>{busy ? 'Saving…' : 'Score from this round'}</button>
+        {pick && guestsIn.length > 0 && !env.round && <p className="small">This match has a guest. Enter its result by hand.</p>}
+        {pick && guestsIn.length > 0 && full.data && guestsIn.map((g) => (
+          <label key={g} className="field"><span>Who is {T.golferName(t, g, env.name)} in this round?</span>
+            <select value={places[g] ?? ''} onChange={(e) => setPlaces((o) => ({ ...o, [g]: e.target.value }))}>
+              <option value="">Pick the guest</option>
+              {inRound.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+          </label>
+        ))}
+        {pick && guestsIn.length > 0 && full.data && !inRound.length && <p className="small">That round has no guests. Add the guest when you start the round.</p>}
+        <button className="btn block" style={{ marginTop: 8 }} disabled={busy || !pick || (guestsIn.length > 0 && !placed)} onClick={() => run(pick)}>{busy ? 'Saving…' : 'Score from this round'}</button>
       </>}
       {msg && <p className="problem" role="alert">{msg}</p>}
     </div>

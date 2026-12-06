@@ -56,7 +56,7 @@ export function TourGuestPage({ port, base, rest }: { port: TourGuestPort; base:
       setLast(v);
       return { tournament: v.tournament, now: new Date().toISOString(), live: liveFromRounds(v) };
     },
-    list: no, create: no, update: no, result: no, correct: no, link: no,
+    list: no, create: no, update: no, result: no, correct: no, link: no, card: no,
   }), [port]);
   const [card, roundId, tab, hole] = rest;
   const roundPort = useMemo(() => (card === 'card' && roundId ? port.round(roundId) : null), [port, card, roundId]);

@@ -16,6 +16,7 @@ import { labSaid, labScan, PHASE2 } from './phase2';
 import { AiCtx, FakeAi } from '../data/ai';
 import { GuestScorecard, TourGuestPage } from '../app/GuestApp';
 import { MoneyLab } from './MoneyLab';
+import { ScheduleLab } from './ScheduleLab';
 import { CourseEditor } from '../screens/CourseEditor';
 import { LabLinksBackend, labGuestPort, labTourGuestPort } from './guestLab';
 
@@ -55,6 +56,7 @@ export function DesignLab({ route }: { route: string[] }) {
   if (fx === 'money') return <MoneyLab route={route.slice(1)} />;
   if (fx === 'course-scan') return <AiCtx.Provider value={labCourseAi}><CourseEditor back="#/design-lab" /></AiCtx.Provider>;
   if (fx === 'feed') return <FeedLab route={route.slice(1)} />;
+  if (fx === 'scheduled') return <ScheduleLab route={route.slice(1)} />;
   if (fx === 'data' && tab && PHASE2[tab]) return (
     <main><Top back="#/design-lab" title={PHASE2[tab].label} />
       <pre className="small" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(PHASE2[tab].data(), null, 2)}</pre>
@@ -87,6 +89,7 @@ export function DesignLab({ route }: { route: string[] }) {
       <h2>Money (made-up golfers)</h2>
       <ul className="list card" style={{ padding: '0 14px' }}>
         <li><a className="row" href="#/design-lab/money/start"><div className="grow"><div className="title">Home card and a round's stakes</div></div>›</a></li>
+        <li><a className="row" href="#/design-lab/scheduled"><div className="grow"><div className="title">Scheduled rounds: on Play, in setup, the match card</div></div>›</a></li>
         <li><a className="row" href="#/design-lab/money"><div className="grow"><div className="title">Money: balances, settle up, history</div></div>›</a></li>
         <li><a className="row" href="#/design-lab/money/round/lab-round"><div className="grow"><div className="title">A round's costs and bets</div></div>›</a></li>
         <li><a className="row" href="#/design-lab/money/e/b1"><div className="grow"><div className="title">A settled bet with its thread</div></div>›</a></li>

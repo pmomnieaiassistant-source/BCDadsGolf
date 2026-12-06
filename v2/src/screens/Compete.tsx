@@ -17,7 +17,7 @@ import type { SeasonPort } from '../data/seasons';
 import type { TournamentPort } from '../data/tournaments';
 import type { Round } from '../domain/round/round';
 import { ChampionshipDetail, ChampionshipsList, NewChampionship } from './Championships';
-import { EditTournament, NewTournament, TournamentDetail, TournamentsList } from './Tournaments';
+import { EditTournament, MatchCard, NewTournament, TournamentDetail, TournamentsList } from './Tournaments';
 
 export interface CompeteEnv {
   port: CompetePort;
@@ -309,6 +309,7 @@ export function CompeteRoutes({ port, seasons, tournaments, route, base, me, nam
   if (route[0] === 'tournaments' && tournaments) {
     const tenv = { tournaments, base, me, name, members, rounds: env.rounds, round: env.round };
     if (route[1] === 'new') return <NewTournament env={tenv} />;
+    if (route[1] && route[2] === 'card' && route[3]) return <MatchCard key={route[3]} env={tenv} id={route[1]} matchId={route[3]} />;
     if (route[1] && route[2] === 'edit') return <EditTournament key={route[1]} env={tenv} id={route[1]} />;
     if (route[1]) return <TournamentDetail key={route[1]} env={tenv} id={route[1]} />;
     return <TournamentsList env={tenv} />;

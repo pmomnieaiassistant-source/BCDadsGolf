@@ -3,6 +3,7 @@ import { useApi, useLoad } from '../app/backend';
 import { Empty, Sheet, Top } from '../components/ui';
 import type { RoundListItem } from '../data/backend';
 import { DeleteRound } from './Round';
+import { planHref, type Schedule } from '../app/schedule';
 
 /** Press and hold (or right-click) on something: calls onHold, and the tap that ends the hold does nothing else. */
 export function useHold(onHold: () => void, ms = 550) {
@@ -20,8 +21,17 @@ export function useHold(onHold: () => void, ms = 550) {
   };
 }
 
-export function PlayHome() {
+/** "Today", "Tomorrow", or a short day: "Sat, Dec 12". */
+function when(d: string) {
+  const day = (n: number) => { const x = new Date(); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  if (d === day(0)) return 'today';
+  if (d === day(1)) return 'tomorrow';
+  return new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+export function PlayHome({ schedule }: { schedule?: Schedule } = {}) {
   const { api } = useApi();
+  const plans = useLoad(async () => (schedule ? schedule.load() : []), [schedule]);
   const [tick, setTick] = useState(0);
   const { data, error } = useLoad(() => api.rounds(), [tick]);
   const [menu, setMenu] = useState<RoundListItem | null>(null);
@@ -33,6 +43,14 @@ export function PlayHome() {
       <Top />
       <h1>Play</h1>
       {live.map((r) => <LiveRound key={r.id} r={r} onHold={() => setMenu(r)} />)}
+      {!!plans.data?.length && <>
+        <h2>Scheduled</h2>
+        <ul className="list">{plans.data.map((p) => (
+          <li key={p.key}><a className="row" href={planHref(p)}>
+            <div className="grow"><div className="title">{p.title}</div><div className="small muted">{p.detail}{p.date ? ` · ${p.source.kind === 'challenge' ? 'by ' : ''}${when(p.date)}` : ''}</div></div>
+            <span className="chip">{p.game ? 'Play' : 'Score'}</span>
+          </a></li>))}</ul>
+      </>}
       <div className="btns" style={{ margin: '12px 0' }}><a className="btn primary block" href="#/play/new">Start a round</a><a className="btn quiet block" href="#/play/import">Add a past round</a></div>
       <div className="btns" style={{ marginBottom: 12 }}><a className="btn quiet" style={{ flex: 1 }} href="#/play/courses">Courses</a><a className="btn quiet" style={{ flex: 1 }} href="#/play/games">Games</a></div>
       {error && <p className="problem">{error}</p>}

@@ -20,6 +20,8 @@ export interface TournamentPort {
   correct(id: string, matchId: string, o: Outcome | null, reason: string): Promise<TourView>;
   /** Score a match from the golfers' own round (null unlinks). guestPids: which golfer in the round each guest is. */
   link(id: string, matchId: string, roundId: string | null, guestPids?: Record<string, string>): Promise<TourView>;
+  /** Mark who won a hole on the match card kept in the tournament (null clears the last hole marked). */
+  card(id: string, matchId: string, hole: number, won: T.CardHole | null): Promise<TourView>;
   /** Guests' links (refused while the club's guest scorecards switch is off). */
   guestLinks?(id: string): Promise<GuestLinks>;
   makeGuestLink?(id: string, guestId: string): Promise<string>;
@@ -46,6 +48,7 @@ export function remoteTournaments(cfg: Parameters<typeof competeSender>[0]): Tou
     update: (id, plan) => send({ action: 'tour_update', requestId: rid(), tournamentId: id, plan }),
     result: (id, matchId, o) => send({ action: 'tour_result', requestId: rid(), tournamentId: id, matchId, winner: o.winner, label: o.label }),
     correct: (id, matchId, o, reason) => send({ action: 'tour_correct', requestId: rid(), tournamentId: id, matchId, result: o, reason }),
+    card: (id, matchId, hole, won) => send({ action: 'tour_card', requestId: rid(), tournamentId: id, matchId, hole, won }),
     link: (id, matchId, roundId, guestPids) => send({ action: 'tour_link', requestId: rid(), tournamentId: id, matchId, roundId, ...(guestPids ? { guestPids } : {}) }),
   };
 }
@@ -70,5 +73,6 @@ export class FakeTournaments implements TournamentPort {
     return Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('');
   }
   async stopGuestLink(id: string, guestId: string) { this.links.set(id, (this.links.get(id) ?? []).filter((l) => l.pid !== guestId)); }
+  async card(id: string, matchId: string, hole: number, won: T.CardHole | null) { return this.out(T.cardHole(this.get(id), this.me, { requestId: rid(), matchId, hole, won, at: this.now() })); }
   async link(id: string, matchId: string, roundId: string | null, guestPids?: Record<string, string>) { return this.out(T.link(this.get(id), this.me, { requestId: rid(), matchId, roundId, guestPids, at: this.now() })); }
 }

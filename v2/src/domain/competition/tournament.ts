@@ -5,6 +5,8 @@
 // A match result is recorded by someone in the match, a captain or the organiser; only the organiser corrects one, and
 // every change is kept in the history. No stakes here: money lives in the ledger (src/domain/ledger).
 
+import { progress } from '../golf/match';
+
 export type Format = 'singles' | 'fourball' | 'foursomes' | 'scramble';
 export const FORMATS: Record<Format, { name: string; perSide: 1 | 2; about: string }> = {
   singles: { name: 'Singles', perSide: 1, about: 'One against one, match play.' },
@@ -23,7 +25,10 @@ export interface MatchResult { winner: 0 | 1 | null; label: string; by: string; 
  * roundId: the golfers' own round this match is scored from (singles and four-ball only); null = entered by hand.
  * guestPids: for each guest in the match, which golfer in that round they are (set when the round is linked).
  */
-export interface TMatch { id: string; sides: [string[], string[]]; result: MatchResult | null; roundId?: string | null; guestPids?: Record<string, string> | null }
+export interface TMatch { id: string; sides: [string[], string[]]; result: MatchResult | null; roundId?: string | null; guestPids?: Record<string, string> | null; card?: CardHole[] | null }
+/** The match card kept in the tournament (any format, and the only way for foursomes and scramble): who won each hole,
+ *  in order, after strokes as the golfers play them: 0 or 1 (a team), 'h' halved. */
+export type CardHole = 0 | 1 | 'h';
 /** points per match (whole points). allowancePct: handicap allowance when a result is worked out from a round. */
 export interface Session { id: string; name: string; date: string; format: Format; holes: 'all' | 'front' | 'back'; points: number; matches: TMatch[]; allowancePct?: number }
 
@@ -152,7 +157,7 @@ export function create(input: { id: string; requestId: string; organizer: string
     id: input.id, name: input.name.trim(), organizer: input.organizer, startDate: input.startDate, endDate: input.endDate,
     teams: input.teams.map((x) => ({ name: x.name.trim(), captain: x.captain, players: [...x.players] })) as [Team, Team],
     ...(input.guests?.length ? { guests: input.guests.map((g) => ({ id: g.id, name: g.name.trim() })) } : {}),
-    sessions: input.sessions.map((s) => ({ ...s, name: s.name.trim(), matches: s.matches.map((m) => ({ ...m, result: null, roundId: null, guestPids: null })) })),
+    sessions: input.sessions.map((s) => ({ ...s, name: s.name.trim(), matches: s.matches.map((m) => ({ ...m, result: null, roundId: null, guestPids: null, card: null })) })),
     seen: [input.requestId], history: [{ at: input.at, by: input.organizer, what: 'created' }],
   };
   const p = validate(t);
@@ -172,11 +177,11 @@ export function update(t0: Tournament, by: string, r: { requestId: string; at: s
     const old = before.get(m.id);
     if (old?.m.result) {
       if (JSON.stringify(old.m.sides) !== JSON.stringify(m.sides) || old.s.format !== s.format || old.s.holes !== s.holes || old.s.points !== s.points) fail('state', 'A match with a result keeps its golfers, format and points. Correct the result instead.');
-      return { ...m, result: old.m.result, roundId: old.m.roundId ?? null, guestPids: old.m.guestPids ?? null };
+      return { ...m, result: old.m.result, roundId: old.m.roundId ?? null, guestPids: old.m.guestPids ?? null, card: old.m.card ?? null };
     }
     // A linked round stays linked only while the match is the same (golfers, format, holes, allowance).
     const same = old && JSON.stringify(old.m.sides) === JSON.stringify(m.sides) && old.s.format === s.format && old.s.holes === s.holes && allowanceOf(old.s) === allowanceOf(s);
-    return { ...m, result: null, roundId: same ? old.m.roundId ?? null : null, guestPids: same ? old.m.guestPids ?? null : null };
+    return { ...m, result: null, roundId: same ? old.m.roundId ?? null : null, guestPids: same ? old.m.guestPids ?? null : null, card: same ? old.m.card ?? null : null };
   }) }));
   const kept = new Set(sessions.flatMap((s) => s.matches.map((m) => m.id)));
   if ([...before.values()].some(({ m }) => m.result && !kept.has(m.id))) fail('state', 'A match with a result cannot be removed.');
@@ -236,6 +241,7 @@ export function link(t: Tournament, by: string, r: { requestId: string; matchId:
   const { s, m } = find(t, r.matchId);
   if (!canRecord(t, m, by)) fail('forbidden', 'Only the golfers in this match, a captain or the organiser can link its round.');
   if (m.result) fail('state', 'This match already has a result.');
+  if (r.roundId && m.card?.length) fail('state', 'This match has a card kept here. Clear it to score from a round instead.');
   if (r.roundId && !FROM_ROUND[s.format]) fail('invalid', `${FORMATS[s.format].name} is one ball per pair, so its result is entered by hand.`);
   // Each guest in the match needs their place in the round; nothing else is kept.
   const guestsIn = m.sides.flat().filter(isGuestId);
@@ -243,6 +249,55 @@ export function link(t: Tournament, by: string, r: { requestId: string; matchId:
   if (guestPids && new Set(Object.values(guestPids)).size !== guestsIn.length) fail('invalid', 'Two guests cannot be the same golfer in the round.');
   const next = { ...t, sessions: t.sessions.map((x) => ({ ...x, matches: x.matches.map((y) => (y.id === m.id ? { ...y, roundId: r.roundId, guestPids } : y)) })) };
   return log(next, r.requestId, by, r.at, `${s.name}: ${r.roundId ? 'scored from a round' : 'round unlinked'}`);
+}
+
+// ------------------------------------------------------------------ the match card (hole by hole, in the app)
+
+/** How a card stands: the match engine over the holes marked, in order. */
+export function cardState(s: Pick<Session, 'holes'>, card: readonly CardHole[]) {
+  const n = holesOf(s);
+  return progress(Array.from({ length: n }, (_, i) => {
+    const w = card[i];
+    return { key: String(i + 1), a: w === undefined ? null : w === 0 ? 0 : w === 1 ? 1 : 0, b: w === undefined ? null : w === 1 ? 0 : w === 0 ? 1 : 0 };
+  }));
+}
+/** The hole number as golfers know it (the back nine starts at 10). */
+export const cardHoleNumber = (s: Pick<Session, 'holes'>, i: number) => (s.holes === 'back' ? 10 : 1) + i;
+
+/**
+ * Mark who won hole `hole` (1 = the first hole of the session's holes) on the card. Holes go in order: the next hole,
+ * or a change to one already marked (the holes after it stay). null clears the last hole marked. When the match is
+ * decided its result is recorded at once (by 'card'); after that only the organiser changes it.
+ */
+export function cardHole(t: Tournament, by: string, r: { requestId: string; matchId: string; hole: number; won: CardHole | null; at: string }): Tournament {
+  if (t.seen.includes(r.requestId)) return t;
+  const { s, m } = find(t, r.matchId);
+  if (!canRecord(t, m, by)) fail('forbidden', 'Only the golfers in this match, a captain or the organiser can keep its card.');
+  if (m.result) fail('state', 'This match already has a result. The organiser can correct it.');
+  if (m.roundId) fail('state', 'This match is scored from a round. Unlink the round to keep a card here instead.');
+  const card = [...(m.card ?? [])];
+  const n = holesOf(s);
+  if (!Number.isInteger(r.hole) || r.hole < 1 || r.hole > n) fail('invalid', 'No such hole in this match.');
+  if (r.won === null) {
+    if (r.hole !== card.length) fail('invalid', 'Only the last hole marked can be cleared.');
+    card.pop();
+  } else {
+    if (r.won !== 0 && r.won !== 1 && r.won !== 'h') fail('invalid', 'Pick who won the hole.');
+    if (r.hole > card.length + 1) fail('invalid', `Mark hole ${cardHoleNumber(s, card.length)} first.`);
+    card[r.hole - 1] = r.won;
+  }
+  const st = cardState(s, card);
+  // A change can decide the match earlier: holes marked after the end are dropped.
+  const kept = st.decided ? card.slice(0, st.decided.played) : card;
+  let next: Tournament = { ...t, sessions: t.sessions.map((x) => ({ ...x, matches: x.matches.map((y) => (y.id === m.id ? { ...y, card: kept } : y)) })) };
+  const hn = cardHoleNumber(s, r.hole - 1);
+  next = log(next, r.requestId, by, r.at, `${s.name}: hole ${hn} ${r.won === null ? 'cleared' : r.won === 'h' ? 'halved' : `to ${t.teams[r.won].name}`}`);
+  if (st.decided) {
+    const winner = st.decided.winner === 'halve' ? null : st.decided.winner === 'A' ? 0 : 1;
+    checkResult(s, winner, st.decided.label);
+    next = log(setResult(next, m.id, { winner, label: st.decided.label, by: 'card', at: r.at }), `card:${r.requestId}`, by, r.at, `${s.name}: result from the card`);
+  }
+  return next;
 }
 
 /** The result worked out from the linked round, once the match is decided. Recorded once; corrections stay with the organiser. */

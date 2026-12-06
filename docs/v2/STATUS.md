@@ -1,6 +1,6 @@
 # The Press V2: build status and what needs the owner's approval
 
-Last updated: 2026-12-06 (whole file brought up to date; tee shot trouble and adding a course from a photo built, waiting).
+Last updated: 2026-12-06 (scheduled rounds and the tournament match card built, waiting, item 18; tee shot trouble and adding a course from a photo built, waiting, item 17).
 Live app: `main` (https://thepressgolf.vercel.app/). Phase 2 work (branch `claude/infra-phase-two`) was merged to `main` on
 2026-12-05 (pull request #78); later work is on `claude/lucid-cerf-rvkm5d` until each merge is approved. Code in `v2/`.
 
@@ -129,6 +129,7 @@ what is live and what is switched off.
 | **Say the scores** (dictation): on the Hole screen, "Say the scores" opens a sheet with a Speak button (the phone's own speech-to-text; the keyboard's microphone or typing also work) and the words as text to fix. The AI service (`voice` task, Haiku, 80 a day per golfer) turns "I made a five, Gus had a bogey, Bob par" into scores for the golfers this member could score by hand, working out par words from each hole's par. A score the words could not give (no such number, no such golf word) is dropped as made up. Then the scan's rules: your own clear, empty holes saved at once with Undo; anyone else's, or a change, ticked first. The words are not kept. **Notes**: a Speak button in the note sheet (no AI; behind the app flag `dictation`) | `server/ai/tasks.ts` (`voiceTask`, `sayable`), `src/components/Speech.tsx`, `src/components/SayScores.tsx`, `src/components/Reads.tsx` (shared with the scan), migration `20270101220000_ai_voice.sql`, design lab `#/design-lab/live/hole/7` | **Live 2026-12-06** |
 | **Tee shot trouble**: Bunker, OB and Hazard buttons under the tee shot on the Hole screen (every hole, par 3s included). Picking one clears "Fairway" and the other way round. On a par 4 or 5 a tee shot in trouble counts as a missed fairway, even with no direction marked | `src/screens/Round.tsx` (`Stats`), `src/domain/golf/scores.ts` (`summarize`) | Built and tested; waiting for merge (item 17) |
 | **Add a course from a photo**: on Add a course (and Add tees), "Fill in from a photo of the card" sends a photo of the printed scorecard to the AI service (`course` task, Opus, 10 a day). It fills in the course name, tees, rating and slope (only when both are printed), and each hole's par, handicap ranking and yards; a card with several tees offers a picker. Values out of range are dropped and left blank for the golfer; nothing is saved until they check it and press Save course as before | `server/ai/tasks.ts` (`courseTask`), `src/domain/courses/editor.ts` (`readToForm`), `src/screens/CourseEditor.tsx`, migration `20270101223000_ai_course.sql`, design lab `#/design-lab/course-scan` | Built and tested; **off** (waiting, item 17) |
+| **Scheduled rounds**: Play shows a "Scheduled" list of what you have to play: your tournament matches with no result or round yet, and challenges agreed to be played together with no round named yet (soonest first). **Singles and four-ball** matches and **together-challenges** open round setup filled in from the match: its golfers (they can't be removed), its holes, the course and tees when the terms fix them, and the match game with the session's handicap allowance (four-ball teams as paired). Teeing off links the round: the tournament match is scored from it (the existing "scored from a round", with guests' places filled in), and a challenge names that one round for both golfers (new server action `play_together`: only one of the two, a round you keep score for, both golfers in it, nothing scored yet, the right holes and course). **Foursomes and scramble** (one ball a side) get a **match card** kept in the tournament: Team A, Halved or Team B for each hole in order, the status as you go ("Red 2 up after 7"), undo the last hole, and the result goes in by itself the moment the match is decided (new server action `tour_card`; same people who may enter the result; refused once a match has a result or a round). The tournament page has "Play it" / "Score it here" on each open match. Setup also gains **Add a club member** (any active member, with their index) and changing a guest's handicap | `src/domain/competition/planned.ts`, `src/domain/competition/tournament.ts` (`cardHole`, `cardState`), `server/compete.ts` (`play_together`, `tour_card`), `src/app/schedule.ts`, `src/screens/PlayHome.tsx`, `src/screens/Setup.tsx`, `src/screens/Tournaments.tsx` (`MatchCard`), design lab `#/design-lab/scheduled` | Built and tested; waiting (item 18). No database change |
 | Design lab with made-up golfers | `#/design-lab` (dev builds only) | Every screen above in its states, with Money, Say the scores and Add a course from a photo |
 
 Feature flags (`src/app/flags.ts`): **on** (owner's yes, 2026-12-04): challenges, sealed matches, cross-course matches
@@ -139,7 +140,6 @@ Feed and spoken notes (`dictation`). **Off**: `ghostExtraStrokes`, `journalAI`. 
 
 - Screens for follows, comments, reactions and notifications (the server side is built, switch `social` off); club records; push.
 - Screens for the AI reading of notes and the round recap (server tasks built, switches off). AI coach.
-- Tournament results are entered as the match result (who won and by how much), not scored hole by hole in the app.
 - Scanning a card to add a past round (a round in progress, and a printed course card, can be scanned).
 - Course maps and hazards screens (server built, switch `course_intel` off). GPS shot tracking (contract only).
 - Championships: several regular-season cycles, extensions, an archive, tiebreak options.
@@ -326,6 +326,11 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
    2. Redeploy the functions with `ai` included (dry run first): it learns the `course` task.
    3. Merge to `main`: the tee shot buttons go live; the photo button stays hidden until step 4.
    4. Switch on `ai_course`.
+18. **Scheduled rounds and the tournament match card (waiting).** No database change (tournaments and challenges keep
+   their state in the rows they already have). Each its own yes:
+   1. Redeploy `compete` (dry run first): it learns `play_together` and `tour_card`.
+   2. Merge to `main`: the Scheduled list, plan-filled setup, Add a club member and the match card go live (they use
+      the tournaments and challenges switches that are already on).
 Later, each separately: switch on `ghostExtraStrokes` (app flag only), `social` (once it has screens), `course_intel`, AI notes (once it has a screen).
 
 Waiting, one at a time:

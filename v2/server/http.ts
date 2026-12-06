@@ -84,6 +84,12 @@ export function parseCommand(b: unknown): CompeteCommand {
     case 'decline': case 'withdraw': return { action: x.action, requestId: req(), challengeId: ch(), reason: optText(x.reason, 'The reason') };
     case 'cancel': return { action: 'cancel', requestId: req(), challengeId: ch(), reason: str(x.reason, 'The reason', 200) };
     case 'declare': return { action: 'declare', requestId: req(), challengeId: ch(), roundId: uuid(x.roundId, 'The round') };
+    case 'play_together': return { action: 'play_together', requestId: req(), challengeId: ch(), roundId: uuid(x.roundId, 'The round') };
+    case 'tour_card': {
+      const won = x.won === null || x.won === undefined ? null : x.won === 0 || x.won === 1 || x.won === 'h' ? x.won : (() => { throw new BadRequest('Pick who won the hole.'); })();
+      if (!Number.isInteger(x.hole) || (x.hole as number) < 1 || (x.hole as number) > 18) throw new BadRequest('No such hole.');
+      return { action: 'tour_card', requestId: req(), tournamentId: uuid(x.tournamentId, 'The tournament'), matchId: str(x.matchId, 'The match', 40), hole: x.hole as number, won };
+    }
     case 'post_card': case 'settle': return { action: x.action, requestId: req(), challengeId: ch() };
     case 'chase': return { action: 'chase', requestId: req(), challengeId: ch(), expectedRevision: int(x.expectedRevision, 'The revision', 0, 1_000_000), holeId: str(x.holeId, 'The hole', 64), gross: int(x.gross, 'The score', 1, 99) };
     case 'season_list': return { action: 'season_list' };

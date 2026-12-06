@@ -84,7 +84,9 @@ export function summarize(holes: readonly HoleSpec[], scores: Readonly<Record<st
     played++; gross += s.gross;
     if (!unresolved.includes(h.id)) { parPlayed += h.par; toParGross += s.gross; }
     if (s.putts != null) { puttsT += s.putts; puttsH++; }
-    if (h.par >= 4 && s.teeDirection !== 'unknown' && s.teeDirection !== 'na') { fwChances++; if (s.teeDirection === 'center') fwHit++; }
+    // A tee shot into a bunker, out of bounds or a hazard on a par 4 or 5 is a missed fairway, even with no direction.
+    const trouble = s.teeOutcome === 'bunker' || s.teeOutcome === 'ob' || s.teeOutcome === 'water';
+    if (h.par >= 4 && ((s.teeDirection !== 'unknown' && s.teeDirection !== 'na') || trouble)) { fwChances++; if (s.teeDirection === 'center' && !trouble) fwHit++; }
     const g = girOf(s, h.par);
     if (g.value !== null) { girKnown++; if (g.value) girHit++; }
   }

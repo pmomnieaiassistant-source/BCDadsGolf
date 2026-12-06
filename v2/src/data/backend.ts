@@ -8,6 +8,7 @@ import type { PastRound } from '../domain/ghost/ghost';
 import type { ImportDraft, ImportedRound, IndexEntry } from '../domain/history/history';
 import type { JournalNote } from '../domain/journal/journal';
 import type { FeedItem } from '../domain/feed/feed';
+import type { GuestLinks } from './guest';
 
 /** role: only known with the club server ('owner' and 'admin' see the club admin screen; the server checks again). */
 export interface Me { id: string; name: string; index: number | null; role?: 'owner' | 'admin' | 'member' }
@@ -64,6 +65,11 @@ export interface PressBackend {
   sync?(): Promise<unknown>;
   /** Settle a refused change: keep this phone's value (send it again on top of the card) or the card's (drop it). */
   resolve?(seq: number, keep: 'mine' | 'theirs'): Promise<void>;
+  /** Guest scorecard links for a round (server only; refused while the club's switch is off). */
+  guestLinks?(roundId: string): Promise<GuestLinks>;
+  /** Make a link for a guest in the round; answers the token, once. A new link turns the guest's old one off. */
+  makeGuestLink?(roundId: string, pid: string): Promise<string>;
+  stopGuestLink?(roundId: string, pid: string): Promise<void>;
   /** Called on sign-out: removes what this phone remembers for the account, except changes not yet sent. */
   forget?(): Promise<{ kept: number }>;
 }

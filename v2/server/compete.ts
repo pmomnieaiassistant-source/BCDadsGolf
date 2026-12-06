@@ -42,8 +42,8 @@ export type CompeteCommand =
   | { action: 'tour_update'; requestId: string; tournamentId: string; plan: TourPlan }
   | { action: 'tour_result'; requestId: string; tournamentId: string; matchId: string; winner: 0 | 1 | null; label: string }
   | { action: 'tour_correct'; requestId: string; tournamentId: string; matchId: string; result: { winner: 0 | 1 | null; label: string } | null; reason: string }
-  | { action: 'tour_link'; requestId: string; tournamentId: string; matchId: string; roundId: string | null };
-export type TourPlan = Pick<T.Tournament, 'name' | 'startDate' | 'endDate' | 'teams' | 'sessions'>;
+  | { action: 'tour_link'; requestId: string; tournamentId: string; matchId: string; roundId: string | null; guestPids?: Record<string, string> };
+export type TourPlan = Pick<T.Tournament, 'name' | 'startDate' | 'endDate' | 'teams' | 'sessions' | 'guests'>;
 
 export class CompeteError extends Error { constructor(public code: 'forbidden' | 'conflict' | 'invalid' | 'state' | 'not_found', msg: string) { super(msg); } }
 
@@ -382,9 +382,9 @@ async function loadTour(d: Deps, id: string, me: Member): Promise<TourRow> {
   return r;
 }
 
-/** Every golfer on a team is an active member of the organiser's club. */
+/** Every golfer on a team is an active member of the organiser's club, or a guest from the plan's own list. */
 async function checkGolfers(d: Deps, me: Member, plan: TourPlan) {
-  const all = [...new Set(plan.teams.flatMap((x) => x.players))];
+  const all = [...new Set(plan.teams.flatMap((x) => x.players))].filter((x) => !T.isGuestId(x));
   const found = await d.service.q<{ id: string }>(`select id from press.members where club_id = $1 and status = 'active' and id = any($2::uuid[])`, [me.club_id, all]);
   if (found.length !== all.length) throw new CompeteError('invalid', 'Pick active members of your club.');
 }
@@ -443,9 +443,9 @@ async function tourLink(d: Deps, me: Member, cmd: Extract<CompeteCommand, { acti
     if (!T.canRecord(t, found.m, me.id)) throw new CompeteError('forbidden', 'Only the golfers in this match, a captain or the organiser can link its round.');
     const r = await linkedRound(d, cmd.roundId, me.club_id);
     if (!r || (r.created_by !== me.id && !r.players.some((p) => p.memberId === me.id))) throw new CompeteError('invalid', 'Pick a round you are playing in.');
-    checkRound(found.s, found.m, r);
+    checkRound(found.s, { ...found.m, guestPids: cmd.guestPids ?? null }, r);
   }
-  await mutateTour(d, me, cmd.tournamentId, (t) => T.link(t, me.id, { requestId: cmd.requestId, matchId: cmd.matchId, roundId: cmd.roundId, at: d.now() }));
+  await mutateTour(d, me, cmd.tournamentId, (t) => T.link(t, me.id, { requestId: cmd.requestId, matchId: cmd.matchId, roundId: cmd.roundId, guestPids: cmd.guestPids ?? null, at: d.now() }));
   return refreshTour(d, me, cmd.tournamentId);
 }
 

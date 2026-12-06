@@ -17,6 +17,7 @@ import { ghostLabel } from '../domain/ghost/ghost';
 import { NoteFab, NotesTab } from '../components/Journal';
 import { SyncBar } from '../components/SyncBar';
 import { ScanCard } from '../components/ScanCard';
+import { GuestCards } from '../components/GuestCards';
 
 const grossAt = (r: Round, pid: string, holeId: string) => (r.ghosts?.[pid] ? ghostGross(r, pid, holeId) : r.scores[pid]?.[holeId]?.gross ?? null);
 const nameOf = (r: Round, p: Participant) => (r.ghosts?.[p.id] ? ghostLabel(r.ghosts[p.id]!) : p.name);
@@ -26,8 +27,10 @@ type Send = (c: RoundCommand) => Promise<boolean>;
 const isPlayer = (r: Round, meId: string) => r.participants.some((p) => p.kind === 'member' && p.memberId === meId);
 /** Where this round's screens live (no leading #). The design lab mounts rounds under its own path. */
 const Base = createContext('');
+/** On a guest's scorecard link: the guest's own card id (the only card they can enter). */
+const GuestPid = createContext<string | null>(null);
 
-export function RoundScreen({ id, tab, arg, basePath }: { id: string; tab: string; arg?: string; basePath?: string }) {
+export function RoundScreen({ id, tab, arg, basePath, guestPid }: { id: string; tab: string; arg?: string; basePath?: string; guestPid?: string }) {
   const { api, me } = useApi();
   const [r, setR] = useState<Round | null | undefined>(undefined);
   const [status, setStatus] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -57,25 +60,29 @@ export function RoundScreen({ id, tab, arg, basePath }: { id: string; tab: strin
   if (r === null) return <main><Top back="#/play" /><Empty title="This round is not on this phone"><p className="small">Rounds are kept on the phone that started them until the shared server is switched on.</p><a className="btn" href="#/play">Back to Play</a></Empty></main>;
 
   const base = '#' + (basePath ?? `/play/round/${r.id}`);
-  const tabs: Array<[string, string]> = [['hole', 'Hole'], ['card', 'Card'], ['games', 'Games'], ['standings', 'Standings'], ...(isPlayer(r, me.id) ? [['journal', 'Notes'] as [string, string]] : []), ['finish', r.status === 'in_progress' ? 'Finish' : 'Round']];
+  const guest = guestPid ?? null;
+  const tabs: Array<[string, string]> = [['hole', 'Hole'], ['card', 'Card'], ['games', 'Games'], ['standings', 'Standings'], ...(!guest && isPlayer(r, me.id) ? [['journal', 'Notes'] as [string, string]] : []), ['finish', r.status === 'in_progress' && !guest ? 'Finish' : 'Round']];
   const ctx = `${r.layout.courseName}${r.layout.tee ? ` · ${r.layout.tee.name}` : ''}${r.holes.length === 9 && r.layout.holes.length === 18 ? (r.scope === 'front' ? ' · front 9' : ' · back 9') : ''}`;
   return (
     <Base.Provider value={base.slice(1)}>
+    <GuestPid.Provider value={guest}>
     <main>
-      <Top back="#/play" onBack={r.status === 'in_progress' && r.createdBy === me.id && !basePath ? () => setLeaving(true) : undefined} title="The Press" ctx={ctx} />
-      {leaving && <LeaveSheet r={r} send={send} onClose={() => setLeaving(false)} />}
+      <Top back={guest ? undefined : '#/play'} onBack={!guest && r.status === 'in_progress' && r.createdBy === me.id && !basePath ? () => setLeaving(true) : undefined} title="The Press" ctx={ctx} />
+      {leaving && !guest && <LeaveSheet r={r} send={send} onClose={() => setLeaving(false)} />}
       <SyncBar round={r} onChanged={() => void api.round(id).then((x) => x && setR(x))} />
       <nav className="rtabs" aria-label="Round">{tabs.map(([k, t]) => <a key={k} href={`${base}/${k}`} aria-current={tab === k ? 'page' : undefined}>{t}</a>)}</nav>
       {r.status !== 'in_progress' && tab !== 'finish' && <p className="small muted">This round is {r.status === 'finished' ? 'finished' : 'deleted'}. Scores are read-only.</p>}
       {tab === 'hole' && <HoleTab r={r} meId={me.id} n={arg ? Number(arg) : null} send={send} results={results} />}
       {tab === 'card' && <CardTab r={r} />}
-      {tab === 'card' && <ScanCard r={r} meId={me.id} send={send} />}
+      {tab === 'card' && !guest && <ScanCard r={r} meId={me.id} send={send} />}
+      {tab === 'card' && !guest && <GuestCards r={r} />}
       {tab === 'games' && <GamesTab r={r} meId={me.id} send={send} results={results} />}
       {tab === 'standings' && <StandingsTab r={r} results={results} />}
       {tab === 'finish' && <FinishTab r={r} meId={me.id} send={send} />}
-      {tab === 'journal' && isPlayer(r, me.id) && <NotesTab r={r} />}
+      {tab === 'journal' && !guest && isPlayer(r, me.id) && <NotesTab r={r} />}
       {status && <div className="status-line" role="status" style={status.bad ? { color: 'var(--rust)' } : undefined}>{status.text}</div>}
     </main>
+    </GuestPid.Provider>
     </Base.Provider>
   );
 }
@@ -94,6 +101,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
   const idx = r.holes.indexOf(hole);
   const strip = useRef<HTMLDivElement>(null);
   const base = useContext(Base);
+  const guest = useContext(GuestPid);
   useEffect(() => { strip.current?.querySelector('[aria-current=step]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, [hole.id]);
   // Pin the hole in the address so scoring the last player never moves the screen to the next hole by itself.
   useEffect(() => { if (!n) go(`${base}/hole/${hole.number}`, true); }, [n, base, hole.number]);
@@ -140,7 +148,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
         const s = r.scores[p.id]?.[hole.id];
         const sum = participantSummary(r, p.id);
         const st = strokesOn(r, p)?.[hole.id] ?? 0;
-        const mayWrite = live && canWrite(r, meId, p.id);
+        const mayWrite = live && (guest ? p.id === guest : canWrite(r, meId, p.id));
         return (
           <section key={p.id} className="prow" aria-label={p.name}>
             <div className="who">
@@ -155,7 +163,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
                   {quickScores(hole.par).map((g) => <button key={g} className={g === hole.par ? 'par' : ''} aria-pressed={s?.gross === g} onClick={() => score(p, { gross: g })}>{g}</button>)}
                   <button className="more" aria-pressed={s?.gross != null && !quickScores(hole.par).includes(s.gross)} onClick={() => setMore(p)}>{s?.gross != null && !quickScores(hole.par).includes(s.gross) ? s.gross : 'More'}</button>
                 </div>
-                {(p.memberId === meId || r.createdBy === meId) && <Stats hole={hole} s={s} open={p.memberId === meId} onPatch={(patch) => score(p, patch)} />}
+                {(guest ? p.id === guest : p.memberId === meId || r.createdBy === meId) && <Stats hole={hole} s={s} open={guest ? true : p.memberId === meId} onPatch={(patch) => score(p, patch)} />}
               </>
             ) : <div className="num" style={{ fontSize: 22 }} aria-label={p.kind === 'ghost' && grossAt(r, p.id, hole.id) === null ? 'Shown after everyone scores this hole' : undefined}>{grossAt(r, p.id, hole.id) ?? '–'}</div>}
           </section>
@@ -387,10 +395,12 @@ function StandingsTab({ r, results }: { r: Round; results: Array<{ g: Round['gam
 function FinishTab({ r, meId, send }: { r: Round; meId: string; send: Send }) {
   const rev = finishReview(r);
   const mine = r.createdBy === meId;
-  if (r.status !== 'in_progress') return (
+  const guest = useContext(GuestPid);
+  if (r.status !== 'in_progress' || guest) return (
     <>
-      <h2>{r.status === 'finished' ? 'Round finished' : 'Round deleted'}</h2>
+      <h2>{r.status === 'in_progress' ? 'The round so far' : r.status === 'finished' ? 'Round finished' : 'Round deleted'}</h2>
       {r.participants.map((p) => { const s = participantSummary(r, p.id); return <div key={p.id} className="lead-line"><span>{p.name}</span><span className="num">{s.played ? `${s.gross} (${toParText(s.toPar)})` : '–'}{s.complete ? '' : ` · ${s.played}/${s.holes} holes`}</span></div>; })}
+      {r.status === 'in_progress' && <p className="small muted">The scorekeeper finishes the round.</p>}
       {mine && r.status === 'finished' && <button className="btn quiet" style={{ marginTop: 16 }} onClick={() => send({ type: 'status', requestId: newId(), status: 'in_progress', at: nowIso() })}>Reopen to fix a score</button>}
     </>
   );

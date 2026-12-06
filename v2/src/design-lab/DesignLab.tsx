@@ -1,5 +1,5 @@
 // Dev-only gallery: each screen state from a synthetic fixture, in its own in-memory backend. Creates no real records.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BackendCtx, useApi } from '../app/backend';
 import { MemoryKV } from '../data/kv';
 import { LocalBackend } from '../data/local';
@@ -14,6 +14,8 @@ import { ClubAdmin } from '../screens/Club';
 import { FakeAdmin } from '../data/admin';
 import { labScan, PHASE2 } from './phase2';
 import { AiCtx, FakeAi } from '../data/ai';
+import { GuestScorecard, TourGuestPage } from '../app/GuestApp';
+import { LabLinksBackend, labGuestPort, labTourGuestPort } from './guestLab';
 
 const labAdmin = new FakeAdmin();
 import { AcceptInvite, CheckEmail, Forgot, LinkInvalid, NewPassword, SignIn, Suspended } from '../screens/Auth';
@@ -37,8 +39,12 @@ export function DesignLab({ route }: { route: string[] }) {
     if (!fx || !FIXTURES[fx]) { setApi(null); return; }
     const kv = new MemoryKV();
     const r = FIXTURES[fx].round();
-    void Promise.all([kv.set('me', JSON.stringify(LAB_ME)), kv.set(`round:${r.id}`, JSON.stringify(r))]).then(() => setApi(new LocalBackend(kv)));
+    void Promise.all([kv.set('me', JSON.stringify(LAB_ME)), kv.set(`round:${r.id}`, JSON.stringify(r))]).then(() => setApi(new LabLinksBackend(kv)));
   }, [fx]);
+  const guestPort = useMemo(() => (fx === 'guest' && (tab === 'live' || tab === 'final' || tab === 'ended') ? labGuestPort(tab) : null), [fx, tab]);
+  const tourPort = useMemo(() => (fx === 'guest-tour' && (tab === 'live' || tab === 'ended') ? labTourGuestPort(tab) : null), [fx, tab]);
+  if (tourPort) return <TourGuestPage key={tab} port={tourPort} base={`/design-lab/guest-tour/${tab}`} rest={route.slice(2)} />;
+  if (guestPort) return <GuestScorecard key={tab} port={guestPort} base={`/design-lab/guest/${tab}`} tab={arg} arg={route[3]} />;
   if (fx === 'auth' && tab && AUTH[tab]) return <>{AUTH[tab].el()}</>;
   if (fx === 'chase') return <ChaseLab />;
   if (fx === 'cross') return <CrossLab />;
@@ -65,6 +71,15 @@ export function DesignLab({ route }: { route: string[] }) {
         <li><a className="row" href="#/design-lab/feed"><div className="grow"><div className="title">Feed: live and finished rounds, follow live</div></div>›</a></li>
         <li><a className="row" href="#/design-lab/season"><div className="grow"><div className="title">Club season: standings, fixtures, playoff</div></div>›</a></li>
       </ul>
+      <h2>Guest scorecard link (what a guest sees, no sign-in)</h2>
+      <ul className="list card" style={{ padding: '0 14px' }}>
+        <li><a className="row" href="#/design-lab/guest/live"><div className="grow"><div className="title">Live round: Sam enters their own scores</div></div>›</a></li>
+        <li><a className="row" href="#/design-lab/guest/final"><div className="grow"><div className="title">Finished round: read-only</div></div>›</a></li>
+        <li><a className="row" href="#/design-lab/guest/ended"><div className="grow"><div className="title">Link expired or turned off</div></div>›</a></li>
+        <li><a className="row" href="#/design-lab/guest-tour/live"><div className="grow"><div className="title">Tournament link: the whole event, and Sam's own card</div></div>›</a></li>
+        <li><a className="row" href="#/design-lab/guest-tour/ended"><div className="grow"><div className="title">Tournament link expired</div></div>›</a></li>
+      </ul>
+      <p className="small muted">Sending a guest their link: open any round above, Card tab, Guests' scorecards.</p>
       <h2>Club</h2>
       <ul className="list card" style={{ padding: '0 14px' }}>
         <li><a className="row" href="#/design-lab/club"><div className="grow"><div className="title">Admin: invitations, requests and members</div></div>›</a></li>

@@ -15,6 +15,7 @@ import { useLoad } from '../app/backend';
 import { FLAGS } from '../app/flags';
 import type { SeasonPort } from '../data/seasons';
 import type { TournamentPort } from '../data/tournaments';
+import type { Round } from '../domain/round/round';
 import { ChampionshipDetail, ChampionshipsList, NewChampionship } from './Championships';
 import { EditTournament, NewTournament, TournamentDetail, TournamentsList } from './Tournaments';
 
@@ -25,6 +26,7 @@ export interface CompeteEnv {
   members: Array<{ id: string; name: string }>;
   courses: Course[];
   rounds(): Promise<RoundListItem[]>; // the golfer's own rounds, to declare one
+  round?(id: string): Promise<Round | null>; // one of them in full (a tournament match with guests needs its golfers)
   base: string; // '#/compete' or the design lab's path
   seasons?: SeasonPort; // championships, when switched on
   tournaments?: TournamentPort; // tournaments, when switched on
@@ -302,10 +304,10 @@ function labelFor(k: string) {
 // ------------------------------------------------------------------ routes
 
 /** #/compete, #/compete/new, #/compete/c/<id>[/counter|/amend] for the signed-in golfer. */
-export function CompeteRoutes({ port, seasons, tournaments, route, base, me, name, members, courses, rounds }: { port: CompetePort; seasons?: SeasonPort; tournaments?: TournamentPort; route: string[]; base: string } & Omit<CompeteEnv, 'port' | 'base' | 'seasons' | 'tournaments'>) {
-  const env: CompeteEnv = { port, base, me, name, members, courses, rounds, seasons, tournaments };
+export function CompeteRoutes({ port, seasons, tournaments, route, base, me, name, members, courses, rounds, round }: { port: CompetePort; seasons?: SeasonPort; tournaments?: TournamentPort; route: string[]; base: string } & Omit<CompeteEnv, 'port' | 'base' | 'seasons' | 'tournaments'>) {
+  const env: CompeteEnv = { port, base, me, name, members, courses, rounds, round, seasons, tournaments };
   if (route[0] === 'tournaments' && tournaments) {
-    const tenv = { tournaments, base, me, name, members, rounds: env.rounds };
+    const tenv = { tournaments, base, me, name, members, rounds: env.rounds, round: env.round };
     if (route[1] === 'new') return <NewTournament env={tenv} />;
     if (route[1] && route[2] === 'edit') return <EditTournament key={route[1]} env={tenv} id={route[1]} />;
     if (route[1]) return <TournamentDetail key={route[1]} env={tenv} id={route[1]} />;

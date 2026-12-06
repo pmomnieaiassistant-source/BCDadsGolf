@@ -2,7 +2,8 @@
 // member (a stranger with a login, and a suspended member), with real ids from the club where a function takes one.
 // Each must refuse, unless it is on the short reviewed list below; and whatever any of them answers must hold nothing
 // of the club's. A new function that answers a non-member fails this test until it is reviewed and listed.
-// Signed-out visitors (anon) may run only the invitation check.
+// Signed-out visitors (anon) may run only the invitation check and the guest scorecard calls (rounds and tournaments), which answer only
+// for a live link's token.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { as, freshDb, hasPg, rows, user, type PG } from './pg';
 
@@ -16,7 +17,7 @@ const OPEN: Record<string, string> = {
   invitation_status: 'the invitation check before joining', redeem_invitation: 'joining with an invitation',
   my_rounds: 'the caller’s own rounds: none', my_journal: 'the caller’s own notes: none', ghost_rounds: 'the caller’s own past rounds: none',
 };
-const ANON_OK = ['invitation_status'];
+const ANON_OK = ['guest_set_score', 'guest_view', 'invitation_status', 'tour_guest_round', 'tour_guest_set_score', 'tour_guest_view'];
 
 const R1 = '73000000-0000-4000-8000-000000000001';
 let db: PG, owner: string, stranger: string, suspended: string, bob: string, ids: Record<string, string>;
@@ -91,7 +92,7 @@ describe.skipIf(!hasPg)('authorization sweep', () => {
     });
   }
 
-  it('signed-out visitors may run only the invitation check', async () => {
+  it('signed-out visitors may run only the invitation check and the guest scorecard', async () => {
     const open = (await rows<{ name: string }>(db, `select distinct p.proname name from pg_proc p
       where p.pronamespace = 'press'::regnamespace and has_function_privilege('anon', p.oid, 'execute') order by 1`)).map((r) => r.name);
     expect(open).toEqual(ANON_OK);

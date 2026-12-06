@@ -244,6 +244,8 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
        `press-round:<id>` whenever a round's version goes up, and a rule that only people who may see that round may
        listen. A failed ping never stops a score being saved. Nothing is deleted or changed. Supabase Realtime must
        be on for the project (it is by default); check in Supabase if the first run shows nothing.
+       **Rehearsed 2026-12-06: passed** (only this file was waiting; the project has `realtime.messages`, so the
+       listening rule was made; all rolled back).
     2. Merge the branch to `main`. The app (`src/data/live.ts`, `watch()` in `src/data/server.ts`) opens one
        WebSocket per watched round, and a ping makes the phone fetch the round the usual way, so sealed rounds and
        unrevealed ghost holes stay hidden by the server. The old check every 5 seconds stays as the safety net (every

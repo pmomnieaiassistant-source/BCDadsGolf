@@ -1,7 +1,7 @@
 // One-off head-to-head challenges (spec §10.1). Terms are versioned; a counter makes a new version and voids any
 // earlier acceptance; accepted terms change only by a mutually accepted amendment before anyone declares a round.
 // Nothing is ever deleted: withdrawn, declined, cancelled and expired challenges keep their reason.
-// No stakes: wagering is off and this module has no field for it.
+// No stakes here: money between members lives in the ledger (src/domain/ledger).
 
 export type Timing = 'same_time' | 'async';
 export interface Terms {

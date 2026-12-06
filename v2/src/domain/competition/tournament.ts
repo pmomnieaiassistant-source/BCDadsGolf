@@ -3,7 +3,7 @@
 // The score is kept in half-point units: every point is counted as 2 units, so a halved match worth 1 point gives each
 // side 1 unit, and halves never become floating-point fractions. `pts` turns units back into "4½".
 // A match result is recorded by someone in the match, a captain or the organiser; only the organiser corrects one, and
-// every change is kept in the history. No stakes: there is no money field anywhere.
+// every change is kept in the history. No stakes here: money lives in the ledger (src/domain/ledger).
 
 export type Format = 'singles' | 'fourball' | 'foursomes' | 'scramble';
 export const FORMATS: Record<Format, { name: string; perSide: 1 | 2; about: string }> = {

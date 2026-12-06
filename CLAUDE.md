@@ -14,7 +14,10 @@ A golf app for one club of friends, rebuilt from scratch as V2 (the first versio
   GitHub jobs below, and tell him plainly what changed.
 - Anything that deletes data or changes who can see or do what needs extra care: say plainly what it affects and
   what cannot be undone, before asking.
-- Never add a "what's new" screen on your own. Wagering stays off and has no code path.
+- Never add a "what's new" screen on your own.
+- Money: Paul decided on 2026-12-06 that bets are part of golf. The ledger (Home → Money: shared costs, bets, game
+  stakes, settle up with Venmo or cash) only records who owes whom; the app never moves money. It stays behind the
+  server switch `ledger` until Paul turns it on.
 
 ## Safety
 

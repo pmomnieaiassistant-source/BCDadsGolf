@@ -137,6 +137,7 @@ describe.skipIf(!hasPg)('the money ledger', () => {
     }
     await expect(call(BOB, { action: 'ledger_post', roundId: R })).rejects.toThrow('once the round is finished');
     await q(ids[OLIVE]!, 'select press.set_round_status($1, $2, $3)', [R, 'finished', 'fin']);
+    await expect(v(OLIVE, 'press.ledger_set_stake($1, $2, 5000)', [R, G])).rejects.toThrow('before the round is finished');
     await expect(call(CAROL, { action: 'ledger_post', roundId: R })).rejects.toThrow();
     expect(await call(BOB, { action: 'ledger_post', roundId: R })).toEqual({ posted: [G], skipped: [] });
     await call(BOB, { action: 'ledger_post', roundId: R }); // again: nothing new

@@ -11,7 +11,6 @@ export const FLAGS = {
   newGames: true, // four-ball and Sixes: switched on by the owner, 2026-12-06 (the server's switch: 20270101203000)
   feed: true, // the club's rounds, live and finished, with Follow live: switched on by the owner, 2026-12-06
   journalAI: false,
-  wagering: false, // never on without explicit owner approval and a legal review
   designLab: import.meta.env.DEV,
 } as const;
 export type Flag = keyof typeof FLAGS;

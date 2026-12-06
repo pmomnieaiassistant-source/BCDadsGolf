@@ -318,6 +318,7 @@ begin
   select * into r from press.rounds where id = p_round and club_id = m.club_id;
   if r.id is null then raise exception 'No such round.'; end if;
   if r.created_by <> m.id then raise exception 'Only the scorekeeper can set a stake.' using errcode = '42501'; end if;
+  if r.status <> 'in_progress' then raise exception 'Stakes are set before the round is finished.'; end if;
   select * into g from press.round_games where round_id = p_round and game_id = p_game;
   if g.game_id is null then raise exception 'No such game.'; end if;
   if g.format_id not in ('match', 'stroke', 'skins', 'nassau', 'stableford', 'wolf', 'vegas', 'snake', 'fourball', 'sixes') then raise exception 'This game cannot carry a stake.'; end if;

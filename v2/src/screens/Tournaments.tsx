@@ -1,6 +1,7 @@
 // Tournaments (spec §12): a short team event, Ryder Cup style. The list, the plan (teams, captains, sessions and
 // pairings; the same form to create one and for the organiser to change it), and one tournament with its team score,
 // every session's matches and result entry. Names come from the club directory and are shown as text only.
+import { useLedger } from '../data/ledger';
 import { useEffect, useMemo, useState } from 'react';
 import { useLoad } from '../app/backend';
 import { go } from '../app/router';
@@ -206,7 +207,7 @@ function PlanForm({ env, initial, locked = new Set(), title, back, submit, save 
       {(tried || p.name) && problems.map((x) => <p key={x} className="problem">{x}</p>)}
       {msg && <p className="problem" role="alert">{msg}</p>}
       <div style={{ marginTop: 16 }}><button className="btn primary block" disabled={busy} onClick={publish}>{busy ? 'Saving…' : submit}</button></div>
-      <p className="small muted">The whole club can see the tournament. For fun and bragging rights only: there is no money in The Press.</p>
+      <p className="small muted">The whole club can see the tournament. Any money (costs, side bets) goes in the tournament’s Costs and bets.</p>
     </main>
   );
 }
@@ -304,6 +305,7 @@ export function suggestPlaces(guests: Array<{ id: string; name: string }>, inRou
 export function TournamentDetail({ env, id, opts }: { env: TourEnv; id: string; opts?: { noBack?: boolean; refreshMs?: number; top?: React.ReactNode } }) {
   const [n, setN] = useState(0);
   const v = useLoad(() => env.tournaments.view(id), [env.tournaments, id, n]);
+  const ledger = useLedger();
   const [entering, setEntering] = useState<{ s: T.Session; m: T.TMatch; fix: boolean } | null>(null);
   useEffect(() => {
     if (!opts?.refreshMs) return;
@@ -336,6 +338,7 @@ export function TournamentDetail({ env, id, opts }: { env: TourEnv; id: string; 
         <p className="small muted" style={{ textAlign: 'center', margin: '4px 0 0' }}>{day(t.startDate)}{t.endDate !== t.startDate ? ` to ${day(t.endDate)}` : ''} · Organised by {organiser ? 'you' : env.name(t.organizer)}</p>
       </div>
       {organiser && <a className="btn quiet block" href={`${env.base}/tournaments/${t.id}/edit`}>Change teams, sessions or pairings</a>}
+      {inIt && ledger && !opts?.noBack && <a className="btn quiet block" href={`#/home/money/tour/${t.id}`}>Costs and bets</a>}
 
       {!t.sessions.length && <Empty title="No sessions yet"><p className="small">{organiser ? 'Add sessions and pair the golfers with “Change teams, sessions or pairings”.' : 'The organiser has not added the sessions yet.'}</p></Empty>}
       {t.sessions.map((s) => {

@@ -8,6 +8,7 @@ import { liveRounds } from '../data/live';
 import { remoteCompete } from '../data/compete';
 import { remoteAdmin } from '../data/admin';
 import { AiCtx, remoteAi } from '../data/ai';
+import { LedgerCtx, remoteLedger } from '../data/ledger';
 import { remoteSeasons } from '../data/seasons';
 import { remoteTournaments } from '../data/tournaments';
 import { ServerBackend } from '../data/server';
@@ -45,7 +46,7 @@ export function ServerApp({ cfg }: { cfg: ServerConfig }) {
   const [state, setState] = useState<'checking' | 'member' | 'not_member'>('checking');
   const route = useRoute();
 
-  const { auth, api, compete, seasons, tournaments, admin, ai } = useMemo(() => {
+  const { auth, api, compete, seasons, tournaments, admin, ai, ledger } = useMemo(() => {
     let a: SupabaseAuth;
     const rpc = restRpc({ url: cfg.url, publishableKey: cfg.publishableKey, schema: 'press', token: (fresh) => a.token(fresh) });
     a = new SupabaseAuth({ url: cfg.url, publishableKey: cfg.publishableKey, store, rpc, redirectTo: `${location.origin}${location.pathname}` });
@@ -54,7 +55,8 @@ export function ServerApp({ cfg }: { cfg: ServerConfig }) {
     const tournaments = remoteTournaments({ url: cfg.url, publishableKey: cfg.publishableKey, token: () => a.token() });
     const admin = remoteAdmin(rpc, { url: cfg.url, publishableKey: cfg.publishableKey, token: () => a.token() });
     const ai = remoteAi({ url: cfg.url, publishableKey: cfg.publishableKey, token: () => a.token() });
-    return { auth: a, api: kv ? new ServerBackend(rpc, kv, { live: liveRounds({ url: cfg.url, publishableKey: cfg.publishableKey, token: () => a.token() }) }) : null, compete, seasons, tournaments, admin, ai };
+    const ledger = remoteLedger({ url: cfg.url, publishableKey: cfg.publishableKey, token: () => a.token() });
+    return { auth: a, api: kv ? new ServerBackend(rpc, kv, { live: liveRounds({ url: cfg.url, publishableKey: cfg.publishableKey, token: () => a.token() }) }) : null, compete, seasons, tournaments, admin, ai, ledger };
   }, [cfg, store, kv]);
 
   // Each sign-in account has its own database on this phone (spec §18.3): nothing saved for one member is ever read
@@ -132,5 +134,5 @@ export function ServerApp({ cfg }: { cfg: ServerConfig }) {
   if (!signedIn) return <SignIn auth={auth} onDone={enter} />;
   if (!api || state === 'checking') return <main aria-busy="true" />;
   if (state === 'not_member') return <Suspended onSignOut={() => leave()} />;
-  return <AccountCtx.Provider value={account}><AiCtx.Provider value={ai}><App backend={api} compete={compete} seasons={seasons} tournaments={tournaments} admin={admin} /></AiCtx.Provider></AccountCtx.Provider>;
+  return <AccountCtx.Provider value={account}><AiCtx.Provider value={ai}><LedgerCtx.Provider value={ledger}><App backend={api} compete={compete} seasons={seasons} tournaments={tournaments} admin={admin} /></LedgerCtx.Provider></AiCtx.Provider></AccountCtx.Provider>;
 }

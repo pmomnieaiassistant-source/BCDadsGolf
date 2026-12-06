@@ -10,6 +10,8 @@ import { PlayHome } from '../screens/PlayHome';
 import { Setup } from '../screens/Setup';
 import { RoundScreen } from '../screens/Round';
 import { HomeScreen } from '../screens/Home';
+import type { ContextPeople } from '../screens/Money';
+import { isGuestId } from '../domain/competition/tournament';
 import { ComingLater } from '../screens/ComingLater';
 import { FeedScreen } from '../screens/Feed';
 import { CourseEditor, CourseSaved } from '../screens/CourseEditor';
@@ -50,6 +52,16 @@ export function App({ backend, compete, seasons, tournaments, admin }: { backend
   if (err) return <main><h1>Something went wrong</h1><p>{err}</p></main>;
   if (!ctx) return <main aria-busy="true" />;
   const [top] = route;
+  const contextPeople: ContextPeople = async (w) => {
+    if (w.roundId) {
+      const r = await ctx.api.round(w.roundId);
+      if (!r) throw new Error('No such round.');
+      return { title: `${r.layout.courseName} · ${r.playDate}`, back: `#/play/round/${r.id}/games`, people: [...new Set([r.createdBy, ...r.participants.map((p) => p.memberId).filter((x): x is string => !!x)])] };
+    }
+    if (!tournaments || !w.tournamentId) throw new Error('Tournaments are not available.');
+    const t = (await tournaments.view(w.tournamentId)).tournament;
+    return { title: t.name, back: `#/compete/tournaments/${t.id}`, people: [...new Set([t.organizer, ...t.teams.flatMap((tm) => [tm.captain, ...tm.players])].filter((x): x is string => !!x && !isGuestId(x)))] };
+  };
   const section = top === 'feed' || top === 'compete' || top === 'home' ? top : 'play';
   const inRound = route[0] === 'play' && route[1] === 'round';
   let screen;
@@ -58,7 +70,7 @@ export function App({ backend, compete, seasons, tournaments, admin }: { backend
   else if (top === 'feed') screen = <ComingLater title="Feed" text="Following friends’ rounds, results and the clubhouse chat will appear here once the club’s shared server is set up." />;
   else if (top === 'compete' && FLAGS.challenges && compete) screen = <CompeteArea port={compete} seasons={seasons} tournaments={tournaments} route={route.slice(1)} />;
   else if (top === 'compete') screen = <ComingLater title="Compete" text="Challenges, tournaments and the season are built and tested, and are switched off until the owner turns them on." />;
-  else if (top === 'home') screen = <HomeScreen route={route.slice(1)} admin={admin} />;
+  else if (top === 'home') screen = <HomeScreen route={route.slice(1)} admin={admin} contextPeople={contextPeople} />;
   else if (route[1] === 'new') screen = <Setup />;
   else if (route[1] === 'import') screen = <ImportRound />;
   else if (route[1] === 'courses' && route[2] === 'new') screen = <CourseEditor />;

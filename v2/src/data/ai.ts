@@ -2,6 +2,7 @@
 // features are switched on, how many requests are left today. The app only asks, shows the answer, and saves what the
 // golfer keeps through the round's own score commands (src/domain/scan/scan.ts).
 import { createContext, useContext } from 'react';
+import type { CardRead } from '../domain/courses/editor';
 import type { ScanResult } from '../domain/scan/scan';
 import { RpcError } from './rpc';
 
@@ -15,6 +16,8 @@ export interface AiPort {
   scan(roundId: string, photo: CardPhoto): Promise<ScanResult>;
   /** Turn scores said out loud (as text) into reads to check. Nothing is saved by this call. */
   voice(roundId: string, hole: number | null, text: string): Promise<ScanResult>;
+  /** Read a photo of a printed course scorecard, to fill in Add a course. Nothing is saved by this call. */
+  readCourse(photo: CardPhoto): Promise<CardRead>;
 }
 
 export const AiCtx = createContext<AiPort | null>(null);
@@ -43,6 +46,11 @@ export function remoteAi(cfg: { url: string; publishableKey: string; token(): Pr
       if (!j.output || !Array.isArray(j.output.reads)) throw new RpcError('server', 'The answer did not come back in a form the app can trust. Try again.', true);
       return j.output;
     },
+    async readCourse(photo) {
+      const j = (await call({ action: 'run', task: 'course', input: { image: photo } })) as { output?: CardRead };
+      if (!j.output || !Array.isArray(j.output.holes) || !Array.isArray(j.output.tees)) throw new RpcError('server', 'The answer did not come back in a form the app can trust. Try again.', true);
+      return j.output;
+    },
     async voice(roundId, hole, text) {
       const j = (await call({ action: 'run', task: 'voice', input: { roundId, hole, text } })) as { output?: ScanResult };
       if (!j.output || !Array.isArray(j.output.reads)) throw new RpcError('server', 'The answer did not come back in a form the app can trust. Try again.', true);
@@ -54,7 +62,14 @@ export function remoteAi(cfg: { url: string; publishableKey: string; token(): Pr
 /** A stand-in for the design lab and the walk-through: answers from a script, after a short wait. */
 export class FakeAi implements AiPort {
   constructor(private answer: (roundId: string) => ScanResult | Error, private left = 20, private waitMs = 300, private said?: (roundId: string, hole: number | null, text: string) => ScanResult | Error) {}
-  async status() { return { scan: { on: true, left: this.left }, ...(this.said ? { voice: { on: true, left: this.left } } : {}) }; }
+  async status() { return { scan: { on: true, left: this.left }, ...(this.said ? { voice: { on: true, left: this.left } } : {}), ...(this.course ? { course: { on: true, left: this.left } } : {}) }; }
+  /** The design lab's printed card, read. */
+  course?: CardRead;
+  async readCourse() {
+    await new Promise((r) => setTimeout(r, this.waitMs));
+    if (!this.course) throw new Error('This is switched off.');
+    return structuredClone(this.course);
+  }
   async voice(roundId: string, hole: number | null, text: string) {
     await new Promise((r) => setTimeout(r, this.waitMs));
     const a = this.said ? this.said(roundId, hole, text) : new Error('This is switched off.');

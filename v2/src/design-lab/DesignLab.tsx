@@ -16,6 +16,8 @@ import { labSaid, labScan, PHASE2 } from './phase2';
 import { AiCtx, FakeAi } from '../data/ai';
 import { GuestScorecard, TourGuestPage } from '../app/GuestApp';
 import { MoneyLab } from './MoneyLab';
+import { ScheduleLab } from './ScheduleLab';
+import { CourseEditor } from '../screens/CourseEditor';
 import { LabLinksBackend, labGuestPort, labTourGuestPort } from './guestLab';
 
 const labAdmin = new FakeAdmin();
@@ -52,7 +54,9 @@ export function DesignLab({ route }: { route: string[] }) {
   if (fx === 'compete') return <CompeteLab route={route.slice(1)} />;
   if (fx === 'season') return <SeasonLab />;
   if (fx === 'money') return <MoneyLab route={route.slice(1)} />;
+  if (fx === 'course-scan') return <AiCtx.Provider value={labCourseAi}><CourseEditor back="#/design-lab" /></AiCtx.Provider>;
   if (fx === 'feed') return <FeedLab route={route.slice(1)} />;
+  if (fx === 'scheduled') return <ScheduleLab route={route.slice(1)} />;
   if (fx === 'data' && tab && PHASE2[tab]) return (
     <main><Top back="#/design-lab" title={PHASE2[tab].label} />
       <pre className="small" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(PHASE2[tab].data(), null, 2)}</pre>
@@ -85,6 +89,7 @@ export function DesignLab({ route }: { route: string[] }) {
       <h2>Money (made-up golfers)</h2>
       <ul className="list card" style={{ padding: '0 14px' }}>
         <li><a className="row" href="#/design-lab/money/start"><div className="grow"><div className="title">Home card and a round's stakes</div></div>›</a></li>
+        <li><a className="row" href="#/design-lab/scheduled"><div className="grow"><div className="title">Scheduled rounds: on Play, in setup, the match card</div></div>›</a></li>
         <li><a className="row" href="#/design-lab/money"><div className="grow"><div className="title">Money: balances, settle up, history</div></div>›</a></li>
         <li><a className="row" href="#/design-lab/money/round/lab-round"><div className="grow"><div className="title">A round's costs and bets</div></div>›</a></li>
         <li><a className="row" href="#/design-lab/money/e/b1"><div className="grow"><div className="title">A settled bet with its thread</div></div>›</a></li>
@@ -93,6 +98,7 @@ export function DesignLab({ route }: { route: string[] }) {
       </ul>
       <h2>Club</h2>
       <ul className="list card" style={{ padding: '0 14px' }}>
+        <li><a className="row" href="#/design-lab/course-scan"><div className="grow"><div className="title">Add a course from a photo of the printed card</div></div>›</a></li>
         <li><a className="row" href="#/design-lab/club"><div className="grow"><div className="title">Admin: invitations, requests and members</div></div>›</a></li>
       </ul>
       <h2>Phase 2 data (for the redesign)</h2>
@@ -112,6 +118,14 @@ export function DesignLab({ route }: { route: string[] }) {
     </BackendCtx.Provider>
   );
 }
+
+/** A pretend AI service that reads a made-up printed card (Sample Pines, two sets of tees, one box unreadable). */
+const labCourseAi = Object.assign(new FakeAi(() => new Error('No round here.'), 10, 1200), {
+  course: {
+    name: 'Sample Pines', tees: [{ name: 'Blue', rating: 71.4, slope: 129 }, { name: 'White', rating: 69.8, slope: 124 }],
+    holes: [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 3, 5, 4, 4, 4, 3, 5, 4].map((par, i) => ({ number: i + 1, par, si: i === 12 ? null : [7, 3, 17, 1, 11, 5, 15, 9, 13, 8, 18, 2, 10, 4, 12, 16, 6, 14][i]!, yards: { Blue: par * 95 + (i % 4) * 12, White: par * 88 + (i % 4) * 10 } })),
+  },
+});
 
 /** A pretend AI service per fixture: the card scan reads a made-up card for that fixture's round. */
 const labAis: Record<string, FakeAi> = {};

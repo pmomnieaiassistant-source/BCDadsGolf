@@ -150,6 +150,28 @@ describe.skipIf(!hasPg)('challenges and sealed matches', () => {
     expect(await call(BOB, { action: 'settle', requestId: 's1', challengeId: c.id })).toEqual(s); // retry
   });
 
+  it('played together: one round names both golfers, then settles like two', async () => {
+    const c = await call(OLIVE, { action: 'offer', requestId: 'o', opponent: mem[BOB]!, terms: terms({ timing: 'same_time', firstPoster: 'first_declared', spectators: 'result_only' }) });
+    const both = (id: string) => q(ids[OLIVE]!, 'select press.start_round($1::jsonb)', [JSON.stringify({ id, layout_id: layout, players: [{ pid: 'me', kind: 'member', member_id: mem[OLIVE] }, { pid: 'p2', kind: 'member', member_id: mem[BOB] }] })]);
+    await both(R1);
+    await expect(call(OLIVE, { action: 'play_together', requestId: 'p0', challengeId: c.id, roundId: R1 })).rejects.toThrow('Accept the terms');
+    await call(BOB, { action: 'accept', requestId: 'a', challengeId: c.id, version: 1 });
+    await expect(call(CAROL, { action: 'play_together', requestId: 'p1', challengeId: c.id, roundId: R1 })).rejects.toThrow('No such challenge');
+    await expect(call(BOB, { action: 'play_together', requestId: 'p2', challengeId: c.id, roundId: R1 })).rejects.toThrow('keep score for'); // Olive's round
+    await startRound(OLIVE, R2);
+    await expect(call(OLIVE, { action: 'play_together', requestId: 'p3', challengeId: c.id, roundId: R2 })).rejects.toThrow('Both golfers');
+    const named = await call(OLIVE, { action: 'play_together', requestId: 'p4', challengeId: c.id, roundId: R1 });
+    expect(named.declared.sort()).toEqual([mem[OLIVE], mem[BOB]].sort());
+    expect(await call(OLIVE, { action: 'play_together', requestId: 'p4', challengeId: c.id, roundId: R1 })).toEqual(named); // retry
+    await expect(call(BOB, { action: 'play_together', requestId: 'p5', challengeId: c.id, roundId: R1 })).rejects.toThrow('already named');
+    for (let i = 1; i <= 18; i++) {
+      await score(OLIVE, R1, `h${i}`, PARS[i - 1]!);
+      await q(ids[OLIVE]!, `select press.set_score($1, 'p2', $2, $3::jsonb, $4)`, [R1, `h${i}`, JSON.stringify({ gross: PARS[i - 1]! + 2 }), `b:${i}`]);
+    }
+    await finish(OLIVE, R1);
+    expect(await call(BOB, { action: 'settle', requestId: 's', challengeId: c.id })).toMatchObject({ status: 'decided', result: { winner: mem[OLIVE] } });
+  });
+
   it('errors carry a code the app can act on', async () => {
     const e = await call(CAROL, { action: 'view', challengeId: '30000000-0000-4000-8000-000000000999' }).catch((x) => x);
     expect(e).toBeInstanceOf(CompeteError);

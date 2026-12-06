@@ -96,6 +96,18 @@ describe('layouts', () => {
 
 describe('scores', () => {
   const s = (holeId: string, gross: number | null, extra: Partial<HoleScore> = {}): HoleScore => ({ ...emptyScore(holeId), gross, ...extra });
+  it('a tee shot in a bunker, out of bounds or a hazard is a missed fairway on a par 4 or 5, and nothing on a par 3', () => {
+    const [p4, p5] = [harborHoles.find((h) => h.par === 4)!, harborHoles.find((h) => h.par === 5)!];
+    const p3 = harborHoles.find((h) => h.par === 3)!;
+    const sum = summarize([p4, p5, p3], {
+      [p4.id]: s(p4.id, 5, { teeOutcome: 'ob' }), // OB, no direction: a chance, missed
+      [p5.id]: s(p5.id, 5, { teeDirection: 'center', teeOutcome: 'bunker' }), // a fairway bunker: missed
+      [p3.id]: s(p3.id, 4, { teeOutcome: 'water' }), // par 3: no fairway to hit
+    });
+    expect(sum.fairways).toEqual({ hit: 0, chances: 2 });
+    expect(summarize([p4], { [p4.id]: s(p4.id, 4, { teeDirection: 'center', teeOutcome: 'fairway' }) }).fairways).toEqual({ hit: 1, chances: 1 });
+    expect(validateScorePatch({ teeOutcome: 'water' }, p3)).toEqual({ teeOutcome: 'water' });
+  });
   it('validates gross 1..99 and keeps blanks as null (never zero)', () => {
     const h = harborHoles[0]!;
     expect(validateScorePatch({ gross: 5 }, h)).toEqual({ gross: 5 });

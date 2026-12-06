@@ -8,6 +8,7 @@ import { href, useRoute } from './router';
 import { Icon } from '../components/ui';
 import { PlayHome } from '../screens/PlayHome';
 import { Setup } from '../screens/Setup';
+import { makeSchedule, type Schedule } from './schedule';
 import { RoundScreen } from '../screens/Round';
 import { HomeScreen } from '../screens/Home';
 import type { ContextPeople } from '../screens/Money';
@@ -39,6 +40,16 @@ function CompeteArea({ port, seasons, tournaments, route }: { port: CompetePort;
   return <CompeteRoutes port={port} seasons={FLAGS.championships ? seasons : undefined} tournaments={FLAGS.tournaments ? tournaments : undefined} route={route} base="#/compete" me={me.id} name={name} members={members} courses={courses} rounds={() => api.rounds()} round={(id) => api.round(id)} />;
 }
 
+/** Round setup for one scheduled match: finds it among what is scheduled for you, then sets the round up from it. */
+function PlanSetup({ schedule, keyOf }: { schedule: Schedule; keyOf: string }) {
+  const plans = useLoad(() => schedule.load(), [schedule]);
+  if (plans.error) return <main><p className="problem">{plans.error}</p><a className="btn" href="#/play">Back to Play</a></main>;
+  if (!plans.data) return <main aria-busy="true" />;
+  const plan = plans.data.find((p) => p.key === keyOf);
+  if (!plan) return <main><h1>Nothing to play</h1><p>This match has been played, settled or changed. It is no longer waiting for a round.</p><a className="btn" href="#/play">Back to Play</a></main>;
+  return <Setup key={plan.key} plan={plan} schedule={schedule} />;
+}
+
 export function App({ backend, compete, seasons, tournaments, admin }: { backend?: PressBackend; compete?: CompetePort; seasons?: SeasonPort; tournaments?: TournamentPort; admin?: AdminPort }) {
   const [ctx, setCtx] = useState<{ api: PressBackend; me: Me } | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -52,6 +63,7 @@ export function App({ backend, compete, seasons, tournaments, admin }: { backend
   if (err) return <main><h1>Something went wrong</h1><p>{err}</p></main>;
   if (!ctx) return <main aria-busy="true" />;
   const [top] = route;
+  const schedule = scheduleFor(ctx.api, ctx.me.id, compete, tournaments);
   const contextPeople: ContextPeople = async (w) => {
     if (w.roundId) {
       const r = await ctx.api.round(w.roundId);
@@ -71,6 +83,7 @@ export function App({ backend, compete, seasons, tournaments, admin }: { backend
   else if (top === 'compete' && FLAGS.challenges && compete) screen = <CompeteArea port={compete} seasons={seasons} tournaments={tournaments} route={route.slice(1)} />;
   else if (top === 'compete') screen = <ComingLater title="Compete" text="Challenges, tournaments and the season are built and tested, and are switched off until the owner turns them on." />;
   else if (top === 'home') screen = <HomeScreen route={route.slice(1)} admin={admin} contextPeople={contextPeople} />;
+  else if (route[1] === 'new' && route[2] && schedule) screen = <PlanSetup schedule={schedule} keyOf={route.slice(2).join('/')} />;
   else if (route[1] === 'new') screen = <Setup />;
   else if (route[1] === 'import') screen = <ImportRound />;
   else if (route[1] === 'courses' && route[2] === 'new') screen = <CourseEditor />;
@@ -80,7 +93,7 @@ export function App({ backend, compete, seasons, tournaments, admin }: { backend
   else if (route[1] === 'courses') screen = <CoursesList />;
   else if (route[1] === 'games') screen = <GamesGuide />;
   else if (inRound) screen = <RoundScreen id={route[2]!} tab={route[3] ?? 'hole'} arg={route[4]} />;
-  else screen = <PlayHome />;
+  else screen = <PlayHome schedule={schedule} />;
   return (
     <BackendCtx.Provider value={{ ...ctx, setMe: (me) => setCtx({ ...ctx, me }) }}>
       <div className="app">
@@ -94,4 +107,15 @@ export function App({ backend, compete, seasons, tournaments, admin }: { backend
       </div>
     </BackendCtx.Provider>
   );
+}
+
+// One schedule per backend and ports, so screens that load from it don't reload on every render.
+let memo: { key: unknown[]; s: Schedule | undefined } | null = null;
+function scheduleFor(api: PressBackend, me: string, compete?: CompetePort, tournaments?: TournamentPort): Schedule | undefined {
+  const c = FLAGS.challenges ? compete : undefined, t = FLAGS.tournaments ? tournaments : undefined;
+  const key = [api, me, c, t];
+  if (memo && memo.key.every((k, i) => k === key[i])) return memo.s;
+  const s = c || t ? makeSchedule({ me, members: async () => (await api.members?.()) ?? [await api.me()], compete: c, tournaments: t }) : undefined;
+  memo = { key, s };
+  return s;
 }

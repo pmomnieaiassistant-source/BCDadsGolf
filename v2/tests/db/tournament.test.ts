@@ -132,6 +132,28 @@ describe.skipIf(!hasPg)('tournaments', () => {
     expect(done.tournament.sessions[0].matches[0].result).toMatchObject({ winner: 1, label: '5 & 4', by: 'round' });
   });
 
+  it('a foursomes match is scored hole by hole on the match card kept in the tournament', async () => {
+    const p = plan();
+    p.sessions.push({ id: 's3', name: 'Foursomes', date: '2027-06-06', format: 'foursomes', holes: 'back', points: 1, matches: [{ id: 'm4', sides: [[mem[OLIVE]!, mem[BOB]!], [mem[CAROL]!, mem[DAN]!]], result: null }] });
+    const t = (await call(OLIVE, { action: 'tour_create', requestId: 't1', plan: p })).tournament;
+    const card = (who: number, rq: string, hole: number, won: 0 | 1 | 'h' | null) => call(who, { action: 'tour_card', requestId: rq, tournamentId: t.id, matchId: 'm4', hole, won });
+    await expect(call(EVE, { action: 'tour_card', requestId: 'x', tournamentId: t.id, matchId: 'm4', hole: 1, won: 0 })).rejects.toThrow('Members only');
+    await expect(card(BOB, 'k0', 2, 0)).rejects.toThrow('Mark hole 10 first');
+    await card(BOB, 'k1', 1, 0);
+    await card(CAROL, 'k2', 2, 'h');
+    expect((await card(CAROL, 'k2', 2, 'h')).tournament.sessions[2].matches[0].card).toEqual([0, 'h']); // retry
+    await card(CAROL, 'k3', 2, null); // takes back the last hole
+    for (const [i, rq] of [[2, 'a'], [3, 'b'], [4, 'c'], [5, 'd']] as const) await card(OLIVE, rq, i, 0);
+    // Five up with four to play after hole 14: decided, and the result goes in by itself.
+    const m = (await call(DAN, { action: 'tour_view', tournamentId: t.id })).tournament.sessions[2].matches[0];
+    expect(m.card).toEqual([0, 0, 0, 0, 0]);
+    expect(m.result).toMatchObject({ winner: 0, label: '5 & 4' });
+    await expect(card(OLIVE, 'e', 6, 0)).rejects.toMatchObject({ code: 'state' });
+    expect(parseCommand({ action: 'tour_card', requestId: 'r', tournamentId: t.id, matchId: 'm4', hole: 1, won: 'h' })).toMatchObject({ won: 'h' });
+    expect(() => parseCommand({ action: 'tour_card', requestId: 'r', tournamentId: t.id, matchId: 'm4', hole: 19, won: 0 })).toThrow();
+    expect(() => parseCommand({ action: 'tour_card', requestId: 'r', tournamentId: t.id, matchId: 'm4', hole: 1, won: 2 })).toThrow();
+  });
+
   it('only club members, only through the function', async () => {
     const bad = plan(); bad.teams[1].players.push('50000000-0000-4000-8000-999999999999');
     await expect(call(OLIVE, { action: 'tour_create', requestId: 'x', plan: bad })).rejects.toThrow('active members');

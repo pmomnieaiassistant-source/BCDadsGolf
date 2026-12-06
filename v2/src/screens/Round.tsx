@@ -187,6 +187,8 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
   );
 }
 
+const TROUBLE = ['bunker', 'ob', 'water'] as const;
+
 function Stats({ hole, s, open, onPatch }: { hole: HoleSpec; s: HoleScore | undefined; open: boolean; onPatch: (p: Partial<HoleScore>) => void }) {
   const [show, setShow] = useState(open);
   const [exact, setExact] = useState(false);
@@ -201,9 +203,13 @@ function Stats({ hole, s, open, onPatch }: { hole: HoleSpec; s: HoleScore | unde
       </div>
       {hole.par >= 4 && (
         <div className="line"><span className="label">Tee</span>
-          {([['left', 'Left'], ['center', 'Fairway'], ['right', 'Right']] as const).map(([v, t]) => chip(s?.teeDirection === v, t, () => onPatch({ teeDirection: s?.teeDirection === v ? 'unknown' : v })))}
+          {/* Fairway and a tee-shot trouble cannot both be true: picking one clears the other. */}
+          {([['left', 'Left'], ['center', 'Fairway'], ['right', 'Right']] as const).map(([v, t]) => chip(s?.teeDirection === v, t, () => onPatch({ teeDirection: s?.teeDirection === v ? 'unknown' : v, ...(v === 'center' && s?.teeDirection !== v && TROUBLE.includes(s?.teeOutcome as never) ? { teeOutcome: 'fairway' as const } : {}) })))}
         </div>
       )}
+      <div className="line"><span className="label">{hole.par >= 4 ? 'Trouble' : 'Tee'}</span>
+        {([['bunker', 'Bunker'], ['ob', 'OB'], ['water', 'Hazard']] as const).map(([v, t]) => chip(s?.teeOutcome === v, t, () => onPatch(s?.teeOutcome === v ? { teeOutcome: 'unknown' } : { teeOutcome: v, ...(s?.teeDirection === 'center' ? { teeDirection: 'unknown' as const } : {}) }), `Tee shot: ${t === 'Hazard' ? 'penalty area or water' : t === 'OB' ? 'out of bounds' : 'bunker'}`))}
+      </div>
       <div className="line"><span className="label">Green</span>
         {chip(s?.gir.source === 'explicit' && s.gir.value === true, 'Hit', () => onPatch({ gir: { value: s?.gir.source === 'explicit' && s.gir.value === true ? null : true, source: 'explicit' } }), 'Green in regulation: yes')}
         {chip(s?.gir.source === 'explicit' && s.gir.value === false, 'Missed', () => onPatch({ gir: { value: s?.gir.source === 'explicit' && s.gir.value === false ? null : false, source: 'explicit' } }), 'Green in regulation: no')}

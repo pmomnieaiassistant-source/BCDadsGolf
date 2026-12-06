@@ -359,6 +359,7 @@ export function TournamentDetail({ env, id, opts }: { env: TourEnv; id: string; 
                   <div style={{ textAlign: 'right', maxWidth: '45%' }}>
                     {m.result ? <><div className="small"><b>{resultText(m)}</b></div>{m.result.by === 'round' && <div className="small muted">From the round</div>}{organiser && <button className="link" onClick={() => setEntering({ s, m, fix: true })}>Correct</button>}</>
                       : <>{m.roundId && <div className="small" aria-live="polite">{v.data!.live?.[m.id]?.headline ?? 'Scored from a round'}</div>}
+                        {!m.roundId && T.canRecord(t, m, env.me) && (!T.FROM_ROUND[s.format] || m.sides.flat().includes(env.me)) && <a className="btn primary" style={{ marginBottom: 6 }} href={T.FROM_ROUND[s.format] ? `#/play/new/tour/${t.id}/${m.id}` : `${env.base}/tournaments/${t.id}/card/${m.id}`}>{T.FROM_ROUND[s.format] ? 'Play it' : m.card?.length ? 'Match card' : 'Score it here'}</a>}
                         {T.canRecord(t, m, env.me) ? <button className="btn quiet" onClick={() => setEntering({ s, m, fix: false })}>{m.roundId ? 'Round or result' : 'Enter result'}</button>
                           : !m.roundId && <span className="small muted">To play</span>}</>}
                   </div>
@@ -478,5 +479,74 @@ function FromRound({ env, t, s, m, onSaved }: { env: TourEnv; t: T.Tournament; s
       </>}
       {msg && <p className="problem" role="alert">{msg}</p>}
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ match card
+
+/**
+ * The match card for one ball per pair (foursomes, scramble): who won each hole, in order, kept in the tournament.
+ * The match result goes in by itself once it is decided. Anyone who may enter the match's result may mark it.
+ */
+export function MatchCard({ env, id, matchId }: { env: TourEnv; id: string; matchId: string }) {
+  const [view, setView] = useState<Awaited<ReturnType<TournamentPort['view']>> | null>(null);
+  const v = useLoad(() => env.tournaments.view(id), [env.tournaments, id]);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const data = view ?? v.data;
+  const back = `${env.base}/tournaments/${id}`;
+  if (!data) return <main><Top back={back} title="Match card" />{v.error ? <p className="problem" role="alert">{v.error}</p> : <p className="muted">Loading…</p>}</main>;
+  const t = data.tournament;
+  const s = t.sessions.find((x) => x.matches.some((m) => m.id === matchId));
+  const m = s?.matches.find((x) => x.id === matchId);
+  if (!s || !m) return <main><Top back={back} title="Match card" /><p>This match is no longer in the tournament.</p></main>;
+  const nm = namer(t, env);
+  const card = m.card ?? [];
+  const st = T.cardState(s, card);
+  const can = T.canRecord(t, m, env.me) && !m.result && !m.roundId;
+  const team = (k: 0 | 1) => t.teams[k].name;
+  const status = st.decided ? (st.decided.winner === 'halve' ? 'Halved' : `${team(st.decided.winner === 'A' ? 0 : 1)} win ${st.decided.label}`)
+    : st.played === 0 ? 'Not started' : st.lead === 0 ? `All square after ${st.played}` : `${team(st.lead > 0 ? 0 : 1)} ${Math.abs(st.lead)} up after ${st.played}`;
+  const mark = async (hole: number, won: T.CardHole | null) => {
+    setBusy(true); setMsg(null);
+    try { setView(await env.tournaments.card(t.id, m.id, hole, won)); } catch (e) { setMsg(err(e)); }
+    setBusy(false);
+  };
+  const next = card.length + 1;
+  return (
+    <main>
+      <Top back={back} title="Match card" ctx={`${t.name} · ${s.name}`} />
+      <div className="card">
+        <div className="small muted">{T.FORMATS[s.format].name} · {HOLES[s.holes]} · one ball a side</div>
+        <div style={{ marginTop: 6 }}><b>{team(0)}</b>: {sideNames(nm, m.sides[0])}</div>
+        <div><b>{team(1)}</b>: {sideNames(nm, m.sides[1])}</div>
+        <p style={{ margin: '10px 0 0', fontSize: 20 }} aria-live="polite"><b>{m.result ? (m.result.winner === null ? 'Halved' : `${team(m.result.winner)} win ${m.result.label}`) : status}</b></p>
+      </div>
+      {msg && <p className="problem" role="alert">{msg}</p>}
+      {can && !st.decided && next <= T.holesOf(s) && (
+        <div className="card">
+          <div className="label">Hole {T.cardHoleNumber(s, next - 1)}</div>
+          <div className="btns">
+            <button className="btn primary" style={{ flex: 1 }} disabled={busy} onClick={() => mark(next, 0)}>{team(0)}</button>
+            <button className="btn quiet" style={{ flex: 1 }} disabled={busy} onClick={() => mark(next, 'h')}>Halved</button>
+            <button className="btn primary" style={{ flex: 1 }} disabled={busy} onClick={() => mark(next, 1)}>{team(1)}</button>
+          </div>
+        </div>
+      )}
+      {!can && !m.result && <p className="small muted">{m.roundId ? 'This match is scored from a round.' : 'Only the golfers in this match, their captains and the organiser can mark the card.'}</p>}
+      {card.length > 0 && <>
+        <h2>Holes</h2>
+        <ul className="list card" style={{ padding: '0 14px' }}>
+          {st.steps.map((x, i) => (
+            <li key={x.key} className="row" style={{ padding: '8px 0' }}>
+              <div className="grow"><span className="num">Hole {T.cardHoleNumber(s, i)}</span> · {x.winner === 'halve' ? 'Halved' : team(x.winner === 'A' ? 0 : 1)}</div>
+              <span className="small muted num">{x.lead === 0 ? 'AS' : `${x.lead > 0 ? team(0) : team(1)} ${Math.abs(x.lead)} up`}</span>
+            </li>
+          ))}
+        </ul>
+        {can && <button className="link" disabled={busy} onClick={() => mark(card.length, null)}>Undo hole {T.cardHoleNumber(s, card.length - 1)}</button>}
+      </>}
+      {m.result && <a className="btn quiet block" href={back}>Back to the tournament</a>}
+    </main>
   );
 }

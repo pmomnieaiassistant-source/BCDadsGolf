@@ -29,6 +29,8 @@ export interface CompetePort {
   withdraw(id: string, reason?: string): Promise<ChallengeSummary>;
   cancel(id: string, reason: string): Promise<ChallengeSummary>;
   declare(id: string, roundId: string): Promise<ChallengeSummary>;
+  /** A challenge played together: name one round (that you keep score for) for both golfers. */
+  playTogether?(id: string, roundId: string): Promise<ChallengeSummary>;
   postCard(id: string): Promise<MatchView>;
   chase(id: string, expectedRevision: number, holeId: string, gross: number): Promise<MatchView>;
   settle(id: string): Promise<ChallengeSummary>;
@@ -70,6 +72,7 @@ function remoteCompeteWith(send: ReturnType<typeof competeSender>): CompetePort 
     withdraw: (id, reason) => send({ action: 'withdraw', requestId: rid(), challengeId: id, reason }),
     cancel: (id, reason) => send({ action: 'cancel', requestId: rid(), challengeId: id, reason }),
     declare: (id, roundId) => send({ action: 'declare', requestId: rid(), challengeId: id, roundId }),
+    playTogether: (id, roundId) => send({ action: 'play_together', requestId: rid(), challengeId: id, roundId }),
     postCard: (id) => send({ action: 'post_card', requestId: rid(), challengeId: id }),
     chase: (id, expectedRevision, holeId, gross) => send({ action: 'chase', requestId: rid(), challengeId: id, expectedRevision, holeId, gross }),
     settle: (id) => send({ action: 'settle', requestId: rid(), challengeId: id }),

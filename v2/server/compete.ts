@@ -32,6 +32,8 @@ export type CompeteCommand =
   | { action: 'post_card'; requestId: string; challengeId: string }
   | { action: 'chase'; requestId: string; challengeId: string; expectedRevision: number; holeId: string; gross: number }
   | { action: 'settle'; requestId: string; challengeId: string }
+  | { action: 'play_together'; requestId: string; challengeId: string; roundId: string }
+  | { action: 'tour_card'; requestId: string; tournamentId: string; matchId: string; hole: number; won: T.CardHole | null }
   | { action: 'list' }
   | { action: 'view'; challengeId: string }
   | { action: 'season_create'; requestId: string; name: string; players: string[]; config: S.SeasonConfig }
@@ -104,6 +106,7 @@ async function run(d: Deps, me: Member, cmd: CompeteCommand): Promise<unknown> {
     case 'post_card': return postCard(d, me, cmd);
     case 'chase': return chase(d, me, cmd);
     case 'settle': return settle(d, me, cmd);
+    case 'play_together': return playTogether(d, me, cmd);
     case 'season_create': return seasonCreate(d, me, cmd);
     case 'season_list': {
       const rows = await d.service.q<{ doc: S.Season }>('select doc from press.seasons where club_id = $1 order by created_at desc limit 50', [me.club_id]);
@@ -119,6 +122,7 @@ async function run(d: Deps, me: Member, cmd: CompeteCommand): Promise<unknown> {
     }
     case 'tour_view': return refreshTour(d, me, cmd.tournamentId);
     case 'tour_link': return tourLink(d, me, cmd);
+    case 'tour_card': return mutateTour(d, me, cmd.tournamentId, (t) => T.cardHole(t, me.id, { requestId: cmd.requestId, matchId: cmd.matchId, hole: cmd.hole, won: cmd.won, at: d.now() }));
     case 'ledger_post': return ledgerPost(d, me, cmd.roundId);
     case 'tour_update': await checkGolfers(d, me, cmd.plan); return mutateTour(d, me, cmd.tournamentId, (t) => T.update(t, me.id, { requestId: cmd.requestId, at, ...cmd.plan }));
     case 'tour_result': return mutateTour(d, me, cmd.tournamentId, (t) => T.record(t, me.id, { requestId: cmd.requestId, matchId: cmd.matchId, winner: cmd.winner, label: cmd.label, at }));
@@ -269,6 +273,38 @@ async function finishChallenge(d: Deps, r0: Row, s: MatchSession, at: string, re
   if (next !== r.doc) await save(d, r, next, at);
   await d.service.q('update press.round_seals set active = false, lifted_at = now() where challenge_id = $1 and active', [r.id]);
   await seasonResult(d, next);
+}
+
+/**
+ * A challenge played together, in one round: whoever keeps score names the round for both golfers at once (they agreed
+ * to play together). Both must be in it, the round must fit the terms, and neither may have a score yet.
+ */
+async function playTogether(d: Deps, me: Member, cmd: Extract<CompeteCommand, { action: 'play_together' }>) {
+  const r = await load(d, cmd.challengeId, me);
+  if (r.doc.seen.includes(cmd.requestId)) return summary(r.doc, me.id, d.now());
+  if (me.id !== r.doc.proposer && me.id !== r.doc.opponent) throw new CompeteError('forbidden', 'Only the two golfers can do that.');
+  const t = C.agreed(r.doc);
+  if (!t) throw new CompeteError('state', 'Accept the terms first.');
+  if (t.timing !== 'same_time') throw new CompeteError('state', 'Only a challenge played together shares one round.');
+  if (Object.keys(r.doc.declared).length) throw new CompeteError('state', 'A round is already named for this challenge.');
+  const round = await roundOf(d, cmd.roundId);
+  if (!round || round.created_by !== me.id) throw new CompeteError('invalid', 'Pick a round you keep score for.');
+  if (round.status !== 'in_progress') throw new CompeteError('invalid', 'Name the round before you play it.');
+  if (round.scope !== t.holes) throw new CompeteError('invalid', t.holes === 'all' ? 'This challenge is over 18 holes.' : `This challenge is the ${t.holes} nine.`);
+  if (t.course.kind === 'same' && round.layout_id !== t.course.layoutId) throw new CompeteError('invalid', 'Play the course and tees in the terms.');
+  for (const member of [r.doc.proposer, r.doc.opponent]) {
+    const p = await pidOf(d, round.id, member);
+    if (!p) throw new CompeteError('invalid', 'Both golfers must be in the round.');
+    if (Object.keys(await grossFor(d, round.id, p.pid)).length) throw new CompeteError('invalid', 'Name the round before you play it.');
+  }
+  if (!t.reuseRound) {
+    const used = await d.service.q(`select 1 from press.challenges where id <> $1 and jsonb_path_exists(doc->'declared', '$.*.roundId ? (@ == $rid)', jsonb_build_object('rid', $2::text))`, [r.id, round.id]);
+    if (used.length) throw new CompeteError('invalid', 'That round already counts for another challenge.');
+  }
+  const at = d.now();
+  const next = C.declare(C.declare(r.doc, r.doc.proposer, { requestId: cmd.requestId, roundId: round.id, at }), r.doc.opponent, { requestId: `${cmd.requestId}:2`, roundId: round.id, at });
+  await save(d, r, next, at);
+  return summary(next, me.id, at);
 }
 
 /** Same-time challenges: once both declared rounds are finished, the server scores them together. */

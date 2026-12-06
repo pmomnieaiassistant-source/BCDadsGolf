@@ -1,0 +1,39 @@
+name: Visual studio preview
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['v2/src/visual/**', 'v2/visual-preview*', 'v2/tests/e2e/visual.cjs', '.github/workflows/visual-preview.yml']
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: v2/package-lock.json
+      - run: npm ci
+      - run: npx tsc -b
+      - run: npx vite build --config visual-preview.config.ts
+      - name: Test all visual studio pages
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save playwright@1.63.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          (cd dist-visual && python3 -m http.server 5182 > /dev/null 2>&1 &)
+          sleep 2
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node tests/e2e/visual.cjs "$RUNNER_TEMP/visual-shots"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: press-visual-studio
+          path: |
+            v2/dist-visual
+            ${{ runner.temp }}/visual-shots
+          retention-days: 14

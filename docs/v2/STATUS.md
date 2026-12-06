@@ -313,3 +313,10 @@ Hosting: Vercel builds the app from `main` (project `v2`, root directory `v2`, s
 - **A tied challenge:** the terms offer "halved" or "playoff". How should a playoff work: sudden death on the
   next hole, or a replay?
 
+
+## Visual system (separate ChatGPT branch, 2026-12-05)
+
+Initial reusable React/CSS library and synthetic preview are in `v2/src/visual/`, with `v2/visual-preview.html` as a development-only entry. See `docs/v2/VISUAL_SYSTEM.md` for design tokens, routes, match-strip requirements, and backend handoff. No production screen, database, feature flag, scoring rule or deployment configuration changed. Typecheck and browser verification still required; visual fixtures are not a live backend integration.
+
+### Visual studio 0.2 (ChatGPT branch)
+Expanded isolated visual gallery to 14 screens with shared navigation, game selector, setup, competition hub, championship and tournament pages, course library, Home and gated Feed concept. Source in src/visual/screens.tsx and screens.css; static-only visual-preview.config.ts and separate Visual studio preview CI produce screenshot/build artifacts. All data/actions remain synthetic and screen-local. Initial 0.1 build passed; 0.2 checks pending. No main merge, production deployment, flags or backend changes. See VISUAL_SYSTEM.md for handoff, limitations and integration plan.

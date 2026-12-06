@@ -1,6 +1,6 @@
 # The Press V2: build status and what needs the owner's approval
 
-Last updated: 2026-12-06 (guest scorecard links, parts 1 and 2, on `claude/lucid-cerf-rvkm5d`). Live app: `main` (https://thepressgolf.vercel.app/). Phase 2 infrastructure work:
+Last updated: 2026-12-06 (guest scorecard links for rounds and tournaments, live). Live app: `main` (https://thepressgolf.vercel.app/). Phase 2 infrastructure work:
 branch `claude/infra-phase-two` (nothing on it is live until the owner approves a merge). Code in `v2/`.
 
 ## How to run it
@@ -74,7 +74,7 @@ every change on `claude/infra-phase-two`.
   checked functions or the server functions; the advisor lists them as "RLS enabled, no policy", which is intended.
 - Signed-in accounts may `select` 14 tables, each filtered by a policy; no table is granted to signed-out visitors.
 - To do: run the job's read-only review against the live project once it is on `main`, and record the result here.
-- **Found 2026-12-06 and fixed on `claude/lucid-cerf-rvkm5d`** (in `20270101190000_guest_links.sql`, not applied):
+- **Found and fixed 2026-12-06** (in `20270101190000_guest_links.sql`, applied 2026-12-06):
   the live `set_score` lets any member who can see a round change a **guest's** score (a guest has no member id, and
   the check compared it with "=", which is never true or false for an empty value). For a round shared with the club,
   that is any active member. The app never offered it (only the scorekeeper sees the buttons). Now only the
@@ -82,7 +82,7 @@ every change on `claude/infra-phase-two`.
 - Guest links (same file): signed-out visitors may now run three functions: `invitation_status`, `guest_view` and
   `guest_set_score`. The two guest ones answer only for a live link's 64-character token, are refused while
   `guest_links` is off, and show no member ids. The sweep (`tests/db/authSweep.test.ts`) lists exactly these three.
-- Tournament guest links (`20270101200000_guest_tournaments.sql`, not applied) add three more for signed-out visitors:
+- Tournament guest links (`20270101200000_guest_tournaments.sql`, applied 2026-12-06) add three more for signed-out visitors:
   `tour_guest_view`, `tour_guest_round` and `tour_guest_set_score`. Same rules: a live token only, refused while
   `guest_links` is off, member ids swapped for labels, sealed rounds hidden, and a guest scores only their own place in
   a round linked to one of their matches (the server takes the place from the tournament, never from the phone).
@@ -115,8 +115,8 @@ every change on `claude/infra-phase-two`.
 | Ghost player from a past round (pool with reasons, seeded draw, read-only, revealed hole by hole) | `src/domain/ghost`, setup | **Live** (switched on 2026-12-04; widened 2026-12-05): other tees of the same course (hole for hole), another course (holes matched by `pairLayouts`), and a simulated golfer, with the ghost's handicap worked out for where it played (see below) |
 | Compete: challenge inbox, offer, counter, accept, declare, sealed chase, cross-course card | `src/screens/Compete.tsx`, `Match.tsx` | **Live** (switched on 2026-12-04) |
 | Season standings, fixtures and knockout bracket | `src/domain/competition`, `src/screens/Season.tsx` | **Live** (part of Championships) |
-| **Guest scorecard links** (part 1, rounds): on a round's Card tab, the scorekeeper or a member playing sends each guest a link (Share or Copy; a new link turns the old one off; Turn off). The guest opens it with no sign-in: the round screen with only their own card to enter (scores, putts, green), everyone's card, the games and the standings, refreshed every few seconds. Scoring stops when the round is finished; the link stops 30 days after the round is finished, at once if the round is deleted, and 30 days after the play date if it is never finished. Owner's decisions, 2026-12-06: a guest enters only their own scores; links last 30 days after the round. No offline queue for guests: a score that does not reach the club says so | `db/migrations/20270101190000_guest_links.sql`, `src/data/guest.ts`, `src/app/GuestApp.tsx`, `src/components/GuestCards.tsx`, design lab `#/design-lab/guest/live` | **Built on the branch, not live**: needs the database file applied and the switch `guest_links` on (no function deploy; the app shows nothing until the switch is on) |
-| **Guest scorecard links** (part 2, tournaments): the organiser adds guests (not members) to a team on the tournament form (up to 12; captains stay members). Linking a match to a round asks which golfer in the round each guest is (suggested by name). On the tournament, the organiser, a captain or anyone on a team sends each guest one link (same Share, Copy, new link, Turn off). The guest opens it with no sign-in: the whole tournament (score, sessions, every match, matches in progress worked out live, refreshed every 15 seconds) and a "Your scorecard" button for each of their matches that has a round, where they enter only their own scores. Members show by name, never by id; sealed rounds show nothing. The link stops 30 days after the last day of the tournament or the last of its rounds to finish, whichever is later, at once if turned off or the guest is taken off a team | `db/migrations/20270101200000_guest_tournaments.sql`, `src/domain/competition/tournament.ts` (guests), `server/compete.ts`, `src/app/GuestApp.tsx` (`TourGuestPage`), `src/screens/Tournaments.tsx`, design lab `#/design-lab/guest-tour/live` | **Built on the branch, not live**: needs the database file applied, `compete` redeployed, and the same switch `guest_links` on |
+| **Guest scorecard links** (part 1, rounds): on a round's Card tab, the scorekeeper or a member playing sends each guest a link (Share or Copy; a new link turns the old one off; Turn off). The guest opens it with no sign-in: the round screen with only their own card to enter (scores, putts, green), everyone's card, the games and the standings, refreshed every few seconds. Scoring stops when the round is finished; the link stops 30 days after the round is finished, at once if the round is deleted, and 30 days after the play date if it is never finished. Owner's decisions, 2026-12-06: a guest enters only their own scores; links last 30 days after the round. No offline queue for guests: a score that does not reach the club says so | `db/migrations/20270101190000_guest_links.sql`, `src/data/guest.ts`, `src/app/GuestApp.tsx`, `src/components/GuestCards.tsx`, design lab `#/design-lab/guest/live` | **Live 2026-12-06** |
+| **Guest scorecard links** (part 2, tournaments): the organiser adds guests (not members) to a team on the tournament form (up to 12; captains stay members). Linking a match to a round asks which golfer in the round each guest is (suggested by name). On the tournament, the organiser, a captain or anyone on a team sends each guest one link (same Share, Copy, new link, Turn off). The guest opens it with no sign-in: the whole tournament (score, sessions, every match, matches in progress worked out live, refreshed every 15 seconds) and a "Your scorecard" button for each of their matches that has a round, where they enter only their own scores. Members show by name, never by id; sealed rounds show nothing. The link stops 30 days after the last day of the tournament or the last of its rounds to finish, whichever is later, at once if turned off or the guest is taken off a team | `db/migrations/20270101200000_guest_tournaments.sql`, `src/domain/competition/tournament.ts` (guests), `server/compete.ts`, `src/app/GuestApp.tsx` (`TourGuestPage`), `src/screens/Tournaments.tsx`, design lab `#/design-lab/guest-tour/live` | **Live 2026-12-06** |
 | Design lab with made-up golfers | `#/design-lab` (dev builds only) | Every screen above in its states |
 
 Feature flags (`src/app/flags.ts`): **on** (owner's yes, 2026-12-04): challenges, sealed matches, cross-course matches
@@ -275,7 +275,7 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
      A round someone else keeps score on is shown but does not block. (Checked on the phone, not by the database.)
    - Card tab: a match row under the scores (who is up after each hole, match play and four-ball,
      `src/domain/games/cardRow.ts`), and every game's standing and points under the card.
-12. **Guest scorecard links, part 1 (waiting).** In this order, each its own yes:
+12. **Done 2026-12-06 (owner's yes): guest scorecard links, part 1.** Both database files rehearsed, then applied (21 V2 files recorded); merged as pull request #85 (checks passed); `guest_links` switched on; live app checked (an unknown link shows the plain "not working" page). In this order, each its own yes:
    1. Rehearse, then apply `20270101190000_guest_links` with the `V2 database` job (if step 9.1 is still waiting, the
       job applies both files together). It adds the guest link table and the guest functions, records which link a
       guest's score came through in the round's history, and **changes who can change a guest's score**: only the
@@ -285,7 +285,7 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
    2. Merge the branch to `main`. Vercel rebuilds the app; nothing shows until the switch is on.
    3. Switch on `guest_links` with the `V2 database` job's `switch` mode. "Guests' scorecards" then appears on a
       round's Card tab when it has a guest.
-13. **Guest scorecard links, part 2: tournaments (waiting; after 12.1).** Each its own yes:
+13. **Done 2026-12-06 (owner's yes): guest scorecard links, part 2.** `compete` dry run, then deployed (`compete` and `invite`, address checks passed). Each its own yes:
    1. Rehearse, then apply `20270101200000_guest_tournaments` with the `V2 database` job. It adds the tournament guest
       link table and the tournament guest functions (three of them open to signed-out visitors with a live token, all
       refused while `guest_links` is off), and records which tournament link a guest's score came through. Nothing is

@@ -26,8 +26,9 @@ const keyFor = (memberId: string, plan?: string) => `${SETUP_KEY}:${memberId}${p
 const load = (memberId: string, plan?: string): Draft | null => { try { const s = localStorage.getItem(keyFor(memberId, plan)); return s ? (JSON.parse(s) as Draft) : null; } catch { return null; } };
 const save = (memberId: string, d: Draft | null, plan?: string) => { try { if (d) localStorage.setItem(keyFor(memberId, plan), JSON.stringify(d)); else localStorage.removeItem(keyFor(memberId, plan)); } catch { /* private mode: draft lives in memory */ } };
 /** Remove every saved setup on this phone (sign-out). */
+/** On sign-out: saved round setups, and AI readings kept on this phone (src/components/AiReadings.tsx). */
 export function clearSetups() {
-  try { for (const k of Object.keys(localStorage)) if (k === SETUP_KEY || k.startsWith(`${SETUP_KEY}:`)) localStorage.removeItem(k); } catch { /* nothing kept */ }
+  try { for (const k of Object.keys(localStorage)) if (k === SETUP_KEY || k.startsWith(`${SETUP_KEY}:`) || k.startsWith('press2.ai:')) localStorage.removeItem(k); } catch { /* nothing kept */ }
 }
 
 export const layoutOf = (c: Course, teeId: string): LayoutSnapshot => {

@@ -8,6 +8,7 @@ import type { Round } from '../domain/round/round';
 import { Seg, Sheet } from './ui';
 import { joinSaid, SpeakButton } from './Speech';
 import { FLAGS } from '../app/flags';
+import { NotesReadingCard } from './AiReadings';
 
 export function useJournal(roundId: string) {
   const { api } = useApi();
@@ -66,6 +67,7 @@ export function NotesTab({ r }: { r: Round }) {
         </section>
       ))}
       <button className="btn block" onClick={() => setEditing('new')}>Add a note</button>
+      {FLAGS.journalAI && notes && <NotesReadingCard r={r} notes={notes} />}
       {editing && <NoteSheet r={r} hole={null} note={editing === 'new' ? undefined : editing} onSave={save} onClose={() => setEditing(null)} />}
     </>
   );

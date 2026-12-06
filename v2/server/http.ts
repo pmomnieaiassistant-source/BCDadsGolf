@@ -103,6 +103,7 @@ export function parseCommand(b: unknown): CompeteCommand {
       return { action: 'season_settle', requestId: req(), seasonId: uuid(x.seasonId, 'The championship'), fixtureId: str(x.fixtureId, 'The fixture', 80), outcome: x.outcome, reason: str(x.reason, 'The reason', 200) };
     }
     case 'tour_list': return { action: 'tour_list' };
+    case 'ledger_post': return { action: 'ledger_post', roundId: uuid(x.roundId, 'The round') };
     case 'tour_view': return { action: 'tour_view', tournamentId: uuid(x.tournamentId, 'The tournament') };
     case 'tour_create': return { action: 'tour_create', requestId: req(), plan: tourPlan(x.plan) };
     case 'tour_update': return { action: 'tour_update', requestId: req(), tournamentId: uuid(x.tournamentId, 'The tournament'), plan: tourPlan(x.plan) };

@@ -1,10 +1,11 @@
 // Add a course (or more tees to one) by typing in the card (spec §6). Every hole needs its par and handicap
 // ranking; nothing is filled in by guessing. A course added here shows "not yet checked" until an admin checks it.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useApi, useLoad } from '../app/backend';
 import { go } from '../app/router';
 import { Seg, Top } from '../components/ui';
-import { blankForm, formToCard, resize, rowProblems, type CourseForm } from '../domain/courses/editor';
+import { blankForm, blanksIn, formToCard, readToForm, resize, rowProblems, type CardRead, type CourseForm } from '../domain/courses/editor';
+import { cardPhoto, useAi } from '../data/ai';
 import type { Problem } from '../domain/golf/layout';
 
 const PARS = ['', '3', '4', '5', '6'];
@@ -17,6 +18,27 @@ export function CourseEditor({ courseId, back = '#/play/new' }: { courseId?: str
   const [problems, setProblems] = useState<Problem[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const ai = useAi();
+  const [aiTick, setAiTick] = useState(0);
+  const aiOn = useLoad(async () => (ai ? (await ai.status())?.course ?? null : null), [ai, aiTick]);
+  const photo = useRef<HTMLInputElement>(null);
+  const [read, setRead] = useState<CardRead | null>(null);
+  const [reading, setReading] = useState<string | null>(null);
+  const readCard = async (file: File) => {
+    if (!ai) return;
+    setReading('Reading the scorecard…');
+    try {
+      const r = await ai.readCourse(await cardPhoto(file));
+      if (!r.holes.length) throw new Error('No holes could be read. Try again with the whole card flat, in good light.');
+      const teeNames = existing ? existing.tees.map((t) => t.tee.name.toLowerCase()) : [];
+      const tee = r.tees.find((t) => !teeNames.includes(t.name.toLowerCase()))?.name ?? r.tees[0]?.name ?? '';
+      setRead(r);
+      setF((x) => readToForm(x, r, tee));
+      setProblems([]);
+      setReading(null);
+    } catch (e) { setReading((e as Error).message); }
+    finally { setAiTick((n) => n + 1); }
+  };
   const up = (p: Partial<CourseForm>) => setF((x) => ({ ...x, ...p }));
   const row = (i: number, p: Partial<CourseForm['rows'][number]>) => setF((x) => ({ ...x, rows: x.rows.map((r, j) => (j === i ? { ...r, ...p } : r)) }));
   const byRow = rowProblems(problems);
@@ -39,6 +61,18 @@ export function CourseEditor({ courseId, back = '#/play/new' }: { courseId?: str
     <main>
       <Top back={back} title={existing ? `Add tees` : 'Add a course'} ctx={existing?.name} />
       <p className="small muted">Copy it from the printed scorecard. Rounds already played keep the card they were played on.</p>
+      {aiOn.data?.on && (
+        <div className="card">
+          <button className="btn quiet" disabled={reading === 'Reading the scorecard…' || aiOn.data.left <= 0} onClick={() => photo.current?.click()}>{read ? 'Read another photo' : 'Fill in from a photo of the card'}</button>
+          <input ref={photo} type="file" accept="image/*" hidden aria-label="Photo of the printed scorecard" onChange={(e) => { const x = e.target.files?.[0]; e.target.value = ''; if (x) void readCard(x); }} />
+          {reading
+            ? <p className="small" role="status" aria-busy={reading === 'Reading the scorecard…'}>{reading}</p>
+            : read
+              ? <p className="small">Filled in from the photo{blanksIn(f) ? `; ${blanksIn(f)} ${blanksIn(f) === 1 ? 'box' : 'boxes'} could not be read` : ''}. Check every hole against the card before saving.</p>
+              : <p className="small muted">Take a photo of the printed card, flat and in good light: the pars, handicap rankings, yards, rating and slope are filled in for you to check. {aiOn.data.left} left today.</p>}
+          {read && read.tees.length > 1 && <label className="field"><span>The card has {read.tees.length} sets of tees. Fill in</span><select value={read.tees.some((t) => t.name === f.teeName) ? f.teeName : ''} onChange={(e) => setF((x) => readToForm(x, read, e.target.value))}>{read.tees.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}</select></label>}
+        </div>
+      )}
       {!existing && (
         <div className="card">
           <label className={`field${of('name').length ? ' has-problem' : ''}`}><span>Course name</span><input value={f.name} maxLength={80} onChange={(e) => up({ name: e.target.value })} autoComplete="off" /></label>

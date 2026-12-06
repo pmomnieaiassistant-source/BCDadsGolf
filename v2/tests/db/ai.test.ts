@@ -180,6 +180,28 @@ describe.skipIf(!hasPg)('the AI service', () => {
     expect((await q<{ n: number }>(ids[OLIVE]!, 'select count(*)::int n from press.hole_scores where round_id = $1', [R4]))[0]!.n).toBe(0);
   });
 
+  it('a printed course card: only believable values, card text cut short, nothing saved', async () => {
+    const photo = { mediaType: 'image/jpeg' as const, data: '/9j/' + 'A'.repeat(400) };
+    const ask = (answer: unknown) => runAi(deps(BOB, scriptedProvider(() => reply(answer))), 'course', { image: photo });
+    await expect(ask({})).rejects.toThrow('switched off');
+    await on('ai', 'ai_course');
+    await expect(runAi(deps(BOB, scriptedProvider(() => reply({}))), 'course', {})).rejects.toThrow('photo of the scorecard');
+    const out = (await ask({
+      name: 'Sample Pines\u0007 Golf Club ' + 'x'.repeat(100),
+      tees: [{ name: 'Blue', rating: 71.43, slope: 129 }, { name: 'Red', rating: 70, slope: null }, { name: 'blue', rating: 70, slope: 120 }],
+      holes: [
+        { number: 2, par: 4, si: 3, yards: [{ tee: 'Blue', yards: 392 }, { tee: 'Gold', yards: 400 }] },
+        { number: 1, par: 9, si: 25, yards: [{ tee: 'Red', yards: 5000 }] },
+        { number: 2, par: 4, si: 3, yards: [] }, { number: 19, par: 4, si: 1, yards: [] },
+      ],
+    })).output;
+    expect(out.name).toBe(('Sample Pines Golf Club ' + 'x'.repeat(100)).slice(0, 80));
+    expect(out.tees).toEqual([{ name: 'Blue', rating: 71.4, slope: 129 }, { name: 'Red', rating: null, slope: null }]);
+    expect(out.holes).toEqual([{ number: 1, par: null, si: null, yards: { Red: null } }, { number: 2, par: 4, si: 3, yards: { Blue: 392 } }]);
+    expect(out.dropped).toBe(7); // half a rating, a repeated tee, par 9, index 25, unknown tees, a repeated hole, hole 19
+    expect((await usage()).map((u) => u.task)).toEqual(['course']);
+  });
+
   it('a photo is checked at the door: type, size and the first bytes', () => {
     const jpeg = '/9j/' + 'A'.repeat(100);
     expect(checkImage({ mediaType: 'image/jpeg', data: jpeg })).toEqual({ mediaType: 'image/jpeg', data: jpeg });
@@ -218,7 +240,7 @@ describe.skipIf(!hasPg)('the AI service', () => {
     for (let i = 0; i < 5; i++) await runAi(deps(OLIVE, p), 'check', {});
     await expect(runAi(deps(OLIVE, p), 'check', {})).rejects.toThrow('all for today');
     expect((await aiStatus(deps(OLIVE, p))).tasks.find((t) => t.id === 'check')).toEqual({ id: 'check', on: true, left: 0 });
-    expect((await aiStatus(deps(BOB, p))).tasks.map((t) => t.id)).toEqual(['notes', 'recap', 'scan', 'voice', 'coach']); // no key check for members
+    expect((await aiStatus(deps(BOB, p))).tasks.map((t) => t.id)).toEqual(['notes', 'recap', 'scan', 'voice', 'course', 'coach']); // no key check for members
     await on('ai_recap');
     await rows(db, `insert into press.ai_usage (member_id, task, model, status, cost_micro_usd) values ($1, 'recap', 'claude-sonnet-5-5', 'ok', 5000000)`, [mem[BOB]]);
     await expect(runAi(deps(OLIVE, p), 'recap', { roundId: R1 })).rejects.toThrow('allowance for today is used up');

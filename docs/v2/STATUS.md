@@ -1,6 +1,6 @@
 # The Press V2: build status and what needs the owner's approval
 
-Last updated: 2026-12-05. Live app: `main` (https://thepressgolf.vercel.app/). Phase 2 infrastructure work:
+Last updated: 2026-12-06. Live app: `main` (https://thepressgolf.vercel.app/). Phase 2 infrastructure work:
 branch `claude/infra-phase-two` (nothing on it is live until the owner approves a merge). Code in `v2/`.
 
 ## How to run it
@@ -23,7 +23,7 @@ The GitHub workflow **V2 build and test** (`.github/workflows/v2-build.yml`) doe
 started by hand only, reads the code and nothing else: no secrets, no database, no deploy. It keeps the built app
 and functions as a download for 14 days.
 
-**Counts at this commit:** 206 tests in 27 files, type check clean, app build
+**Counts at this commit:** 307 tests in 42 files, type check clean, app build
 clean, function build clean. The phone-width walk-throughs (round from setup to finish and reload; course editor,
 past rounds, notes, Home, Feed and the follow view; the Club admin screen) passed with no console errors and no
 sideways scroll.
@@ -237,7 +237,21 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
    2. Merge the branch to `main`, so the app labels adjusted hole scores and keeps them out of averages.
    3. `V2 import rounds` `check` (a dry run), then `apply` with `paul-ghin.csv`: the owner's matching GHIN rounds become
       hole by hole. Each keeps its id and its score.
-10. **Leaving a round, one round at a time, games on the card (waiting: merge only, no database change).**
+10. **Live scores (live 2026-12-06).** A score saved on one phone shows on the others in the round within about a second
+    (before: within about 5 seconds). Two parts, each its own yes:
+    1. Rehearse, then apply `20270101180000_live_ping` with the `V2 database` job. It adds a trigger on `press.rounds`
+       that sends a ping (the round's new version number only, no score, no name) on the private channel
+       `press-round:<id>` whenever a round's version goes up, and a rule that only people who may see that round may
+       listen. A failed ping never stops a score being saved. Nothing is deleted or changed. Supabase Realtime must
+       be on for the project (it is by default); check in Supabase if the first run shows nothing.
+       **Rehearsed 2026-12-06: passed** (only this file was waiting; the project has `realtime.messages`, so the
+       listening rule was made; all rolled back). **Applied 2026-12-06** (recorded in `press_meta.applied_files`).
+    2. **Merged to `main` 2026-12-06.** The app (`src/data/live.ts`, `watch()` in `src/data/server.ts`) opens one
+       WebSocket per watched round, and a ping makes the phone fetch the round the usual way, so sealed rounds and
+       unrevealed ghost holes stay hidden by the server. The old check every 5 seconds stays as the safety net (every
+       20 seconds while the live link is up). With no live link, or before step 1, nothing changes for anyone.
+    There is no switch for this; it is part of scoring. Try it on a phone on mobile data with two phones in one round.
+11. **Leaving a round, one round at a time, games on the card (waiting: merge only, no database change).**
    - Back from a round you keep score for asks: pause it (it stays under Play), keep playing, or delete it.
    - Delete sets the round to stopped (the database status `abandoned`, through the audited status command): it
      leaves every list and never counts; its scores stay in the round's history, as every change does. The Finish

@@ -74,7 +74,7 @@ every change on `claude/infra-phase-two`.
   checked functions or the server functions; the advisor lists them as "RLS enabled, no policy", which is intended.
 - Signed-in accounts may `select` 14 tables, each filtered by a policy; no table is granted to signed-out visitors.
 - To do: run the job's read-only review against the live project once it is on `main`, and record the result here.
-- **Found 2026-12-06 and fixed on `claude/lucid-cerf-rvkm5d`** (in `20270101180000_guest_links.sql`, not applied):
+- **Found 2026-12-06 and fixed on `claude/lucid-cerf-rvkm5d`** (in `20270101190000_guest_links.sql`, not applied):
   the live `set_score` lets any member who can see a round change a **guest's** score (a guest has no member id, and
   the check compared it with "=", which is never true or false for an empty value). For a round shared with the club,
   that is any active member. The app never offered it (only the scorekeeper sees the buttons). Now only the
@@ -111,7 +111,7 @@ every change on `claude/infra-phase-two`.
 | Ghost player from a past round (pool with reasons, seeded draw, read-only, revealed hole by hole) | `src/domain/ghost`, setup | **Live** (switched on 2026-12-04; widened 2026-12-05): other tees of the same course (hole for hole), another course (holes matched by `pairLayouts`), and a simulated golfer, with the ghost's handicap worked out for where it played (see below) |
 | Compete: challenge inbox, offer, counter, accept, declare, sealed chase, cross-course card | `src/screens/Compete.tsx`, `Match.tsx` | **Live** (switched on 2026-12-04) |
 | Season standings, fixtures and knockout bracket | `src/domain/competition`, `src/screens/Season.tsx` | **Live** (part of Championships) |
-| **Guest scorecard links** (part 1, rounds): on a round's Card tab, the scorekeeper or a member playing sends each guest a link (Share or Copy; a new link turns the old one off; Turn off). The guest opens it with no sign-in: the round screen with only their own card to enter (scores, putts, green), everyone's card, the games and the standings, refreshed every few seconds. Scoring stops when the round is finished; the link stops 30 days after the round is finished (or 30 days after the play date if it never is). Owner's decisions, 2026-12-06: a guest enters only their own scores; links last 30 days after the round. No offline queue for guests: a score that does not reach the club says so | `db/migrations/20270101180000_guest_links.sql`, `src/data/guest.ts`, `src/app/GuestApp.tsx`, `src/components/GuestCards.tsx`, design lab `#/design-lab/guest/live` | **Built on the branch, not live**: needs the database file applied and the switch `guest_links` on (no function deploy; the app shows nothing until the switch is on) |
+| **Guest scorecard links** (part 1, rounds): on a round's Card tab, the scorekeeper or a member playing sends each guest a link (Share or Copy; a new link turns the old one off; Turn off). The guest opens it with no sign-in: the round screen with only their own card to enter (scores, putts, green), everyone's card, the games and the standings, refreshed every few seconds. Scoring stops when the round is finished; the link stops 30 days after the round is finished (or 30 days after the play date if it never is). Owner's decisions, 2026-12-06: a guest enters only their own scores; links last 30 days after the round. No offline queue for guests: a score that does not reach the club says so | `db/migrations/20270101190000_guest_links.sql`, `src/data/guest.ts`, `src/app/GuestApp.tsx`, `src/components/GuestCards.tsx`, design lab `#/design-lab/guest/live` | **Built on the branch, not live**: needs the database file applied and the switch `guest_links` on (no function deploy; the app shows nothing until the switch is on) |
 | Design lab with made-up golfers | `#/design-lab` (dev builds only) | Every screen above in its states |
 
 Feature flags (`src/app/flags.ts`): **on** (owner's yes, 2026-12-04): challenges, sealed matches, cross-course matches
@@ -248,7 +248,7 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
    3. `V2 import rounds` `check` (a dry run), then `apply` with `paul-ghin.csv`: the owner's matching GHIN rounds become
       hole by hole. Each keeps its id and its score.
 10. **Guest scorecard links, part 1 (waiting).** In this order, each its own yes:
-   1. Rehearse, then apply `20270101180000_guest_links` with the `V2 database` job (if step 9.1 is still waiting, the
+   1. Rehearse, then apply `20270101190000_guest_links` with the `V2 database` job (if step 9.1 is still waiting, the
       job applies both files together). It adds the guest link table and the guest functions, records which link a
       guest's score came through in the round's history, and **changes who can change a guest's score**: only the
       round's scorekeeper (today any member who can see the round, see the security review). The member score and

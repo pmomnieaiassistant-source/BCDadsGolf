@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { Wordmark, MatchStrip, ScoreTiles, ChoiceRow, HoleStrip, HoleHeading, NoteButton, CrossCourseCards, type CardColumn, type MatchCell } from './components';
 import { SampleHoleArt } from './course-sketch';
 import './preview.css';
+import { PlayPreview, SetupPreview, CompetePreview, ChallengePreview, SeasonPreview, TournamentPreview, CoursesPreview, HomePreview, FeedPreview, GamePreview, HistoryPreview, StudioNav, type StudioPage } from './screens';
 
 const holes=[1,2,3,4,5,6,7,8,9];
 const names={A:'Alex',B:'Morgan'};
@@ -75,13 +76,19 @@ function CrossPreview(){
     <p className="pv-caption">Top: actual playing order. Bottom: matched physical holes. The two cards never exchange position.</p>
   </>;
 }
+const pages:readonly [StudioPage,string][]=[['play','Play'],['setup','Round setup'],['hole','Live hole'],['game','Add a game'],['compete','Compete'],['challenge','Challenge setup'],['match','Asynchronous match'],['cross','Cross-course'],['season','Summer Cup'],['tournament','Winter Cup'],['feed','Clubhouse (gated)'],['home','Home'],['courses','Courses'],['history','Round history']];
 function App(){
-  const [view,setView]=useState('hole');
-  return <div className="pv-studio press-visual"><aside className="pv-studio-side"><div className="pv-kicker">The Press · visual system 0.1</div><h1>Design studio</h1><p>Reusable components, aged-white paper, pen-and-wash artwork and fictional test data. No connection to the production app.</p>
+  const [view,setView]=useState<StudioPage>('play');
+  const go=(v:StudioPage)=>{setView(v);window.scrollTo(0,0);};
+  const routes:Record<StudioPage,()=>React.ReactNode>={
+    play:()=> <PlayPreview go={go}/>, setup:()=> <SetupPreview go={go}/>, hole:()=> <HolePreview/>, game:()=> <GamePreview go={go}/>, compete:()=> <CompetePreview go={go}/>, challenge:()=> <ChallengePreview go={go}/>, match:()=> <MatchPreview/>, cross:()=> <CrossPreview/>, season:()=> <SeasonPreview go={go}/>, tournament:()=> <TournamentPreview go={go}/>, feed:()=> <FeedPreview go={go}/>, home:()=> <HomePreview go={go}/>, courses:()=> <CoursesPreview go={go}/>, history:()=> <HistoryPreview go={go}/>,
+  };
+  return <div className="pv-studio press-visual"><aside className="pv-studio-side"><div className="pv-kicker">The Press · visual system 0.2</div><h1>Design studio</h1><p>Reusable components, aged-white paper, pen-and-wash artwork and fictional test data. No connection to the production app.</p>
     <div className="pv-swatches">{['#F6F5F0','#FDFCF8','#252720','#294D37','#843C32','#8E7950'].map(c=><div key={c}><i style={{background:c}}/>{c}</div>)}</div>
-    <div role="group" aria-label="Choose preview" className="pv-studio-choices">{[['hole','Live hole'],['match','Asynchronous match'],['cross','Cross-course scorecard']].map(([id,label])=><button key={id} className={'pv-button'+(view===id?' primary':'')} aria-pressed={view===id} onClick={()=>setView(id!)}>{label}</button>)}</div>
-    <h3>Infrastructure handoff</h3><p className="pv-caption">Artwork asset slots, one round linked to multiple competitions, and authorized projections for spectator views. Future integrations remain out of this preview.</p>
-  </aside><main className="pv-phone" key={view}>{view==='hole'?<HolePreview/>:view==='match'?<MatchPreview/>:<CrossPreview/>}<footer className="pv-preview-footer">Design preview · synthetic data · not production</footer></main></div>;
+    <label className="pv-preview-select"><span className="pv-kicker">Preview screen</span><select value={view} onChange={e=>go(e.target.value as StudioPage)}>{pages.map(([id,label])=><option value={id} key={id}>{label}</option>)}</select></label>
+    <div role="group" aria-label="Choose preview" className="pv-studio-choices">{pages.map(([id,label])=><button key={id} className={'pv-button'+(view===id?' primary':'')} aria-pressed={view===id} onClick={()=>go(id)}>{label}</button>)}</div>
+    <h3>Infrastructure handoff</h3><p className="pv-caption">All screens use local demonstration state, not live member data. Future gates are documented in the handoff.</p>
+  </aside><main className="pv-phone" key={view}>{routes[view]()}<StudioNav page={view} go={go}/><footer className="pv-preview-footer">Design preview · synthetic data · not production</footer></main></div>;
 }
 const root=document.getElementById('visual-root');
 if(root)createRoot(root).render(<App/>);

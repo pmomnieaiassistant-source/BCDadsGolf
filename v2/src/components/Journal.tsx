@@ -38,7 +38,7 @@ export function NoteSheet({ r, hole, note, onSave, onClose }: { r: Round; hole: 
       <label className="field"><span>For {label}. Only you can read it.</span>
         <textarea rows={5} value={text} maxLength={NOTE_MAX} onChange={(e) => setText(e.target.value)} placeholder="What happened, what to remember next time" />
       </label>
-      {(FLAGS.dictation || FLAGS.designLab) && <SpeakButton onText={(t) => setText((was) => joinSaid(was, t).slice(0, NOTE_MAX))} />}
+      {FLAGS.dictation && <SpeakButton onText={(t) => setText((was) => joinSaid(was, t).slice(0, NOTE_MAX))} />}
       <div className="btns">
         <button className="btn primary" disabled={busy || (!note && !cleanNote(text))} onClick={save}>{note && !cleanNote(text) ? 'Remove note' : 'Save note'}</button>
         {note && <button className="btn danger" disabled={busy} onClick={() => { setText(''); void onSave({ ...note, text: '', updatedAt: nowIso() }).then((ok) => ok && onClose()); }}>Remove</button>}

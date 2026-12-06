@@ -212,9 +212,11 @@ describe.skipIf(!hasPg)('rounds on the server', () => {
     await teeOff();
     const add = (format: string, game: string, players: string[]) =>
       q(ids[OWNER]!, `select press.add_game($1, $2, $3, $4, '{}', $5, null, $6)`, [R1, game, format, `${format}-1`, players, `g-${game}`]);
+    // four-ball and Sixes were switched on by the owner (2026-12-06); a game switched off is refused
+    expect((await one<{ g: string[] }>(ids[BOB]!, 'select press.games_on() g')).g).toEqual(['fourball', 'match', 'nassau', 'sixes', 'skins', 'snake', 'stableford', 'stroke', 'vegas', 'wolf']);
+    await rows(db, `update press.game_formats set enabled = false where id = 'fourball'`);
     await expect(add('fourball', G1, ['p1', 'p2', 'p3'])).rejects.toThrow('not switched on yet');
     await expect(add('poker', G1, ['p1', 'p2'])).rejects.toThrow('Unknown game');
-    expect((await one<{ g: string[] }>(ids[BOB]!, 'select press.games_on() g')).g).toEqual(['match', 'nassau', 'skins', 'snake', 'stableford', 'stroke', 'vegas', 'wolf']);
     // members can read the list but not change it
     await expect(q(ids[OWNER]!, `update press.game_formats set enabled = true where id = 'fourball'`)).rejects.toThrow(/permission denied/i);
     await rows(db, `update press.game_formats set enabled = true where id = 'fourball'`); // the owner's switch, run by the database job

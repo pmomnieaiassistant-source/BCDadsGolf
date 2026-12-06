@@ -111,7 +111,7 @@ every change on `claude/infra-phase-two`.
 | Past rounds: add one by total or hole by hole, with where it came from; a warning when it looks like one already saved | `src/screens/Import.tsx` | Done |
 | Home: profile, handicap index history, your stats (18 and 9 holes counted apart, partial rounds not averaged), round history with year and course filters, round detail | `src/screens/Home.tsx` | Done |
 | Private round notes (a pencil on the Hole screen and a Notes tab; only you can read them; they queue with no signal) | `src/components/Journal.tsx` | Done; typed notes only (the AI reading of notes is a later step, flag off) |
-| Feed: club rounds, live and finished, with a read-only follow view | `src/screens/Feed.tsx` | Done; **flag off**. Private rounds and sealed matches never appear |
+| Feed: club rounds, live and finished, with a read-only follow view | `src/screens/Feed.tsx` | **Live 2026-12-06** (owner's yes). Private rounds and sealed matches never appear. Following golfers with alerts, comments and reactions (server switch `social`) have no screens yet and stay off |
 | Ghost player from a past round (pool with reasons, seeded draw, read-only, revealed hole by hole) | `src/domain/ghost`, setup | **Live** (switched on 2026-12-04; widened 2026-12-05): other tees of the same course (hole for hole), another course (holes matched by `pairLayouts`), and a simulated golfer, with the ghost's handicap worked out for where it played (see below) |
 | Compete: challenge inbox, offer, counter, accept, declare, sealed chase, cross-course card | `src/screens/Compete.tsx`, `Match.tsx` | **Live** (switched on 2026-12-04) |
 | Season standings, fixtures and knockout bracket | `src/domain/competition`, `src/screens/Season.tsx` | **Live** (part of Championships) |
@@ -293,7 +293,8 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
    2. Dry run, then redeploy `compete` with `V2 deploy functions`: it accepts guests on teams and which golfer in a
       round each guest is when a match is linked. Tournaments without guests work exactly as before.
    3. Merge to `main` (can go together with 12.2). The switch in 12.3 turns on both parts.
-Later, each separately: switch on `ghostExtraStrokes`, four-ball, Sixes, `social` (with the Feed screens), `course_intel`.
+14. **Done 2026-12-06 (owner's yes): four-ball, Sixes and the Feed.** `20270101203000_new_games_on` (turns both games on in the server's list) rehearsed and applied; the app's `newGames` and `feed` switches on; merged.
+Later, each separately: switch on `ghostExtraStrokes`, `social` (once it has screens), `course_intel`, AI notes.
 
 Waiting, one at a time:
 1. The owner sets a password from the email and signs in.

@@ -12,10 +12,11 @@ export function Icon({ name }: { name: 'feed' | 'play' | 'compete' | 'home' }) {
   );
 }
 
-export function Top({ back, title, ctx, right }: { back?: string; title?: ReactNode; ctx?: ReactNode; right?: ReactNode }) {
+export function Top({ back, onBack, title, ctx, right }: { back?: string; onBack?: () => void; title?: ReactNode; ctx?: ReactNode; right?: ReactNode }) {
   return (
     <header className="top">
-      {back !== undefined && <a className="back btn quiet" style={{ border: 0, background: 'none', padding: 0 }} href={back} aria-label="Back">‹</a>}
+      {onBack ? <button className="back btn quiet" style={{ border: 0, background: 'none', padding: 0 }} onClick={onBack} aria-label="Back">‹</button>
+        : back !== undefined && <a className="back btn quiet" style={{ border: 0, background: 'none', padding: 0 }} href={back} aria-label="Back">‹</a>}
       {title ? <div><div className="wordmark">{title}</div>{ctx && <div className="ctx">{ctx}</div>}</div> : <div className="wordmark">The Press</div>}
       <div className="spacer" />
       {right}

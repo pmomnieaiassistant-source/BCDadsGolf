@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { accountDb, adoptLegacy, deleteKV, LEGACY_DB, openKV, type KV } from '../data/kv';
 import { restRpc, RpcError } from '../data/rpc';
+import { liveRounds } from '../data/live';
 import { remoteCompete } from '../data/compete';
 import { remoteAdmin } from '../data/admin';
 import { AiCtx, remoteAi } from '../data/ai';
@@ -53,7 +54,7 @@ export function ServerApp({ cfg }: { cfg: ServerConfig }) {
     const tournaments = remoteTournaments({ url: cfg.url, publishableKey: cfg.publishableKey, token: () => a.token() });
     const admin = remoteAdmin(rpc, { url: cfg.url, publishableKey: cfg.publishableKey, token: () => a.token() });
     const ai = remoteAi({ url: cfg.url, publishableKey: cfg.publishableKey, token: () => a.token() });
-    return { auth: a, api: kv ? new ServerBackend(rpc, kv) : null, compete, seasons, tournaments, admin, ai };
+    return { auth: a, api: kv ? new ServerBackend(rpc, kv, { live: liveRounds({ url: cfg.url, publishableKey: cfg.publishableKey, token: () => a.token() }) }) : null, compete, seasons, tournaments, admin, ai };
   }, [cfg, store, kv]);
 
   // Each sign-in account has its own database on this phone (spec §18.3): nothing saved for one member is ever read

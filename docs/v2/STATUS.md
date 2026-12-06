@@ -111,7 +111,7 @@ every change on `claude/infra-phase-two`.
 | Ghost player from a past round (pool with reasons, seeded draw, read-only, revealed hole by hole) | `src/domain/ghost`, setup | **Live** (switched on 2026-12-04; widened 2026-12-05): other tees of the same course (hole for hole), another course (holes matched by `pairLayouts`), and a simulated golfer, with the ghost's handicap worked out for where it played (see below) |
 | Compete: challenge inbox, offer, counter, accept, declare, sealed chase, cross-course card | `src/screens/Compete.tsx`, `Match.tsx` | **Live** (switched on 2026-12-04) |
 | Season standings, fixtures and knockout bracket | `src/domain/competition`, `src/screens/Season.tsx` | **Live** (part of Championships) |
-| **Guest scorecard links** (part 1, rounds): on a round's Card tab, the scorekeeper or a member playing sends each guest a link (Share or Copy; a new link turns the old one off; Turn off). The guest opens it with no sign-in: the round screen with only their own card to enter (scores, putts, green), everyone's card, the games and the standings, refreshed every few seconds. Scoring stops when the round is finished; the link stops 30 days after the round is finished (or 30 days after the play date if it never is). Owner's decisions, 2026-12-06: a guest enters only their own scores; links last 30 days after the round. No offline queue for guests: a score that does not reach the club says so | `db/migrations/20270101190000_guest_links.sql`, `src/data/guest.ts`, `src/app/GuestApp.tsx`, `src/components/GuestCards.tsx`, design lab `#/design-lab/guest/live` | **Built on the branch, not live**: needs the database file applied and the switch `guest_links` on (no function deploy; the app shows nothing until the switch is on) |
+| **Guest scorecard links** (part 1, rounds): on a round's Card tab, the scorekeeper or a member playing sends each guest a link (Share or Copy; a new link turns the old one off; Turn off). The guest opens it with no sign-in: the round screen with only their own card to enter (scores, putts, green), everyone's card, the games and the standings, refreshed every few seconds. Scoring stops when the round is finished; the link stops 30 days after the round is finished, at once if the round is deleted, and 30 days after the play date if it is never finished. Owner's decisions, 2026-12-06: a guest enters only their own scores; links last 30 days after the round. No offline queue for guests: a score that does not reach the club says so | `db/migrations/20270101190000_guest_links.sql`, `src/data/guest.ts`, `src/app/GuestApp.tsx`, `src/components/GuestCards.tsx`, design lab `#/design-lab/guest/live` | **Built on the branch, not live**: needs the database file applied and the switch `guest_links` on (no function deploy; the app shows nothing until the switch is on) |
 | Design lab with made-up golfers | `#/design-lab` (dev builds only) | Every screen above in its states |
 
 Feature flags (`src/app/flags.ts`): **on** (owner's yes, 2026-12-04): challenges, sealed matches, cross-course matches
@@ -132,8 +132,8 @@ Feature flags (`src/app/flags.ts`): **on** (owner's yes, 2026-12-04): challenges
 - If two phones change the same hole at once, the last one wins (live today). Every change is kept in the audit
   history. Fixed on `claude/infra-phase-two` (the golfer chooses), waiting for the owner's yes.
 - The server's ghost pool uses app rounds and your own hole-by-hole past rounds, and lists your total-only rounds with
-  the reason. The first GHIN import saved totals only; on the branch, the import saves a fully played round hole by hole
-  when the library has its course and tee with the same pars (31 of the owner's 37 should match; the other six stay
+  the reason. The first GHIN import saved totals only; since 2026-12-05 the import saves a fully played round hole by hole
+  when the library has its course and tee with the same pars (31 of the owner's 37 are now hole by hole; the other six stay
   totals: one with no hole scores, two part rounds, and three at Eastward Ho! with the 18th as a par 5, which the
   library tee does not hold).
 - A ghost from other tees or another course plays off its course handicap for where it played, adjusted by the par
@@ -239,7 +239,7 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
       from any course, members only). Nothing is deleted and existing rounds are unchanged. Today's live app keeps
       working with it.
    2. Merge the branch to `main`. Vercel rebuilds the app with the new ghost sheet. No function redeploy is needed.
-9. **Your GHIN rounds as ghosts (waiting).** In this order, each its own yes:
+9. **Done 2026-12-05 (owner's yes): your GHIN rounds are ghosts.** `20270101170000_import_nines` rehearsed, then applied (18 V2 files recorded); merged as pull request #82 (checks passed, live app checked); import dry run, then applied: 37 rounds, 31 now hole by hole, no new index entries, index still 17.9. **Your GHIN rounds as ghosts.** In this order, each its own yes:
    1. Rehearse, then apply `20270101170000_import_nines` with the `V2 database` job. It lets a past round from a
       handicap service hold adjusted hole scores (labelled, kept out of averages), lets a nine played on an
       eighteen-hole tee be saved hole by hole, and lists total-only rounds in the ghost pool with the reason. Nothing is
@@ -247,7 +247,31 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
    2. Merge the branch to `main`, so the app labels adjusted hole scores and keeps them out of averages.
    3. `V2 import rounds` `check` (a dry run), then `apply` with `paul-ghin.csv`: the owner's matching GHIN rounds become
       hole by hole. Each keeps its id and its score.
-10. **Guest scorecard links, part 1 (waiting).** In this order, each its own yes:
+10. **Live scores (live 2026-12-06).** A score saved on one phone shows on the others in the round within about a second
+    (before: within about 5 seconds). Two parts, each its own yes:
+    1. Rehearse, then apply `20270101180000_live_ping` with the `V2 database` job. It adds a trigger on `press.rounds`
+       that sends a ping (the round's new version number only, no score, no name) on the private channel
+       `press-round:<id>` whenever a round's version goes up, and a rule that only people who may see that round may
+       listen. A failed ping never stops a score being saved. Nothing is deleted or changed. Supabase Realtime must
+       be on for the project (it is by default); check in Supabase if the first run shows nothing.
+       **Rehearsed 2026-12-06: passed** (only this file was waiting; the project has `realtime.messages`, so the
+       listening rule was made; all rolled back). **Applied 2026-12-06** (recorded in `press_meta.applied_files`).
+    2. **Merged to `main` 2026-12-06.** The app (`src/data/live.ts`, `watch()` in `src/data/server.ts`) opens one
+       WebSocket per watched round, and a ping makes the phone fetch the round the usual way, so sealed rounds and
+       unrevealed ghost holes stay hidden by the server. The old check every 5 seconds stays as the safety net (every
+       20 seconds while the live link is up). With no live link, or before step 1, nothing changes for anyone.
+    There is no switch for this; it is part of scoring. Try it on a phone on mobile data with two phones in one round.
+11. **Leaving a round, one round at a time, games on the card (waiting: merge only, no database change).**
+   - Back from a round you keep score for asks: pause it (it stays under Play), keep playing, or delete it.
+   - Delete sets the round to stopped (the database status `abandoned`, through the audited status command): it
+     leaves every list and never counts; its scores stay in the round's history, as every change does. The Finish
+     tab's "Stop early" is now "Delete round". Only whoever keeps score can delete.
+   - Play: tap a round in progress to pick it up where you were; press and hold (or right-click) to open or delete it.
+   - Setting up a round while one you keep score for is going shows it with "Open it" and "Delete it"; Tee off waits.
+     A round someone else keeps score on is shown but does not block. (Checked on the phone, not by the database.)
+   - Card tab: a match row under the scores (who is up after each hole, match play and four-ball,
+     `src/domain/games/cardRow.ts`), and every game's standing and points under the card.
+12. **Guest scorecard links, part 1 (waiting).** In this order, each its own yes:
    1. Rehearse, then apply `20270101190000_guest_links` with the `V2 database` job (if step 9.1 is still waiting, the
       job applies both files together). It adds the guest link table and the guest functions, records which link a
       guest's score came through in the round's history, and **changes who can change a guest's score**: only the

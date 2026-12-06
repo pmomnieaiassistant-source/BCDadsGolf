@@ -115,6 +115,12 @@ describe.skipIf(!hasPg)('guest scorecard links', () => {
     await expect(makeLink(ids[OWNER]!)).rejects.toThrow('more than 30 days');
   });
 
+  it('a deleted round stops its links at once', async () => {
+    const t = await makeLink(ids[OWNER]!);
+    await status(ids[OWNER]!, 'abandoned', 's-del');
+    await expect(view(t)).rejects.toThrow('expired or been turned off');
+  });
+
   it('a round never finished stops its links 30 days after its play date', async () => {
     const t = await makeLink(ids[OWNER]!);
     await su(`update press.rounds set play_date = current_date - 29`);

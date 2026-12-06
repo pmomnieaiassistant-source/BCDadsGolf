@@ -93,3 +93,13 @@ tests) when restyling, and tell Paul if a change here and a redesign collide:
 `src/screens/Club.tsx` (the AI key card is gone), `src/screens/Round.tsx` (waiting and refused changes bar, `next` for games, card scan),
 `src/components/GhostSheet.tsx`, `src/components/GameSheet.tsx`, `src/screens/Tournaments.tsx` (From the round),
 `src/screens/Home.tsx` (Account card), `src/design-lab/DesignLab.tsx` (Phase 2 data links).
+
+## Leaving a round and the games on the card
+
+- **Leave sheet** (`LeaveSheet` in `src/screens/Round.tsx`): back from a live round you keep score for: Pause round,
+  Keep playing, Delete round (`DeleteRound`, a two-step confirm). Also on the Finish tab.
+- **Play** (`src/screens/PlayHome.tsx`): a live round opens on tap; press and hold (`useHold`) opens `RoundMenu`
+  (Open round, Delete round). Deleted rounds are not listed.
+- **Setup**: a live round you keep score for shows at the top with Open it and Delete it, and Tee off waits.
+- **Card tab**: a `tr.game` row under the players (match play and four-ball: `AS`, or the leader's short name and
+  how many up, from `cardRow`), and a Games box under the card (name, so far or final, headline, points, Nassau bets).

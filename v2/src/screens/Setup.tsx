@@ -4,7 +4,8 @@ import { localZone, newId, nowIso, today, useApi, useLoad } from '../app/backend
 import { go } from '../app/router';
 import { GameSheet, type NewGame } from '../components/GameSheet';
 import { Empty, Seg, Top } from '../components/ui';
-import type { Course } from '../data/backend';
+import type { Course, RoundListItem } from '../data/backend';
+import { RoundMenu } from './PlayHome';
 import { formatById } from '../domain/games/registry';
 import { courseHandicap, indexLabel, isIndex, ratingFor } from '../domain/golf/handicap';
 import { applyParChoices, selectScope, type Scope } from '../domain/golf/layout';
@@ -49,6 +50,15 @@ export function Setup() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => save(me.id, d), [d, me.id]);
+  // One round at a time: a round you keep score for that is still going has to be finished or deleted first.
+  const [goingTick, setGoingTick] = useState(0);
+  const [goingMenu, setGoingMenu] = useState<RoundListItem | null>(null);
+  const going = useLoad(async () => {
+    const list = (await api.rounds()).filter((r) => r.status === 'in_progress');
+    const full = await Promise.all(list.map((x) => api.round(x.id).catch(() => null)));
+    return list.map((item, i) => ({ item, mine: full[i]?.createdBy === me.id }));
+  }, [goingTick]);
+  const blocking = (going.data ?? []).filter((x) => x.mine);
   const up = (p: Partial<Draft>) => setD((s) => ({ ...s, ...p }));
 
   const course = courses.data?.find((c) => c.id === d.courseId) ?? null;
@@ -97,7 +107,7 @@ export function Setup() {
   };
 
   const teeOff = async () => {
-    if (!roundDraft || problems.length) return;
+    if (!roundDraft || problems.length || blocking.length) return;
     setBusy(true); setErr(null);
     try {
       const r = await api.startRound({ ...roundDraft, createdAt: nowIso() });
@@ -111,6 +121,21 @@ export function Setup() {
   return (
     <main>
       <Top back="#/play" title="New round" right={<button className="link" onClick={() => { save(me.id, null); go('/play'); }}>Discard</button>} />
+
+      {(going.data ?? []).map(({ item, mine }) => (
+        <div key={item.id} className="card" style={{ borderColor: mine ? 'var(--rust)' : 'var(--rule)' }} role={mine ? 'alert' : undefined}>
+          <div className="label">{mine ? 'You have a round going' : 'A round you are in is going'}</div>
+          <div className="title">{item.courseName}</div>
+          <div className="small muted">{item.players.join(', ')} · {item.scored} of {item.holes} holes</div>
+          <div className="btns" style={{ marginTop: 8 }}>
+            <a className="btn primary" href={`#/play/round/${item.id}`}>Open it</a>
+            {mine && <button className="btn danger" onClick={() => setGoingMenu(item)}>Delete it</button>}
+          </div>
+          {mine ? <p className="small muted" style={{ marginBottom: 0 }}>Finish it or delete it before starting another.</p>
+            : <p className="small muted" style={{ marginBottom: 0 }}>Someone else keeps score on it, so it does not stop you starting a round.</p>}
+        </div>
+      ))}
+      {goingMenu && <RoundMenu item={goingMenu} onClose={() => setGoingMenu(null)} onDeleted={() => { setGoingMenu(null); setGoingTick((n) => n + 1); }} />}
 
       <h2>Course</h2>
       {!course ? (
@@ -186,8 +211,9 @@ export function Setup() {
 
       <hr className="rule" />
       {err && <p className="problem" role="alert">{err}</p>}
-      <button className="btn primary block" disabled={busy || problems.length > 0} onClick={teeOff}>{busy ? 'Starting…' : 'Tee off'}</button>
-      {problems.length > 0 && <p className="small muted" style={{ textAlign: 'center' }}>{problems[0]!.message}</p>}
+      <button className="btn primary block" disabled={busy || problems.length > 0 || blocking.length > 0} onClick={teeOff}>{busy ? 'Starting…' : 'Tee off'}</button>
+      {blocking.length > 0 ? <p className="small muted" style={{ textAlign: 'center' }}>Finish or delete the round you have going first (top of this page).</p>
+        : problems.length > 0 && <p className="small muted" style={{ textAlign: 'center' }}>{problems[0]!.message}</p>}
     </main>
   );
 }

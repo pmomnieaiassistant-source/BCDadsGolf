@@ -1,4 +1,4 @@
--- The Press V2: guest scorecards. A golfer who is not a member (a guest in a round) gets a link of their own. With it,
+-- The Press V2: guest scorecards (part 1: rounds). A golfer who is not a member (a guest in a round) gets a link of their own. With it,
 -- and no sign-in, they see the round (every card, the games and the standings) and enter their own scores only.
 -- Waiting for the owner's yes; the switch `guest_links` starts off and every guest function refuses while it is off.
 --
@@ -7,8 +7,8 @@
 --   * Who may make one: the round's scorekeeper or a member playing in it. Who may turn one off: the scorekeeper or
 --     whoever made it. Never for a sealed match round.
 --   * How long it works (owner's decision, 2026-12-06): scores can be entered while the round is in progress; the
---     link stops working 30 days after the round is finished (or stopped). A round never finished stops its links 30
---     days after its play date.
+--     link stops working 30 days after the round is finished, at once if the round is deleted, and 30 days after
+--     the play date for a round never finished.
 --   * A guest's score goes through the same checks as a member's (one shared function, below) and is recorded in the
 --     audit history with the link it came through. Finished rounds stay closed: a guest can never reopen one.
 --   * What a guest sees holds no member ids: the round's scorekeeper and every golfer's member id are left out.
@@ -171,10 +171,14 @@ end $$;
 
 -- ------------------------------------------------------------------ guest links
 
-/** When a round's guest links stop working: 30 days after it was finished or stopped, else 30 days after its play date. */
+/**
+ * When a round's guest links stop working: 30 days after it was finished; at once when it was deleted (the app's
+ * "Delete round" sets the status abandoned); 30 days after its play date while it is still in progress.
+ */
 create or replace function press.guest_link_until(p_round uuid) returns timestamptz
 language sql stable security definer set search_path = press, pg_temp as $$
   select case when r.status = 'in_progress' then (r.play_date + 31)::timestamp at time zone 'UTC'
+    when r.status = 'abandoned' then coalesce((select max(a.at) from press.round_audit a where a.round_id = r.id and a.kind = 'status'), r.updated_at)
     else coalesce((select max(a.at) from press.round_audit a where a.round_id = r.id and a.kind = 'status'), r.updated_at) + interval '30 days' end
   from press.rounds r where r.id = p_round
 $$;

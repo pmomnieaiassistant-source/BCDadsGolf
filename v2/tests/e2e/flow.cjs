@@ -35,7 +35,7 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.screenshot({ path: `${S}/3-hole2.png`, fullPage: true });
   await p.getByRole('link', { name: 'Card' }).click(); await p.locator('table.sc').waitFor();
   await p.screenshot({ path: `${S}/4-card.png`, fullPage: true });
-  await p.getByRole('link', { name: 'Games' }).click();
+  await p.getByRole('link', { name: 'Games', exact: true }).click();
   console.log('games:', (await p.locator('details').first().innerText()).replace(/\n/g, ' | '));
   await p.getByRole('link', { name: 'Standings' }).click();
   await p.screenshot({ path: `${S}/5-standings.png`, fullPage: true });

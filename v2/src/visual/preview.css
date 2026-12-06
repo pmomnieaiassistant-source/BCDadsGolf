@@ -11,3 +11,7 @@
 .pv-phone input[type=number] { min-width:0;width:80px; }
 .pv-preview-footer { color:var(--pv-muted); border-top:1px solid var(--pv-rule); margin-top:18px; padding-top:8px; font-size:11px; text-align:center; }
 @media(max-width:760px){.pv-studio{grid-template-columns:minmax(0,402px);padding:0;gap:0}.pv-studio-side{padding:12px 16px}.pv-studio-side>p,.pv-swatches,.pv-studio-side>h3{display:none}.pv-studio-choices{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.pv-studio-choices button{font-size:12px!important;flex:1}.pv-phone{border-radius:0;border:0;min-height:0;box-shadow:none;padding:12px 16px 20px}}
+
+.pv-preview-select{display:none}
+.pv-preview-select select{display:block;width:100%;min-height:46px;margin-top:5px;background:var(--pv-card);color:var(--pv-ink);border:1px solid var(--pv-rule);border-radius:4px;padding:8px;font:16px var(--pv-ui)}
+@media(max-width:760px){.pv-studio-side h1{font-size:21px;margin:6px 0 10px}.pv-studio-side .pv-studio-choices{display:none}.pv-preview-select{display:block;margin-bottom:8px}.pv-phone{min-width:0}.pv-studio-side{background:var(--pv-paper);border-bottom:1px solid var(--pv-rule)}}

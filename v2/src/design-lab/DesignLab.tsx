@@ -129,7 +129,22 @@ const labCourseAi = Object.assign(new FakeAi(() => new Error('No round here.'), 
 
 /** A pretend AI service per fixture: the card scan reads a made-up card for that fixture's round. */
 const labAis: Record<string, FakeAi> = {};
-const labAi = (fx: string) => (labAis[fx] ??= new FakeAi(() => labScan(FIXTURES[fx]!.round()), 20, 1200, (_id, hole, text) => labSaid(FIXTURES[fx]!.round(), hole, text, LAB_ME.id)));
+const labAi = (fx: string) => (labAis[fx] ??= Object.assign(new FakeAi(() => labScan(FIXTURES[fx]!.round()), 20, 1200, (_id, hole, text) => labSaid(FIXTURES[fx]!.round(), hole, text, LAB_ME.id)), {
+  // Made-up answers for Read my notes and Write a recap (the lab's notes are whatever you type on the Notes tab).
+  reading: {
+    summary: 'You drove it well on the front and lost shots around the greens. Two three-putts on the back.',
+    facts: [
+      { hole: 4, kind: 'club', value: '3 wood off the tee', certainty: 'stated', intended: false, quote: 'hit 3 wood off the tee' },
+      { hole: 4, kind: 'lie', value: 'fairway bunker', certainty: 'stated', intended: false, quote: 'ended up in the fairway bunker' },
+      { hole: 12, kind: 'putts', value: '3', certainty: 'stated', intended: false, quote: 'three putt from 20 feet' },
+      { hole: 12, kind: 'distance', value: '20 feet', certainty: 'stated', intended: false, quote: 'three putt from 20 feet' },
+      { hole: null, kind: 'other', value: 'Hit more 3 wood next time', certainty: 'stated', intended: true, quote: 'next time hit more 3 wood' },
+    ],
+    questions: ['On hole 12, was the first putt from 20 feet or the second?'],
+    dropped: 1,
+  },
+  recapped: { title: 'Robin edges it at level par', text: 'Robin Green went round in 72, level par, one ahead of Alex Fairway on 73. Sam Bunker finished on 77.\n\nAlex took the skins on the back nine to make it closer than the totals say.' },
+}));
 
 function LabRound({ fx, tab, arg }: { fx: string; tab: string; arg?: string }) {
   return <RoundScreen id="lab-round" tab={tab} arg={arg} basePath={`/design-lab/${fx}`} />;

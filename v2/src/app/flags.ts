@@ -10,7 +10,7 @@ export const FLAGS = {
   ghostExtraStrokes: false, // agreed extra strokes for a ghost: needs migration 20270101100000 on the live database first
   newGames: true, // four-ball and Sixes: switched on by the owner, 2026-12-06 (the server's switch: 20270101203000)
   feed: true, // the club's rounds, live and finished, with Follow live: switched on by the owner, 2026-12-06
-  journalAI: false,
+  journalAI: true, // Read my notes on the Notes tab; shows only while the server switch ai_notes is on for the golfer
   dictation: true, // switched on by the owner, 2026-12-06. The Speak button on notes (the phone's own speech-to-text); scores by voice have the server switch ai_voice
   designLab: import.meta.env.DEV,
 } as const;

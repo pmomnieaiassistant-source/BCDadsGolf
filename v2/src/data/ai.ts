@@ -7,6 +7,10 @@ import type { ScanResult } from '../domain/scan/scan';
 import { RpcError } from './rpc';
 
 export interface AiTaskStatus { on: boolean; left: number }
+/** A fact the golfer wrote in their notes, with the words that say it (the server drops any fact without them). */
+export interface NoteFact { hole: number | null; kind: string; value: string; certainty: 'stated' | 'inferred'; intended: boolean; quote: string }
+export interface NotesReading { facts: NoteFact[]; questions: string[]; summary: string; dropped: number }
+export interface RoundRecap { title: string; text: string }
 export interface CardPhoto { mediaType: 'image/jpeg'; data: string }
 
 export interface AiPort {
@@ -18,6 +22,10 @@ export interface AiPort {
   voice(roundId: string, hole: number | null, text: string): Promise<ScanResult>;
   /** Read a photo of a printed course scorecard, to fill in Add a course. Nothing is saved by this call. */
   readCourse(photo: CardPhoto): Promise<CardRead>;
+  /** Read this golfer's own notes on a round: what they wrote down, as facts with their words. Nothing is changed. */
+  notes(roundId: string): Promise<NotesReading>;
+  /** A short recap of a round from the scores this golfer may see. Nothing is saved by this call. */
+  recap(roundId: string): Promise<RoundRecap>;
 }
 
 export const AiCtx = createContext<AiPort | null>(null);
@@ -51,6 +59,16 @@ export function remoteAi(cfg: { url: string; publishableKey: string; token(): Pr
       if (!j.output || !Array.isArray(j.output.holes) || !Array.isArray(j.output.tees)) throw new RpcError('server', 'The answer did not come back in a form the app can trust. Try again.', true);
       return j.output;
     },
+    async notes(roundId) {
+      const j = (await call({ action: 'run', task: 'notes', input: { roundId } })) as { output?: NotesReading };
+      if (!j.output || !Array.isArray(j.output.facts) || typeof j.output.summary !== 'string') throw new RpcError('server', 'The answer did not come back in a form the app can trust. Try again.', true);
+      return j.output;
+    },
+    async recap(roundId) {
+      const j = (await call({ action: 'run', task: 'recap', input: { roundId } })) as { output?: RoundRecap };
+      if (!j.output || typeof j.output.title !== 'string' || typeof j.output.text !== 'string') throw new RpcError('server', 'The answer did not come back in a form the app can trust. Try again.', true);
+      return j.output;
+    },
     async voice(roundId, hole, text) {
       const j = (await call({ action: 'run', task: 'voice', input: { roundId, hole, text } })) as { output?: ScanResult };
       if (!j.output || !Array.isArray(j.output.reads)) throw new RpcError('server', 'The answer did not come back in a form the app can trust. Try again.', true);
@@ -62,7 +80,12 @@ export function remoteAi(cfg: { url: string; publishableKey: string; token(): Pr
 /** A stand-in for the design lab and the walk-through: answers from a script, after a short wait. */
 export class FakeAi implements AiPort {
   constructor(private answer: (roundId: string) => ScanResult | Error, private left = 20, private waitMs = 300, private said?: (roundId: string, hole: number | null, text: string) => ScanResult | Error) {}
-  async status() { return { scan: { on: true, left: this.left }, ...(this.said ? { voice: { on: true, left: this.left } } : {}), ...(this.course ? { course: { on: true, left: this.left } } : {}) }; }
+  async status() { return { scan: { on: true, left: this.left }, ...(this.said ? { voice: { on: true, left: this.left } } : {}), ...(this.course ? { course: { on: true, left: this.left } } : {}), ...(this.reading ? { notes: { on: true, left: this.left } } : {}), ...(this.recapped ? { recap: { on: true, left: this.left } } : {}) }; }
+  /** The design lab's answers for notes and recaps. */
+  reading?: NotesReading;
+  recapped?: RoundRecap;
+  async notes() { await new Promise((r) => setTimeout(r, this.waitMs)); if (!this.reading) throw new Error('This is switched off.'); return structuredClone(this.reading); }
+  async recap() { await new Promise((r) => setTimeout(r, this.waitMs)); if (!this.recapped) throw new Error('This is switched off.'); return structuredClone(this.recapped); }
   /** The design lab's printed card, read. */
   course?: CardRead;
   async readCourse() {

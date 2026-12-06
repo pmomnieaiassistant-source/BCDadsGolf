@@ -13,6 +13,7 @@ import type { PastRound } from '../domain/ghost/ghost';
 import { applyCommand } from './local';
 import { Outbox, type Queued, type SendResult } from './outbox';
 import { RpcError, type Rpc } from './rpc';
+import type { GuestLinks } from './guest';
 
 export type SyncCommand = RoundCommand | { type: 'start'; requestId: string; draft: RoundDraft } | { type: 'note'; requestId: string; note: JournalNote };
 
@@ -280,6 +281,10 @@ export class ServerBackend implements PressBackend {
   }
 
   private emit(r: Round) { this.listeners.get(r.id)?.forEach((f) => f(r)); }
+
+  guestLinks(roundId: string) { return this.rpc.call<GuestLinks>('guest_link_list', { p_round: roundId }); }
+  makeGuestLink(roundId: string, pid: string) { return this.rpc.call<string>('guest_link_create', { p_round: roundId, p_pid: pid }); }
+  async stopGuestLink(roundId: string, pid: string) { await this.rpc.call('guest_link_stop', { p_round: roundId, p_pid: pid }); }
 }
 
 /** The database function and named arguments for one queued change. */

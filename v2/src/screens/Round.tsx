@@ -5,6 +5,7 @@ import { go } from '../app/router';
 import { GameSheet } from '../components/GameSheet';
 import { Empty, Sheet, Top } from '../components/ui';
 import type { RoundCommand } from '../data/backend';
+import { cardRow, pointsLine } from '../domain/games/cardRow';
 import { formatById } from '../domain/games/registry';
 import { nextHoleIndex } from '../domain/games/scope';
 import type { GameEvent, GameResult } from '../domain/games/types';
@@ -30,6 +31,7 @@ export function RoundScreen({ id, tab, arg, basePath }: { id: string; tab: strin
   const { api, me } = useApi();
   const [r, setR] = useState<Round | null | undefined>(undefined);
   const [status, setStatus] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [leaving, setLeaving] = useState(false);
   useEffect(() => {
     let live = true;
     api.round(id).then((x) => live && setR(x));
@@ -60,10 +62,11 @@ export function RoundScreen({ id, tab, arg, basePath }: { id: string; tab: strin
   return (
     <Base.Provider value={base.slice(1)}>
     <main>
-      <Top back="#/play" title="The Press" ctx={ctx} />
+      <Top back="#/play" onBack={r.status === 'in_progress' && r.createdBy === me.id && !basePath ? () => setLeaving(true) : undefined} title="The Press" ctx={ctx} />
+      {leaving && <LeaveSheet r={r} send={send} onClose={() => setLeaving(false)} />}
       <SyncBar round={r} onChanged={() => void api.round(id).then((x) => x && setR(x))} />
       <nav className="rtabs" aria-label="Round">{tabs.map(([k, t]) => <a key={k} href={`${base}/${k}`} aria-current={tab === k ? 'page' : undefined}>{t}</a>)}</nav>
-      {r.status !== 'in_progress' && tab !== 'finish' && <p className="small muted">This round is {r.status === 'finished' ? 'finished' : 'stopped'}. Scores are read-only.</p>}
+      {r.status !== 'in_progress' && tab !== 'finish' && <p className="small muted">This round is {r.status === 'finished' ? 'finished' : 'deleted'}. Scores are read-only.</p>}
       {tab === 'hole' && <HoleTab r={r} meId={me.id} n={arg ? Number(arg) : null} send={send} results={results} />}
       {tab === 'card' && <CardTab r={r} />}
       {tab === 'card' && <ScanCard r={r} meId={me.id} send={send} />}
@@ -257,6 +260,10 @@ function CardTab({ r, readOnly = false }: { r: Round; readOnly?: boolean }) {
     const t = got.reduce((a, h) => a + (grossAt(r, pid, h.id) as number), 0);
     return got.length === hs.length ? String(t) : <span>{t}<small className="muted"> {got.length}/{hs.length}</small></span>;
   };
+  // The games on this card: a match shows who leads after each hole as a row under the scores; every game shows its
+  // standing and points under the card.
+  const pname = (pid: string) => r.participants.find((p) => p.id === pid)?.name ?? '?';
+  const games = r.games.map((g) => { const res = safeResult(r, g); return { g, res, row: cardRow(g.formatId, res, g.playerIds, pname), pts: pointsLine(res, g.playerIds, pname) }; });
   return (
     <>
       <div className="cardwrap">
@@ -286,10 +293,32 @@ function CardTab({ r, readOnly = false }: { r: Round; readOnly?: boolean }) {
                 </tr>
               );
             })}
+            {games.filter((x) => x.row).map(({ g, row }) => (
+              <tr key={g.id} className="sub game">
+                <th scope="row" title={formatById(g.formatId)?.name}>{g.formatId === 'fourball' ? '4-ball' : 'Match'}</th>
+                {cols.map((c, i) => <td key={i} className={c.kind === 'tot' ? 'tot' : ''}>{c.kind === 'hole' ? row!.marks[c.h.id] ?? '' : ''}</td>)}
+                <td />
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
       <p className="small muted">Circles are under par, squares over par. A dot is a handicap stroke.{readOnly ? '' : ' Tap a score to change it.'}</p>
+      {games.length > 0 && (
+        <section className="card" aria-label="Games on this round">
+          <div className="label">Games</div>
+          {games.map(({ g, res, row, pts }) => (
+            <div key={g.id} style={{ marginTop: 8 }}>
+              <div className="lead-line"><span>{formatById(g.formatId)?.name ?? 'Game'}</span><span className="small muted">{res.status === 'complete' ? 'final' : res.status === 'in_progress' ? 'so far' : 'not started'}</span></div>
+              <div className="title" style={{ font: '600 17px var(--display)' }}>{res.headline}</div>
+              {g.formatId === 'nassau' && res.lines.map((l, i) => <div key={i} className="small">{l.text}</div>)}
+              {pts && <div className="small num">Points: {pts}</div>}
+              {row && <div className="small muted">Match row: who is up after each hole ({row.key}; AS is all square).</div>}
+            </div>
+          ))}
+          {!readOnly && <p className="small muted" style={{ marginBottom: 0 }}><a href={`#${base}/games`}>Every hole, in Games</a></p>}
+        </section>
+      )}
     </>
   );
 }
@@ -360,9 +389,9 @@ function FinishTab({ r, meId, send }: { r: Round; meId: string; send: Send }) {
   const mine = r.createdBy === meId;
   if (r.status !== 'in_progress') return (
     <>
-      <h2>{r.status === 'finished' ? 'Round finished' : 'Round stopped'}</h2>
+      <h2>{r.status === 'finished' ? 'Round finished' : 'Round deleted'}</h2>
       {r.participants.map((p) => { const s = participantSummary(r, p.id); return <div key={p.id} className="lead-line"><span>{p.name}</span><span className="num">{s.played ? `${s.gross} (${toParText(s.toPar)})` : '–'}{s.complete ? '' : ` · ${s.played}/${s.holes} holes`}</span></div>; })}
-      {mine && <button className="btn quiet" style={{ marginTop: 16 }} onClick={() => send({ type: 'status', requestId: newId(), status: 'in_progress', at: nowIso() })}>Reopen to fix a score</button>}
+      {mine && r.status === 'finished' && <button className="btn quiet" style={{ marginTop: 16 }} onClick={() => send({ type: 'status', requestId: newId(), status: 'in_progress', at: nowIso() })}>Reopen to fix a score</button>}
     </>
   );
   return (
@@ -380,9 +409,49 @@ function FinishTab({ r, meId, send }: { r: Round; meId: string; send: Send }) {
       {mine ? (
         <div className="btns" style={{ marginTop: 12 }}>
           <button className="btn primary" onClick={() => send({ type: 'status', requestId: newId(), status: 'finished', at: nowIso() })}>Finish round</button>
-          {!rev.complete && <button className="btn danger" onClick={() => { if (confirm('Stop this round early? Scores so far are kept.')) send({ type: 'status', requestId: newId(), status: 'abandoned', at: nowIso() }); }}>Stop early</button>}
         </div>
+      ) : null}
+      {mine ? (
+        <>
+          <p className="small muted" style={{ marginTop: 16 }}>Not playing this round after all?</p>
+          <DeleteRound r={r} send={send} />
+        </>
       ) : <p className="small muted">The scorekeeper finishes the round.</p>}
     </>
+  );
+}
+
+// ------------------------------------------------------------------ Leaving and deleting
+
+/** Back from a round you keep score for: pause it (it stays under Play to pick up later), delete it, or keep playing. */
+function LeaveSheet({ r, send, onClose }: { r: Round; send: Send; onClose: () => void }) {
+  const left = r.holes.length - r.holes.filter((h) => r.participants.filter((p) => p.canScore).every((p) => r.scores[p.id]?.[h.id]?.gross != null)).length;
+  return (
+    <Sheet title="Leave this round?" onClose={onClose}>
+      <p className="small">{left ? `${left} of ${r.holes.length} holes still to score.` : 'Every hole is scored.'} Pause it to pick it up later from Play, or delete it.</p>
+      <div className="btns" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+        <a className="btn primary block" href="#/play">Pause round</a>
+        <button className="btn quiet block" onClick={onClose}>Keep playing</button>
+      </div>
+      <DeleteRound r={r} send={send} />
+    </Sheet>
+  );
+}
+
+/**
+ * Delete a round you keep score for. The round is set aside (stopped): it leaves every list and never counts
+ * anywhere, and its scores stay in the round's own history, as every score change does.
+ */
+export function DeleteRound({ r, send, after = '#/play' }: { r: Round; send: Send; after?: string }) {
+  const [sure, setSure] = useState(false);
+  if (!sure) return <button className="btn danger block" style={{ marginTop: 10 }} onClick={() => setSure(true)}>Delete round</button>;
+  return (
+    <div className="card" style={{ marginTop: 10, borderColor: 'var(--rust)' }} role="alert">
+      <p className="small" style={{ marginTop: 0 }}>Delete this round at {r.layout.courseName}? It comes off your rounds, its games end, and it never counts anywhere. This cannot be undone in the app.</p>
+      <div className="btns">
+        <button className="btn danger" onClick={async () => { if (await send({ type: 'status', requestId: newId(), status: 'abandoned', at: nowIso() })) go(after.replace(/^#/, '')); }}>Yes, delete it</button>
+        <button className="btn quiet" onClick={() => setSure(false)}>Cancel</button>
+      </div>
+    </div>
   );
 }

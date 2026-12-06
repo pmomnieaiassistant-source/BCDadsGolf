@@ -237,6 +237,16 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
    2. Merge the branch to `main`, so the app labels adjusted hole scores and keeps them out of averages.
    3. `V2 import rounds` `check` (a dry run), then `apply` with `paul-ghin.csv`: the owner's matching GHIN rounds become
       hole by hole. Each keeps its id and its score.
+10. **Leaving a round, one round at a time, games on the card (waiting: merge only, no database change).**
+   - Back from a round you keep score for asks: pause it (it stays under Play), keep playing, or delete it.
+   - Delete sets the round to stopped (the database status `abandoned`, through the audited status command): it
+     leaves every list and never counts; its scores stay in the round's history, as every change does. The Finish
+     tab's "Stop early" is now "Delete round". Only whoever keeps score can delete.
+   - Play: tap a round in progress to pick it up where you were; press and hold (or right-click) to open or delete it.
+   - Setting up a round while one you keep score for is going shows it with "Open it" and "Delete it"; Tee off waits.
+     A round someone else keeps score on is shown but does not block. (Checked on the phone, not by the database.)
+   - Card tab: a match row under the scores (who is up after each hole, match play and four-ball,
+     `src/domain/games/cardRow.ts`), and every game's standing and points under the card.
 Later, each separately: switch on `ghostExtraStrokes`, four-ball, Sixes, `social` (with the Feed screens), `course_intel`.
 
 Waiting, one at a time:

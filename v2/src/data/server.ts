@@ -13,6 +13,7 @@ import type { PastRound } from '../domain/ghost/ghost';
 import { applyCommand } from './local';
 import { Outbox, type Queued, type SendResult } from './outbox';
 import { RpcError, type Rpc } from './rpc';
+import type { LiveStarter } from './live';
 
 export type SyncCommand = RoundCommand | { type: 'start'; requestId: string; draft: RoundDraft } | { type: 'note'; requestId: string; note: JournalNote };
 
@@ -24,7 +25,7 @@ export class ServerBackend implements PressBackend {
   private chain: Promise<unknown> = Promise.resolve();
   private profile: Me | null = null;
 
-  constructor(private rpc: Rpc, private kv: KV, private opts: { pollMs?: number; now?: () => string } = {}) {
+  constructor(private rpc: Rpc, private kv: KV, private opts: { pollMs?: number; now?: () => string; live?: LiveStarter; livePollMs?: number } = {}) {
     this.outbox = new Outbox<SyncCommand>(kv, 'sync:');
   }
 
@@ -266,17 +267,33 @@ export class ServerBackend implements PressBackend {
   watch(roundId: string, cb: (r: Round) => void) {
     const set = this.listeners.get(roundId) ?? new Set();
     set.add(cb); this.listeners.set(roundId, set);
-    // Other phones in the round: look for a newer revision every few seconds while someone is watching.
-    let last = -1;
-    const timer = setInterval(async () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      if ((await this.outbox.pending()).some((x) => x.roundId === roundId)) { void this.sync(); return; }
+    // Other phones in the round: a live ping from the server says "newer version", and a slower check every few seconds
+    // stays as the safety net (with no live connection it is the only way, as before).
+    let last = -1, busy = false, again = false, liveOn = false;
+    const check = async () => {
+      if (busy) { again = true; return; }
+      busy = true;
       try {
-        const r = await this.rpc.call<Round>('round_state', { p_round: roundId });
-        if (r.revision !== last) { last = r.revision; const mine = await this.local(roundId); if (!mine || mine.revision !== r.revision || JSON.stringify(mine.scores) !== JSON.stringify(r.scores)) await this.keep(r); }
-      } catch { /* no signal: try again next tick */ }
-    }, this.opts.pollMs ?? 5000);
-    return () => { set.delete(cb); clearInterval(timer); };
+        do {
+          again = false;
+          if ((await this.outbox.pending()).some((x) => x.roundId === roundId)) { void this.sync(); continue; }
+          try {
+            const r = await this.rpc.call<Round>('round_state', { p_round: roundId });
+            if (r.revision !== last) { last = r.revision; const mine = await this.local(roundId); if (!mine || mine.revision !== r.revision || JSON.stringify(mine.scores) !== JSON.stringify(r.scores)) await this.keep(r); }
+          } catch { /* no signal: try again next tick */ }
+        } while (again);
+      } finally { busy = false; }
+    };
+    const visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+    const stopLive = this.opts.live?.(roundId, () => { if (visible()) void check(); }, (c) => { liveOn = c; });
+    let lastCheck = 0;
+    const timer = setInterval(() => {
+      if (!visible()) return;
+      const every = liveOn ? (this.opts.livePollMs ?? 20000) : (this.opts.pollMs ?? 5000);
+      if (Date.now() - lastCheck < every - 50) return;
+      lastCheck = Date.now(); void check();
+    }, Math.min(this.opts.pollMs ?? 5000, 1000));
+    return () => { set.delete(cb); clearInterval(timer); stopLive?.(); };
   }
 
   private emit(r: Round) { this.listeners.get(r.id)?.forEach((f) => f(r)); }

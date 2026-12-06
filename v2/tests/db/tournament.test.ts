@@ -100,6 +100,38 @@ describe.skipIf(!hasPg)('tournaments', () => {
     await expect(link(CAROL, 'm2', null, 'l6')).rejects.toThrow('already has a result');
   });
 
+  it('a guest on a team: their match is scored from a round where the linker says which golfer they are', async () => {
+    const SAM = 'guest-sam00001';
+    const p = plan();
+    p.teams[1].players.push(SAM);
+    p.sessions = [{ id: 's3', name: 'Singles', date: '2027-06-06', format: 'singles', holes: 'front', points: 1, matches: [{ id: 'g1', sides: [[mem[OLIVE]!], [SAM]], result: null }] }];
+    const parsed = parseCommand({ action: 'tour_create', requestId: 'tg', plan: { ...p, guests: [{ id: SAM, name: 'Sam Guest', extra: 1 }] } }) as any;
+    expect(parsed.plan.guests).toEqual([{ id: SAM, name: 'Sam Guest' }]);
+    const t = (await call(OLIVE, parsed)).tournament;
+    expect(t.guests).toEqual([{ id: SAM, name: 'Sam Guest' }]);
+    // A guest id not on the plan's own list is refused; a made-up id shape is refused by the parser.
+    await expect(call(OLIVE, { action: 'tour_create', requestId: 'tg2', plan: p })).rejects.toThrow('missing');
+    expect(() => parseCommand({ action: 'tour_create', requestId: 'a', plan: { ...p, teams: [p.teams[0], { ...p.teams[1], players: ['guest-X'] }] } })).toThrow('A golfer is not valid.');
+
+    const card = Array.from({ length: 18 }, (_, i) => ({ id: `h${i + 1}`, number: i + 1, par: [4, 3, 5][i % 3]!, si: ((i * 7) % 18) + 1 }));
+    const course = (await q<{ c: string }>(ids[OLIVE]!, `select press.add_course('Harbor Links', 'Coast') c`))[0]!.c;
+    const layout = (await q<{ l: string }>(ids[OLIVE]!, `select press.save_layout($1, 'Blue', $2::jsonb, 71.2, 128) l`, [course, JSON.stringify(card)]))[0]!.l;
+    await q(ids[OLIVE]!, 'select press.set_my_index(10.0, $1)', ['2026-01-01']);
+    const R = '60000000-0000-4000-8000-000000000009';
+    await q(ids[OLIVE]!, 'select press.start_round($1::jsonb)', [JSON.stringify({ id: R, layout_id: layout, scope: 'front', play_date: '2027-06-06',
+      players: [{ pid: 'o', kind: 'member', member_id: mem[OLIVE] }, { pid: 'x', kind: 'guest', name: 'Sam', index: 10.0 }] })]);
+    const link = (guestPids: Record<string, string> | undefined, rq: string) => call(OLIVE, { action: 'tour_link', requestId: rq, tournamentId: t.id, matchId: 'g1', roundId: R, ...(guestPids ? { guestPids } : {}) });
+    await expect(link(undefined, 'l1')).rejects.toThrow('which golfer in that round');
+    await expect(link({ [SAM]: 'o' }, 'l2')).rejects.toThrow('which golfer in that round'); // a member's place, not a guest's
+    const v = await link({ [SAM]: 'x' }, 'l3');
+    expect(v.tournament.sessions[0].matches[0]).toMatchObject({ roundId: R, guestPids: { [SAM]: 'x' } });
+    const score = (pid: string, hole: number, gross: number) => q(ids[OLIVE]!, 'select press.set_score($1, $2, $3, $4::jsonb, $5)', [R, pid, `h${hole}`, JSON.stringify({ gross }), `${pid}${hole}`]);
+    // Equal handicaps. Sam birdies 1 to 5, Olive pars: Blue win 5 & 4.
+    for (const h of [1, 2, 3, 4, 5]) { await score('x', h, card[h - 1]!.par - 1); await score('o', h, card[h - 1]!.par); }
+    const done = await call(DAN, { action: 'tour_view', tournamentId: t.id });
+    expect(done.tournament.sessions[0].matches[0].result).toMatchObject({ winner: 1, label: '5 & 4', by: 'round' });
+  });
+
   it('only club members, only through the function', async () => {
     const bad = plan(); bad.teams[1].players.push('50000000-0000-4000-8000-999999999999');
     await expect(call(OLIVE, { action: 'tour_create', requestId: 'x', plan: bad })).rejects.toThrow('active members');

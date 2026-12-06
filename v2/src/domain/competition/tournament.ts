@@ -13,10 +13,17 @@ export const FORMATS: Record<Format, { name: string; perSide: 1 | 2; about: stri
   scramble: { name: 'Two-man scramble', perSide: 2, about: 'Two against two. Both hit, pick the better shot, both play from there.' },
 };
 
+/** A team's players are member ids, or guest ids (below) for golfers who are not members. Captains are members. */
 export interface Team { name: string; captain: string | null; players: string[] }
+/** A golfer who is not a member of the club. Their id is made by the app: "guest-" and 8 letters or digits. */
+export interface TGuest { id: string; name: string }
+export const isGuestId = (id: string) => /^guest-[a-z0-9]{8}$/.test(id);
 export interface MatchResult { winner: 0 | 1 | null; label: string; by: string; at: string } // winner: team index, null = halved
-/** roundId: the golfers' own round this match is scored from (singles and four-ball only); null = entered by hand. */
-export interface TMatch { id: string; sides: [string[], string[]]; result: MatchResult | null; roundId?: string | null }
+/**
+ * roundId: the golfers' own round this match is scored from (singles and four-ball only); null = entered by hand.
+ * guestPids: for each guest in the match, which golfer in that round they are (set when the round is linked).
+ */
+export interface TMatch { id: string; sides: [string[], string[]]; result: MatchResult | null; roundId?: string | null; guestPids?: Record<string, string> | null }
 /** points per match (whole points). allowancePct: handicap allowance when a result is worked out from a round. */
 export interface Session { id: string; name: string; date: string; format: Format; holes: 'all' | 'front' | 'back'; points: number; matches: TMatch[]; allowancePct?: number }
 
@@ -36,6 +43,8 @@ export interface Tournament {
   organizer: string;
   startDate: string; endDate: string; // YYYY-MM-DD
   teams: [Team, Team];
+  /** Golfers who are not members, by id (absent in tournaments made before guests could play). */
+  guests?: TGuest[];
   sessions: Session[];
   seen: string[];
   history: Array<{ at: string; by: string; what: string }>;
@@ -63,7 +72,10 @@ export const holesOf = (s: Pick<Session, 'holes'>) => (s.holes === 'all' ? 18 : 
 
 // ------------------------------------------------------------------ checks
 
-export function validate(t: Pick<Tournament, 'name' | 'startDate' | 'endDate' | 'teams' | 'sessions'>): string[] {
+/** A golfer's name: a guest's from the tournament, a member's from the club directory. */
+export const golferName = (t: Pick<Tournament, 'guests'>, id: string, member: (id: string) => string) => t.guests?.find((g) => g.id === id)?.name ?? member(id);
+
+export function validate(t: Pick<Tournament, 'name' | 'startDate' | 'endDate' | 'teams' | 'sessions' | 'guests'>): string[] {
   const p: string[] = [];
   if (!t.name.trim() || t.name.trim().length > 60) p.push('Give the tournament a name (up to 60 letters).');
   if (!isDate(t.startDate) || !isDate(t.endDate)) p.push('Pick the dates.');
@@ -77,6 +89,13 @@ export function validate(t: Pick<Tournament, 'name' | 'startDate' | 'endDate' | 
     if (team.captain && !team.players.includes(team.captain)) p.push(`Team ${i + 1}’s captain must be on the team.`);
   }
   if (A.players.some((x) => B.players.includes(x))) p.push('A golfer cannot be on both teams.');
+  const guests = t.guests ?? [];
+  if (guests.length > 12) p.push('At most 12 guests.');
+  if (new Set(guests.map((g) => g.id)).size !== guests.length || guests.some((g) => !isGuestId(g.id))) p.push('A guest is listed twice.');
+  for (const g of guests) if (!g.name.trim() || g.name.trim().length > 40) p.push('Give each guest a name (up to 40 letters).');
+  for (const g of guests) if (!A.players.includes(g.id) && !B.players.includes(g.id)) p.push(`${g.name.trim() || 'A guest'} is not on a team.`);
+  for (const x of [...A.players, ...B.players]) if (isGuestId(x) && !guests.some((g) => g.id === x)) p.push('A guest on a team is missing.');
+  for (const team of t.teams) if (team.captain && isGuestId(team.captain)) p.push('A captain must be a member of the club.');
   if (t.sessions.length > 12) p.push('At most 12 sessions.');
   const ids = new Set<string>();
   for (const s of t.sessions) {
@@ -128,11 +147,12 @@ export const pts = (units: number) => `${Math.floor(units / 2)}${units % 2 ? '½
 const log = (t: Tournament, requestId: string, by: string, at: string, what: string): Tournament =>
   ({ ...t, seen: [...t.seen, requestId], history: [...t.history, { at, by, what }] });
 
-export function create(input: { id: string; requestId: string; organizer: string; at: string } & Pick<Tournament, 'name' | 'startDate' | 'endDate' | 'teams' | 'sessions'>): Tournament {
+export function create(input: { id: string; requestId: string; organizer: string; at: string } & Pick<Tournament, 'name' | 'startDate' | 'endDate' | 'teams' | 'sessions' | 'guests'>): Tournament {
   const t: Tournament = {
     id: input.id, name: input.name.trim(), organizer: input.organizer, startDate: input.startDate, endDate: input.endDate,
     teams: input.teams.map((x) => ({ name: x.name.trim(), captain: x.captain, players: [...x.players] })) as [Team, Team],
-    sessions: input.sessions.map((s) => ({ ...s, name: s.name.trim(), matches: s.matches.map((m) => ({ ...m, result: null, roundId: null })) })),
+    ...(input.guests?.length ? { guests: input.guests.map((g) => ({ id: g.id, name: g.name.trim() })) } : {}),
+    sessions: input.sessions.map((s) => ({ ...s, name: s.name.trim(), matches: s.matches.map((m) => ({ ...m, result: null, roundId: null, guestPids: null })) })),
     seen: [input.requestId], history: [{ at: input.at, by: input.organizer, what: 'created' }],
   };
   const p = validate(t);
@@ -144,7 +164,7 @@ export function create(input: { id: string; requestId: string; organizer: string
  * The organiser changes the plan: name, dates, teams, sessions and pairings. A match that already has a result keeps
  * its golfers and result (change it with a correction); a golfer with a result cannot leave their team.
  */
-export function update(t0: Tournament, by: string, r: { requestId: string; at: string } & Pick<Tournament, 'name' | 'startDate' | 'endDate' | 'teams' | 'sessions'>): Tournament {
+export function update(t0: Tournament, by: string, r: { requestId: string; at: string } & Pick<Tournament, 'name' | 'startDate' | 'endDate' | 'teams' | 'sessions' | 'guests'>): Tournament {
   if (t0.seen.includes(r.requestId)) return t0;
   if (by !== t0.organizer) fail('forbidden', 'Only the organiser can change the plan.');
   const before = new Map(t0.sessions.flatMap((s) => s.matches.map((m) => [m.id, { s, m }] as const)));
@@ -152,15 +172,18 @@ export function update(t0: Tournament, by: string, r: { requestId: string; at: s
     const old = before.get(m.id);
     if (old?.m.result) {
       if (JSON.stringify(old.m.sides) !== JSON.stringify(m.sides) || old.s.format !== s.format || old.s.holes !== s.holes || old.s.points !== s.points) fail('state', 'A match with a result keeps its golfers, format and points. Correct the result instead.');
-      return { ...m, result: old.m.result, roundId: old.m.roundId ?? null };
+      return { ...m, result: old.m.result, roundId: old.m.roundId ?? null, guestPids: old.m.guestPids ?? null };
     }
     // A linked round stays linked only while the match is the same (golfers, format, holes, allowance).
     const same = old && JSON.stringify(old.m.sides) === JSON.stringify(m.sides) && old.s.format === s.format && old.s.holes === s.holes && allowanceOf(old.s) === allowanceOf(s);
-    return { ...m, result: null, roundId: same ? old.m.roundId ?? null : null };
+    return { ...m, result: null, roundId: same ? old.m.roundId ?? null : null, guestPids: same ? old.m.guestPids ?? null : null };
   }) }));
   const kept = new Set(sessions.flatMap((s) => s.matches.map((m) => m.id)));
   if ([...before.values()].some(({ m }) => m.result && !kept.has(m.id))) fail('state', 'A match with a result cannot be removed.');
+  // A guest keeps their id (and so their link) from one plan to the next; a guest who played a match with a result stays.
+  const guests = (r.guests ?? []).map((g) => ({ id: g.id, name: g.name.trim() }));
   const t: Tournament = { ...t0, name: r.name.trim(), startDate: r.startDate, endDate: r.endDate, teams: r.teams.map((x) => ({ name: x.name.trim(), captain: x.captain, players: [...x.players] })) as [Team, Team], sessions };
+  if (guests.length) t.guests = guests; else delete t.guests;
   const p = validate(t);
   if (p.length) fail('invalid', p[0]!);
   return log(t, r.requestId, by, r.at, 'plan changed');
@@ -208,13 +231,17 @@ export function correct(t: Tournament, by: string, r: { requestId: string; match
  * Link (or unlink, with null) the round a match is scored from. The server checks the round itself (same golfers,
  * same holes, the linker plays in it); here: who may, and that the format allows it.
  */
-export function link(t: Tournament, by: string, r: { requestId: string; matchId: string; roundId: string | null; at: string }): Tournament {
+export function link(t: Tournament, by: string, r: { requestId: string; matchId: string; roundId: string | null; guestPids?: Record<string, string> | null; at: string }): Tournament {
   if (t.seen.includes(r.requestId)) return t;
   const { s, m } = find(t, r.matchId);
   if (!canRecord(t, m, by)) fail('forbidden', 'Only the golfers in this match, a captain or the organiser can link its round.');
   if (m.result) fail('state', 'This match already has a result.');
   if (r.roundId && !FROM_ROUND[s.format]) fail('invalid', `${FORMATS[s.format].name} is one ball per pair, so its result is entered by hand.`);
-  const next = { ...t, sessions: t.sessions.map((x) => ({ ...x, matches: x.matches.map((y) => (y.id === m.id ? { ...y, roundId: r.roundId } : y)) })) };
+  // Each guest in the match needs their place in the round; nothing else is kept.
+  const guestsIn = m.sides.flat().filter(isGuestId);
+  const guestPids = r.roundId && guestsIn.length ? Object.fromEntries(guestsIn.map((g) => [g, r.guestPids?.[g] ?? fail('invalid', 'Say which golfer in the round is each guest in the match.')])) : null;
+  if (guestPids && new Set(Object.values(guestPids)).size !== guestsIn.length) fail('invalid', 'Two guests cannot be the same golfer in the round.');
+  const next = { ...t, sessions: t.sessions.map((x) => ({ ...x, matches: x.matches.map((y) => (y.id === m.id ? { ...y, roundId: r.roundId, guestPids } : y)) })) };
   return log(next, r.requestId, by, r.at, `${s.name}: ${r.roundId ? 'scored from a round' : 'round unlinked'}`);
 }
 

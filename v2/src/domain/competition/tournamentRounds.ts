@@ -4,7 +4,7 @@ import { matchPlay } from '../games/formats';
 import { fourball } from '../games/teamFormats';
 import type { GameEvent, GamePlayer } from '../games/types';
 import type { HoleSpec } from '../golf/types';
-import { allowanceOf, FROM_ROUND, holesOf, TournamentError, type Session, type TMatch } from './tournament';
+import { allowanceOf, FROM_ROUND, holesOf, isGuestId, TournamentError, type Session, type TMatch } from './tournament';
 
 export interface LinkedRound {
   id: string;
@@ -25,19 +25,22 @@ export type FromRound =
 const bad = (msg: string): never => { throw new TournamentError('invalid', msg); };
 
 /** Why this round cannot score this match (thrown), or the golfers' places in the round. */
-export function checkRound(s: Session, m: Pick<TMatch, 'sides'>, r: LinkedRound) {
+export function checkRound(s: Session, m: Pick<TMatch, 'sides' | 'guestPids'>, r: LinkedRound) {
   const f = FROM_ROUND[s.format];
   if (!f) bad('This format is one ball per pair, so its result is entered by hand.');
   if (r.status === 'abandoned') bad('That round was abandoned.');
   if (r.scope !== s.holes || r.holes.length !== holesOf(s)) bad(s.holes === 'all' ? 'This match is over 18 holes; pick an 18-hole round.' : `This match is the ${s.holes} nine; pick a round of that nine.`);
-  const pid = (member: string) => r.players.find((p) => p.memberId === member) ?? bad('Everyone in the match has to be playing in that round.');
+  // A member is found by their member id; a guest by the place in the round the linker gave them (a guest in the round).
+  const pid = (golfer: string) => (isGuestId(golfer)
+    ? r.players.find((p) => p.memberId === null && p.pid === m.guestPids?.[golfer]) ?? bad('Say which golfer in that round is each guest in the match.')
+    : r.players.find((p) => p.memberId === golfer)) ?? bad('Everyone in the match has to be playing in that round.');
   const sides = m.sides.map((side) => side.map(pid)) as [LinkedRound['players'], LinkedRound['players']];
   if (allowanceOf(s) > 0 && sides.flat().some((p) => p.courseHandicap == null)) bad('That round’s tees have no rating, so handicaps cannot be used. Enter the result by hand.');
   return { game: f!.game, sides };
 }
 
 /** The match as it stands in the round: live status, or the final result once decided. */
-export function matchFromRound(s: Session, m: Pick<TMatch, 'sides'>, r: LinkedRound, teamNames: [string, string]): FromRound {
+export function matchFromRound(s: Session, m: Pick<TMatch, 'sides' | 'guestPids'>, r: LinkedRound, teamNames: [string, string]): FromRound {
   if (r.sealed) return { state: 'sealed', headline: 'Scored in a sealed round: shown once it is revealed.' };
   const { game, sides } = checkRound(s, m, r);
   const players: GamePlayer[] = sides.flat().map((p) => ({ id: p.pid, name: p.name, kind: 'member', courseHandicap: p.courseHandicap }));

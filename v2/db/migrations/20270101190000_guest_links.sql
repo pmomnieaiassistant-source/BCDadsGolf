@@ -214,12 +214,18 @@ declare l press.guest_links; s jsonb;
 begin
   l := press.guest_link_for(p_token);
   update press.guest_links set last_used_at = now() where id = l.id and (last_used_at is null or last_used_at < now() - interval '5 minutes');
-  s := press.round_json(l.round_id);
-  s := s || jsonb_build_object('createdBy', '',
+  return jsonb_build_object('pid', l.pid, 'until', press.guest_link_until(l.round_id), 'round', press.round_for_guest(l.round_id));
+end $$;
+
+/** The round as a guest may see it: everything but member ids (the scorekeeper, golfers' ids, who made each decision). */
+create or replace function press.round_for_guest(p_round uuid) returns jsonb
+language plpgsql stable security definer set search_path = press, pg_temp as $$
+declare s jsonb := press.round_json(p_round);
+begin
+  return s || jsonb_build_object('createdBy', '',
     'participants', coalesce((select jsonb_agg(p || jsonb_build_object('memberId', null) order by i) from jsonb_array_elements(s->'participants') with ordinality x(p, i)), '[]'),
     'games', coalesce((select jsonb_agg(g || jsonb_build_object('events', coalesce((select jsonb_agg(case when jsonb_typeof(e) = 'object' and e ? 'by' then e || jsonb_build_object('by', '') else e end order by j)
         from jsonb_array_elements(g->'events') with ordinality y(e, j)), '[]')) order by i) from jsonb_array_elements(s->'games') with ordinality x(g, i)), '[]'));
-  return jsonb_build_object('pid', l.pid, 'until', press.guest_link_until(l.round_id), 'round', s);
 end $$;
 
 /** A guest enters their own score. Only their own card, only while the round is in progress. Answers with guest_view. */
@@ -284,7 +290,7 @@ begin
   if not found then raise exception 'There is no link you can turn off for this guest.' using errcode = '42501'; end if;
 end $$;
 
-revoke all on function press.score_apply(uuid, text, text, jsonb, text, jsonb, uuid, uuid), press.round_json(uuid),
+revoke all on function press.score_apply(uuid, text, text, jsonb, text, jsonb, uuid, uuid), press.round_json(uuid), press.round_for_guest(uuid),
   press.guest_link_until(uuid), press.round_sealed(uuid), press.guest_link_for(text) from public, anon, authenticated;
 revoke all on function press.guest_view(text), press.guest_set_score(text, text, jsonb, text, jsonb),
   press.guest_link_create(uuid, text), press.guest_link_list(uuid), press.guest_link_stop(uuid, text) from public, anon, authenticated;

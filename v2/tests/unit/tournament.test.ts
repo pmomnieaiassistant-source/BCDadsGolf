@@ -208,3 +208,61 @@ describe('a match scored from the golfers’ round', () => {
     expect(validate({ ...plan(), sessions: [{ ...s1(), allowancePct: 120 }] })).toContain('Saturday four-ball: handicap allowance is 0 to 100%.');
   });
 });
+
+// ------------------------------------------------------------------ guests on teams
+import { isGuestId, golferName } from '../../src/domain/competition/tournament';
+
+describe('guests on a team', () => {
+  const G1 = 'guest-sam00001', G2 = 'guest-kit00002';
+  const guestPlan = () => {
+    const p = plan();
+    p.teams = [{ name: 'Red', captain: 'ann', players: [...RED, G1] }, { name: 'Blue', captain: 'eve', players: [...BLUE, G2] }];
+    p.sessions = [{ id: 's9', name: 'Singles', date: '2027-06-05', format: 'singles', holes: 'all', points: 1, matches: [{ id: 'g1', sides: [[G1], [G2]], result: null }, { id: 'g2', sides: [['ann'], ['eve']], result: null }] }];
+    return { ...p, guests: [{ id: G1, name: ' Sam Guest ' }, { id: G2, name: 'Kit Guest' }] };
+  };
+  it('a guest has a name, plays for one team, and is never a captain', () => {
+    expect(isGuestId(G1)).toBe(true);
+    for (const bad of ['guest-', 'guest-ABC00001', 'ann', '00000000-0000-4000-8000-000000000001']) expect(isGuestId(bad)).toBe(false);
+    const t = create({ id: 't9', requestId: 'g0', organizer: 'org', at, ...guestPlan() });
+    expect(t.guests).toEqual([{ id: G1, name: 'Sam Guest' }, { id: G2, name: 'Kit Guest' }]);
+    expect(golferName(t, G1, () => 'member')).toBe('Sam Guest');
+    expect(golferName(t, 'ann', (id) => id.toUpperCase())).toBe('ANN');
+    const off = guestPlan(); off.teams[0].players = RED;
+    expect(validate(off)).toContain('Sam Guest is not on a team.');
+    const missing = guestPlan(); missing.guests = [missing.guests[1]!];
+    expect(validate(missing)).toContain('A guest on a team is missing.');
+    const cap = guestPlan(); cap.teams[0].captain = G1;
+    expect(validate(cap)).toContain('A captain must be a member of the club.');
+    const noName = guestPlan(); noName.guests[0]!.name = '  ';
+    expect(validate(noName)).toContain('Give each guest a name (up to 40 letters).');
+    // a guest cannot enter a result (only members can use the app's tournament screens)
+    expect(canRecord(t, t.sessions[0]!.matches[0]!, 'ann')).toBe(true); // captain
+  });
+  it('linking a round: each guest is given their place in it; the match is worked out with them', () => {
+    let t = create({ id: 't9', requestId: 'g0', organizer: 'org', at, ...guestPlan() });
+    expect(err(() => link(t, 'org', { requestId: 'k1', matchId: 'g1', roundId: 'R', at }))).toContain('which golfer in the round');
+    expect(err(() => link(t, 'org', { requestId: 'k2', matchId: 'g1', roundId: 'R', guestPids: { [G1]: 'p2', [G2]: 'p2' }, at }))).toContain('cannot be the same');
+    t = link(t, 'org', { requestId: 'k3', matchId: 'g1', roundId: 'R', guestPids: { [G1]: 'p2', [G2]: 'p3', other: 'p9' }, at });
+    const m = t.sessions[0]!.matches[0]!;
+    expect(m.guestPids).toEqual({ [G1]: 'p2', [G2]: 'p3' }); // nothing else kept
+    // A round with a member and two guests (no member ids): Sam is p2, Kit is p3. Gross, everyone pars but Sam
+    // birdies hole 1 and Kit bogeys hole 2 (equal handicaps, so no strokes between them): Sam 2 up after 2, then
+    // every hole halved: dormie after 16, and halving 17 leaves 2 up with 1 to play, so Red win 2 & 1.
+    const r: LinkedRound = { id: 'R', scope: 'all', status: 'in_progress', holes: harborHoles, sealed: false, pickups: [],
+      players: [{ pid: 'p1', memberId: 'ann', name: 'Ann', courseHandicap: 8 }, { pid: 'p2', memberId: null, name: 'Sam', courseHandicap: 5 }, { pid: 'p3', memberId: null, name: 'Kit', courseHandicap: 5 }],
+      gross: Object.fromEntries(['p1', 'p2', 'p3'].map((p) => [p, Object.fromEntries(harborHoles.map((h, i) => [h.id, h.par + (p === 'p2' && i === 0 ? -1 : p === 'p3' && i === 1 ? 1 : 0)]))])) };
+    const s = t.sessions[0]!;
+    expect(matchFromRound(s, m, r, ['Red', 'Blue'])).toEqual({ state: 'final', headline: 'Red 2 & 1', outcome: { winner: 0, label: '2 & 1' } });
+    // A place that is a member, not a guest, is refused.
+    expect(err(() => checkRound(s, { ...m, guestPids: { [G1]: 'p1', [G2]: 'p3' } }, r))).toContain('which golfer in that round');
+    // Changing the pairing drops the round and the places; unlinking clears them.
+    expect(link(t, 'org', { requestId: 'k4', matchId: 'g1', roundId: null, at }).sessions[0]!.matches[0]!.guestPids).toBeNull();
+  });
+  it('the plan keeps guests from one change to the next; removing them all leaves none', () => {
+    const t = create({ id: 't9', requestId: 'g0', organizer: 'org', at, ...guestPlan() });
+    const renamed = guestPlan(); renamed.guests[1]!.name = 'Kit Divot';
+    expect(update(t, 'org', { requestId: 'u9', at, ...renamed }).guests![1]).toEqual({ id: G2, name: 'Kit Divot' });
+    const none = { ...plan(), guests: [] };
+    expect(update(t, 'org', { requestId: 'u10', at, ...none }).guests).toBeUndefined();
+  });
+});

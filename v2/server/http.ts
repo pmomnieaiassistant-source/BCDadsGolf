@@ -40,12 +40,15 @@ const list = <T>(v: unknown, name: string, max: number, each: (x: unknown) => T)
 const obj = (v: unknown, name: string) => { if (!v || typeof v !== 'object' || Array.isArray(v)) throw new BadRequest(`${name} is not valid.`); return v as Record<string, unknown>; };
 const oneOf = <T extends string>(v: unknown, name: string, ok: readonly T[]): T => { if (!ok.includes(v as T)) throw new BadRequest(`${name} is not valid.`); return v as T; };
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
+const GUEST = /^guest-[a-z0-9]{8}$/;
+/** A golfer on a team or in a match: a member id, or a guest's id from the tournament's own list. */
+const golfer = (v: unknown): string => (typeof v === 'string' && GUEST.test(v) ? v : uuid(v, 'A golfer'));
 
 /** A tournament plan, rebuilt field by field so nothing else is stored. The rules (sizes, dates, teams) are checked by tournament.ts. */
 export function tourPlan(v: unknown): TourPlan {
   if (JSON.stringify(v ?? null).length > 40000) throw new BadRequest('The plan is too big.');
   const p = obj(v, 'The plan');
-  const team = (t: unknown) => { const o = obj(t, 'A team'); return { name: str(o.name, 'A team name', 30), captain: o.captain == null ? null : uuid(o.captain, 'A captain'), players: list(o.players, 'A team', 12, (g) => uuid(g, 'A golfer')) }; };
+  const team = (t: unknown) => { const o = obj(t, 'A team'); return { name: str(o.name, 'A team name', 30), captain: o.captain == null ? null : uuid(o.captain, 'A captain'), players: list(o.players, 'A team', 12, golfer) }; };
   const teams = list(p.teams, 'The teams', 2, team);
   if (teams.length !== 2) throw new BadRequest('A tournament has two teams.');
   const id = (x: unknown, name: string) => { const s = str(x, name, 40); if (!ID.test(s)) throw new BadRequest(`${name} is not valid.`); return s; };
@@ -56,10 +59,15 @@ export function tourPlan(v: unknown): TourPlan {
       format: oneOf(o.format, 'A format', ['singles', 'fourball', 'foursomes', 'scramble'] as const), holes: oneOf(o.holes, 'The holes', ['all', 'front', 'back'] as const),
       points: int(o.points, 'The points', 1, 5),
       ...(o.allowancePct == null ? {} : { allowancePct: int(o.allowancePct, 'The handicap allowance', 0, 100) }),
-      matches: list(o.matches, 'The matches', 12, (m) => { const mo = obj(m, 'A match'); const sides = list(mo.sides, 'A match', 2, (x) => list(x, 'A side', 2, (g) => uuid(g, 'A golfer'))); if (sides.length !== 2) throw new BadRequest('A match has two sides.'); return { id: id(mo.id, 'A match id'), sides: sides as [string[], string[]], result: null }; }),
+      matches: list(o.matches, 'The matches', 12, (m) => { const mo = obj(m, 'A match'); const sides = list(mo.sides, 'A match', 2, (x) => list(x, 'A side', 2, golfer)); if (sides.length !== 2) throw new BadRequest('A match has two sides.'); return { id: id(mo.id, 'A match id'), sides: sides as [string[], string[]], result: null }; }),
     };
   });
-  return { name: str(p.name, 'The name', 60), startDate: str(p.startDate, 'The first day', 10), endDate: str(p.endDate, 'The last day', 10), teams: teams as TourPlan['teams'], sessions };
+  const guests = p.guests == null ? [] : list(p.guests, 'The guests', 12, (g) => {
+    const o = obj(g, 'A guest');
+    if (typeof o.id !== 'string' || !GUEST.test(o.id)) throw new BadRequest('A guest is not valid.');
+    return { id: o.id, name: str(o.name, 'A guest name', 40) };
+  });
+  return { name: str(p.name, 'The name', 60), startDate: str(p.startDate, 'The first day', 10), endDate: str(p.endDate, 'The last day', 10), teams: teams as TourPlan['teams'], sessions, ...(guests.length ? { guests } : {}) };
 }
 
 export function parseCommand(b: unknown): CompeteCommand {
@@ -99,7 +107,11 @@ export function parseCommand(b: unknown): CompeteCommand {
     case 'tour_create': return { action: 'tour_create', requestId: req(), plan: tourPlan(x.plan) };
     case 'tour_update': return { action: 'tour_update', requestId: req(), tournamentId: uuid(x.tournamentId, 'The tournament'), plan: tourPlan(x.plan) };
     case 'tour_result': return { action: 'tour_result', requestId: req(), tournamentId: uuid(x.tournamentId, 'The tournament'), matchId: str(x.matchId, 'The match', 40), winner: side(x.winner), label: str(x.label, 'The score', 10) };
-    case 'tour_link': return { action: 'tour_link', requestId: req(), tournamentId: uuid(x.tournamentId, 'The tournament'), matchId: str(x.matchId, 'The match', 40), roundId: x.roundId == null ? null : uuid(x.roundId, 'The round') };
+    case 'tour_link': return { action: 'tour_link', requestId: req(), tournamentId: uuid(x.tournamentId, 'The tournament'), matchId: str(x.matchId, 'The match', 40), roundId: x.roundId == null ? null : uuid(x.roundId, 'The round'),
+      ...(x.guestPids == null ? {} : { guestPids: Object.fromEntries(Object.entries(obj(x.guestPids, 'The guests\' places')).slice(0, 4).map(([k, v]) => {
+        if (!GUEST.test(k)) throw new BadRequest('A guest is not valid.');
+        return [k, str(v, 'A place in the round', 64)];
+      })) }) };
     case 'tour_correct': {
       const r = x.result == null ? null : (() => { const o = x.result as Record<string, unknown>; return { winner: side(o.winner), label: str(o.label, 'The score', 10) }; })();
       return { action: 'tour_correct', requestId: req(), tournamentId: uuid(x.tournamentId, 'The tournament'), matchId: str(x.matchId, 'The match', 40), result: r, reason: str(x.reason, 'The reason', 200) };

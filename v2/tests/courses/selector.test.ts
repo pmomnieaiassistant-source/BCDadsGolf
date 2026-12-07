@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Course } from '../../src/data/backend';
 import { findCourses, groupCourses, recentCourses, preferredTee, nearbyCourses, coursePoint, distanceMiles } from '../../src/domain/courses/selector';
-const make=(id:string,name:string,place:string):Course=>({id,name,place,verified:true,tees:['White','Blue'].map(t=>({tee:{teeId:id+'-'+t,name:t,rating:70,slope:120,par:72},holes:[],layoutId:id+'-'+t+'-v1'}))});
+const make=(id:string,name:string,place:string):Course=>({id,name,place,verified:true,tees:['White','Blue'].map(t=>({tee:{teeId:id+'-'+t,name:t,holes:18,rating:70,slope:120,par:72},holes:[],layoutId:id+'-'+t+'-v1'}))});
 const courses=[make('a','Eastward Ho!','Chatham, MA'),make('b','Brae Burn Country Club','West Newton, MA'),make('c','The Country Club','Chestnut Hill, MA'),make('d','Unmapped Links','Unknown'),make('e','Chatham Seaside Links','Chatham, MA')];
 describe('course selector',()=>{
   it('searches multiple words, name or town, ignoring punctuation',()=>{

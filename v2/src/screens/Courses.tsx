@@ -1,42 +1,22 @@
 // The club's courses: browse and search them, open one to see each tee's card, add a course or add tees to one.
 // Course names and places are typed by members: React escapes them; nothing here follows what they say.
-import { useState } from 'react';
 import { useApi, useLoad } from '../app/backend';
 import { Empty, Top } from '../components/ui';
-import type { Course, CourseTee } from '../data/backend';
-
-const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]/g, '');
-
-/** Courses whose name or place holds every word typed, in name order. */
-export function findCourses(all: Course[], q: string): Course[] {
-  const words = norm(q).split(/\s+/).filter(Boolean);
-  return all.filter((c) => words.every((w) => norm(`${c.name} ${c.place}`).includes(w))).sort((a, b) => a.name.localeCompare(b.name));
-}
-
-const teeLine = (t: CourseTee) => `${t.tee.name}${t.unrated ? ' (no rating yet)' : ` ${t.tee.rating}/${t.tee.slope}`}`;
+import type { CourseTee } from '../data/backend';
+import { CourseSelector, useCourseHistory } from '../components/CourseSelector';
+import { go } from '../app/router';
+export { findCourses } from '../domain/courses/selector';
 
 export function CoursesList() {
-  const { api } = useApi();
-  const courses = useLoad(() => api.courses(), []);
-  const [q, setQ] = useState('');
-  const shown = findCourses(courses.data ?? [], q);
+  const { api, me } = useApi();
+  const courses = useLoad(() => api.courses(), [api, me.id]);
+  const history = useCourseHistory();
   return (
     <main>
       <Top back="#/play" title="Courses" />
+      <CourseSelector key={me.id} courses={courses.data ?? []} history={history.data ?? []}
+        loading={courses.loading} error={courses.error} onSelect={(c) => go('/play/courses/'+encodeURIComponent(c.id))} />
       <a className="btn primary block" href="#/play/courses/new">Add a course</a>
-      <label className="field" style={{ marginTop: 14 }}><span>Find a course</span><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or town" autoComplete="off" /></label>
-      {courses.error && <p className="problem">{courses.error}</p>}
-      {courses.data && !courses.data.length && <Empty title="No courses yet"><p className="small">Add your home course from its scorecard: par and stroke index for each hole, and the rating and slope for your tees.</p></Empty>}
-      {courses.data && courses.data.length > 0 && !shown.length && <Empty title="No course by that name"><a className="btn" href="#/play/courses/new">Add it from the scorecard</a></Empty>}
-      <ul className="list">
-        {shown.map((c) => (
-          <li key={c.id}><a className="row" href={`#/play/courses/${c.id}`}>
-            <div className="grow"><div className="title">{c.name}</div><div className="small muted">{[c.place, c.tees.map(teeLine).join(' · ')].filter(Boolean).join(' · ')}</div></div>
-            {!c.verified && <span className="small muted">not yet checked</span>}
-            <span aria-hidden="true">›</span>
-          </a></li>
-        ))}
-      </ul>
     </main>
   );
 }
@@ -76,7 +56,7 @@ export function CourseDetail({ courseId }: { courseId: string }) {
       {c && (
         <>
           <p className="small muted">{c.place}{c.place ? ' · ' : ''}{c.verified ? 'Checked against the club’s card' : 'Not yet checked against the club’s card'}</p>
-          <div className="btns" style={{ margin: '10px 0' }}><a className="btn primary" href="#/play/new">Start a round</a><a className="btn" href={`#/play/courses/${c.id}/tees`}>Add or correct tees</a></div>
+          <div className="btns" style={{ margin: '10px 0' }}><a className="btn primary" href={`#/play/new/course/${encodeURIComponent(c.id)}`}>Start a round</a><a className="btn" href={`#/play/courses/${c.id}/tees`}>Add or correct tees</a></div>
           {c.tees.map((t) => <TeeCard key={t.layoutId ?? t.tee.teeId} t={t} />)}
         </>
       )}

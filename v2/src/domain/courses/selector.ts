@@ -57,3 +57,13 @@ export function coursePoint(c:Course):Point|undefined{return locations.find(p=>n
 export function nearbyCourses(courses:Course[],origin:Point){
   return courses.flatMap(course=>{const point=coursePoint(course);return point?[{course,miles:distanceMiles(origin,point)}]:[];}).sort((a,b)=>a.miles-b.miles||alphabetical(a.course,b.course));
 }
+
+/** Three nearest mapped courses, never substitute unrelated recents for missing location. */
+export function closestCourses(courses:Course[],origin:Point){
+  return nearbyCourses(courses,origin).slice(0,3);
+}
+/** Recents live only under Favorites, with starred courses listed once at the top. */
+export function favoriteSections(courses:Course[],favorites:string[],history:PlayedCourse[],today:string){
+  const ids=new Set(favorites);
+  return {starred:courses.filter(c=>ids.has(c.id)).sort(alphabetical),recent:recentCourses(courses,history,today).map(r=>r.course).filter(c=>!ids.has(c.id)).slice(0,5)};
+}

@@ -25,6 +25,8 @@ describe('shot records (contract only)', () => {
     expect(source.match(/getCurrentPosition\s*\(/g)).toHaveLength(1);
     expect(source).not.toMatch(/watchPosition/);
     expect(source).toContain('onClick={locate}');
+    expect(source).toContain("permission.state==='granted'");
+    expect(source).toContain("navigator.permissions.query({name:'geolocation'})");
   });
 
   it('unknown stays unknown: a shot with nothing recorded is valid, and its distance is not guessed', () => {

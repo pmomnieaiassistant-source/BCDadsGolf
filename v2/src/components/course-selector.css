@@ -1,0 +1,14 @@
+.course-selector {min-width:0}
+.course-select-section {margin:14px 0;scroll-margin-top:12px}
+.course-select-section h3 {font:600 13px var(--ui);color:var(--muted);margin:0;padding:6px 0;letter-spacing:.04em}
+.course-select-row {display:flex;align-items:center;gap:4px;min-width:0}
+.course-select-pick {flex:1;min-width:0;text-align:left;background:none;border:0;color:inherit;padding:10px 0;min-height:56px;cursor:pointer}
+.course-select-pick .title,.course-select-detail {display:block;overflow-wrap:anywhere}
+.course-select-star {flex:0 0 44px;min-height:44px;border:0;background:none;font-size:23px;color:var(--muted);cursor:pointer}
+.course-select-star[aria-pressed=true] {color:var(--gold)}
+.course-select-browse {display:flex;align-items:flex-start;gap:6px;min-width:0}
+.course-select-groups {flex:1;min-width:0}
+.course-select-letters {position:sticky;top:12px;max-height:calc(100dvh - 112px);overflow:auto;flex:0 0 30px;display:flex;flex-direction:column;margin-top:14px}
+.course-select-letters button {background:none;border:0;color:var(--green);font:600 12px var(--ui);min-height:30px;padding:4px;cursor:pointer}
+.course-select-nearby {padding:0;min-height:44px}
+.course-selector :focus-visible {outline:2px solid var(--green);outline-offset:2px}

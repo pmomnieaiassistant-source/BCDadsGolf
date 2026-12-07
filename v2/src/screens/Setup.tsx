@@ -3,7 +3,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { localZone, newId, nowIso, today, useApi, useLoad } from '../app/backend';
 import { go } from '../app/router';
 import { GameSheet, type NewGame } from '../components/GameSheet';
-import { Empty, Seg, Sheet, Top } from '../components/ui';
+import { Seg, Sheet, Top } from '../components/ui';
+import { CourseSelector, useCourseHistory } from '../components/CourseSelector';
+import { preferredTee } from '../domain/courses/selector';
 import type { PlayPlan } from '../domain/competition/planned';
 import type { Schedule } from '../app/schedule';
 import type { Course, RoundListItem } from '../data/backend';
@@ -45,7 +47,7 @@ function draftFromPlan(plan: PlayPlan, me: { id: string; name: string; index: nu
   };
 }
 
-export function Setup({ plan, schedule }: { plan?: PlayPlan; schedule?: Schedule } = {}) {
+export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; schedule?: Schedule; initialCourseId?: string } = {}) {
   const { api, me } = useApi();
   const pk = plan?.key;
   // A draft kept from another day: today's date, and my handicap index as it is now (not as it was when the draft was saved).
@@ -55,7 +57,14 @@ export function Setup({ plan, schedule }: { plan?: PlayPlan; schedule?: Schedule
   };
   const courses = useLoad(() => api.courses(), []);
   const [d, setD] = useState<Draft>(() => fresh(load(me.id, pk)) ?? (plan ? draftFromPlan(plan, me) : null) ?? { id: newId(), courseId: null, teeId: null, scope: 'all', playDate: today(), players: [{ id: newId(), kind: 'member', name: me.name, memberId: me.id, index: me.index }], games: [], parChoices: {} });
-  const [q, setQ] = useState('');
+  const courseHistory = useCourseHistory();
+  const [prefilled, setPrefilled] = useState(false);
+  useEffect(() => {
+    if (!initialCourseId || plan || prefilled || !courses.data || courseHistory.loading) return;
+    const c = courses.data.find(x => x.id === initialCourseId && x.tees.length > 0);
+    if (c) setD(x => ({ ...x, courseId: c.id, teeId: x.courseId === c.id && c.tees.some(t => t.tee.teeId === x.teeId) ? x.teeId : preferredTee(c, courseHistory.data ?? [], today()), parChoices: x.courseId === c.id ? x.parChoices : {} }));
+    setPrefilled(true);
+  }, [initialCourseId, plan, prefilled, courses.data, courseHistory.loading, courseHistory.data]);
   const [guest, setGuest] = useState<{ name: string; index: string } | null>(null);
   const [ghosting, setGhosting] = useState(false);
   const [guestErr, setGuestErr] = useState<string | null>(null);
@@ -76,7 +85,7 @@ export function Setup({ plan, schedule }: { plan?: PlayPlan; schedule?: Schedule
     if (!plan?.layoutId || !courses.data) return;
     const c = courses.data.find((x) => x.tees.some((t) => t.layoutId === plan.layoutId));
     const t = c?.tees.find((x) => x.layoutId === plan.layoutId);
-    if (c && t) setD((x) => (x.courseId ? x : { ...x, courseId: c.id, teeId: t.tee.teeId, parChoices: {} }));
+    if (c && t) setD((x) => (x.courseId === c.id && x.teeId === t.tee.teeId ? x : { ...x, courseId: c.id, teeId: t.tee.teeId, parChoices: {} }));
   }, [plan?.layoutId, courses.data]);
   const [adding2, setAdding2] = useState(false);
   const [editGuest, setEditGuest] = useState<string | null>(null);
@@ -162,7 +171,6 @@ export function Setup({ plan, schedule }: { plan?: PlayPlan; schedule?: Schedule
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   };
 
-  const shown = (courses.data ?? []).filter((c) => !q.trim() || `${c.name} ${c.place}`.toLowerCase().includes(q.trim().toLowerCase()));
 
   return (
     <main>
@@ -191,19 +199,13 @@ export function Setup({ plan, schedule }: { plan?: PlayPlan; schedule?: Schedule
       <h2>Course</h2>
       {!course ? (
         <>
-          <label className="field"><span>Find a course</span><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Course name" autoComplete="off" /></label>
-          <ul className="list card" style={{ padding: '0 14px' }}>
-            {shown.map((c) => <li key={c.id}><button className="row" style={{ width: '100%', border: 0, background: 'none', textAlign: 'left' }} onClick={() => up({ courseId: c.id, teeId: c.tees[0]!.tee.teeId, parChoices: {} })}>
-              <div className="grow"><div className="title">{c.name}</div><div className="small muted">{c.place}{c.verified ? '' : ' · not yet checked'}</div></div><span aria-hidden="true">›</span>
-            </button></li>)}
-          </ul>
-          {courses.data && !shown.length && <Empty title="No course by that name"><a className="btn" href="#/play/courses/new">Add it from the scorecard</a></Empty>}
-          {courses.data && shown.length > 0 && <p className="small muted">Not listed? <a href="#/play/courses/new">Add a course</a>.</p>}
+          {plan?.layoutId ? <p className="small muted">{courses.error ?? (courses.loading ? "Loading the course and tees fixed by the match terms…" : "The course and tees fixed by this match are not available. Return to Play and check the match terms.")}</p> :
+            <CourseSelector key={me.id} courses={courses.data ?? []} history={courseHistory.data ?? []} loading={courses.loading} error={courses.error} selectableOnly onSelect={(c, teeId) => up({ courseId: c.id, teeId, parChoices: {} })} />}
         </>
       ) : (
         <div className={`card${probs('course').length ? ' has-problem' : ''}`}>
-          <div className="row" style={{ minHeight: 0, padding: 0 }}><div className="grow title">{course.name}</div><button className="link" onClick={() => up({ courseId: null, parChoices: {} })}>Change</button></div>
-          {course.tees.length > 1 && <><div className="label" style={{ margin: '10px 0 6px' }}>Tees</div><Seg label="Tees" value={d.teeId ?? course.tees[0]!.tee.teeId} onChange={(v) => up({ teeId: v })} options={course.tees.map((t) => [t.tee.teeId, t.tee.name])} /></>}
+          <div className="row" style={{ minHeight: 0, padding: 0 }}><div className="grow title">{course.name}</div>{!plan?.layoutId && <button className="link" onClick={() => up({ courseId: null, parChoices: {} })}>Change</button>}</div>
+          {!plan?.layoutId && course.tees.length > 1 && <><div className="label" style={{ margin: '10px 0 6px' }}>Tees</div><Seg label="Tees" value={d.teeId ?? course.tees[0]!.tee.teeId} onChange={(v) => { if (!plan?.layoutId) up({ teeId: v }); }} options={course.tees.map((t) => [t.tee.teeId, t.tee.name])} /></>}
           {layout && <p className="small muted num" style={{ margin: '8px 0' }}>{!layout.tee || !rated ? 'No rating: handicaps will not apply.'
             : twoWayOpen && layout.tee.long ? `${layout.tee.name}: rating ${layout.tee.rating.toFixed(1)}, slope ${layout.tee.slope} as a par ${layout.tee.par}; ${layout.tee.long.rating.toFixed(1)}, slope ${layout.tee.long.slope} as a par ${layout.tee.long.par}`
             : `${layout.tee.name}: rating ${rated.rating.toFixed(1)}, slope ${rated.slope}, par ${rated.par}`}</p>}

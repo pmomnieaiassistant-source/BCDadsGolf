@@ -355,3 +355,6 @@ Hosting: Vercel builds the app from `main` (project `v2`, root directory `v2`, s
 - **A tied challenge:** the terms offer "halved" or "playoff". How should a playoff work: sudden death on the
   next hole, or a replay?
 
+
+## Shared course selector (ChatGPT branch, 2026-12-07)
+Implemented in CourseSelector.tsx for Play → Courses and new round setup. Suggested courses, recent history, device-local member favorites, name/town search, alphabetical sections and jump index, most recent valid tees, and direct course-to-round setup. Nearby lookup is explicitly triggered by the golfer, one-time and local to the mounted picker; no position saved, transmitted or continuously monitored. Distances are approximate straight-line distances for mapped library courses only. Newly added unmapped courses remain searchable. No database migration or feature switch needed. Updated the existing GPS guard to permit only the explicit course-selector lookup; all continuous tracking and location access elsewhere remain prohibited. The previous preview failed that guard; the five selector unit tests passed. Final CI and preview checks pending; not yet merged or released.

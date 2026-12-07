@@ -85,7 +85,7 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
     if (!plan?.layoutId || !courses.data) return;
     const c = courses.data.find((x) => x.tees.some((t) => t.layoutId === plan.layoutId));
     const t = c?.tees.find((x) => x.layoutId === plan.layoutId);
-    if (c && t) setD((x) => (x.courseId ? x : { ...x, courseId: c.id, teeId: t.tee.teeId, parChoices: {} }));
+    if (c && t) setD((x) => (x.courseId === c.id && x.teeId === t.tee.teeId ? x : { ...x, courseId: c.id, teeId: t.tee.teeId, parChoices: {} }));
   }, [plan?.layoutId, courses.data]);
   const [adding2, setAdding2] = useState(false);
   const [editGuest, setEditGuest] = useState<string | null>(null);
@@ -199,7 +199,7 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
       <h2>Course</h2>
       {!course ? (
         <>
-          {plan?.layoutId ? <p className="small muted">Loading the course and tees fixed by the match terms…</p> :
+          {plan?.layoutId ? <p className="small muted">{courses.error ?? (courses.loading ? "Loading the course and tees fixed by the match terms…" : "The course and tees fixed by this match are not available. Return to Play and check the match terms.")}</p> :
             <CourseSelector key={me.id} courses={courses.data ?? []} history={courseHistory.data ?? []} loading={courses.loading} error={courses.error} selectableOnly onSelect={(c, teeId) => up({ courseId: c.id, teeId, parChoices: {} })} />}
         </>
       ) : (

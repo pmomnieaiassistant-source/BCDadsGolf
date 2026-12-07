@@ -1,4 +1,4 @@
-// GPS shot records: the contract's checks, and proof that the app does not read the phone's location.
+// GPS shot records: the contract's checks, and proof that GPS tracking remains off outside the explicit course lookup.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -11,13 +11,20 @@ const shot = (seq: number, over: Partial<ShotRecord> = {}): ShotRecord => ({
 describe('shot records (contract only)', () => {
   it('location collection is off', () => expect(LOCATION_COLLECTION).toBe(false));
 
-  it('no app code reads the phone’s location', () => {
+  it('only the course selector may request a one-time location; tracking remains forbidden', () => {
     const files: string[] = [];
     const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|tsx|js)$/.test(f)) files.push(p); } };
     walk(join(__dirname, '../../src'));
     walk(join(__dirname, '../../server'));
     const reads = files.filter((f) => /navigator\s*\.\s*geolocation|getCurrentPosition|watchPosition/.test(readFileSync(f, 'utf8')));
-    expect(reads).toEqual([]);
+    // Owner requested a one-time nearby-course lookup, not GPS shot tracking.
+    // Keep the prohibition for every other client and server file and all continuous tracking.
+    const courseSelector = join(__dirname, '../../src/components/CourseSelector.tsx');
+    expect(reads).toEqual([courseSelector]);
+    const source = readFileSync(courseSelector, 'utf8');
+    expect(source.match(/getCurrentPosition\s*\(/g)).toHaveLength(1);
+    expect(source).not.toMatch(/watchPosition/);
+    expect(source).toContain('onClick={locate}');
   });
 
   it('unknown stays unknown: a shot with nothing recorded is valid, and its distance is not guessed', () => {

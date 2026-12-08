@@ -352,7 +352,7 @@ function CardTab({ r, readOnly = false }: { r: Round; readOnly?: boolean }) {
             <div key={g.id} style={{ marginTop: 8 }}>
               <div className="lead-line"><span>{formatById(g.formatId)?.name ?? 'Game'}</span><span className="small muted">{res.status === 'complete' ? 'final' : res.status === 'in_progress' ? 'so far' : 'not started'}</span></div>
               <div className="title" style={{ font: '600 17px var(--display)' }}>{res.headline}</div>
-              {g.formatId === 'nassau' && res.lines.map((l, i) => <div key={i} className="small">{l.text}</div>)}
+              {(g.formatId === 'nassau' || g.formatId === 'team_nassau') && res.lines.map((l, i) => <div key={i} className="small">{l.text}</div>)}
               {pts && <div className="small num">Points: {pts}</div>}
               {rows.length>0&&<details className="small muted"><summary>Scorecard key</summary>{rows.map((row,i)=><div key={i}>{row.label}: {row.key}</div>)}</details>}
             </div>

@@ -142,6 +142,11 @@ export const STAKE_RULES: Record<string, { rule: 'each' | 'points' | 'pairs'; pe
   snake: { rule: 'points', per: 'a snake point' },
   fourball: { rule: 'pairs', per: 'for the match, from each loser' },
   sixes: { rule: 'pairs', per: 'a six-hole match, from each loser' },
+  nines: { rule: 'each', per: 'a point of difference, with each player' },
+  quota: { rule: 'each', per: 'a point of quota margin difference, with each player' },
+  lowhigh: { rule: 'pairs', per: 'a point of team difference' },
+  lowtotal: { rule: 'pairs', per: 'a point of team difference' },
+  team_nassau: { rule: 'pairs', per: 'a bet (front, back, overall and each press)' },
 };
 
 /** The money from a finished game: points per player id (as the game reports them) at `stake` cents a unit. */

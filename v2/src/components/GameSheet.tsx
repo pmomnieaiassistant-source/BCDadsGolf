@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { useApi } from '../app/backend';
 import { formatById } from '../domain/games/registry';
 import './game-picker.css';
-import { catalog, NEW_GAMES } from '../domain/games/registry';
+import { catalog, NEW_GAMES, CLASSIC_GAMES } from '../domain/games/registry';
 import { scopeOptions } from '../domain/games/scope';
 import { FLAGS } from '../app/flags';
 import type { FieldSpec, GamePlayer } from '../domain/games/types';
@@ -30,11 +30,11 @@ export function GameSheet({ players, holes, next = 0, onAdd, onClose }: { player
   const chosen = scopes.find((o) => o.key === scope) ?? scopes[0]!;
   const scoped = holes.filter((h) => chosen.holeIds.includes(h.id));
   const ctx = { holes: scoped, players: players.filter((p) => picked.includes(p.id)), mode: { asynchronous: false, crossCourse: false } };
-  const off = FLAGS.newGames || FLAGS.designLab ? [] : NEW_GAMES;
+  const off = [...(FLAGS.newGames || FLAGS.designLab ? [] : NEW_GAMES), ...(FLAGS.classicGames || FLAGS.designLab ? [] : CLASSIC_GAMES)];
   const list = catalog(ctx, off);
   // Suggestions use the actual available group and scopes, not the initial two-player configuration.
   const choices = catalog({holes: scoped, players, mode: ctx.mode}, off).map(({format}) => {
-    const eligiblePlayers = players.filter(p => format.compatibility.ghost || p.kind !== 'ghost').slice(0, format.compatibility.maxPlayers);
+    const eligiblePlayers = players.filter(p => (format.compatibility.ghost || p.kind !== 'ghost') && (!format.compatibility.needsHandicap || p.courseHandicap!==null)).slice(0, format.compatibility.maxPlayers);
     const validScope = scopes.find(o => o.key === scope && (!format.compatibility.holes || o.holeIds.length === format.compatibility.holes)) ?? scopes.find(o => !format.compatibility.holes || o.holeIds.length === format.compatibility.holes);
     const reasons = catalog({holes: holes.filter(h => validScope?.holeIds.includes(h.id)), players: eligiblePlayers, mode: ctx.mode},off).find(x=>x.format.id===format.id)!.reasons;
     if (!validScope && !reasons.length) reasons.push('No matching hole scope.');
@@ -50,7 +50,7 @@ export function GameSheet({ players, holes, next = 0, onAdd, onClose }: { player
     const next = favorites.includes(id) ? favorites.filter(x=>x!==id) : [...favorites,id];
     setFavorites(next); try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* session only */ }
   };
-  const priority = players.length===2 ? ['match','nassau','skins','snake','stroke','stableford'] : players.length===3 ? ['skins','wolf','snake','stroke','stableford','match'] : ['fourball','wolf','vegas','sixes','skins','snake','stroke','stableford','nassau','match'];
+  const priority = players.length===2 ? ['match','nassau','skins','snake','stroke','stableford'] : players.length===3 ? ['nines','skins','wolf','snake','quota','stroke','stableford','match'] : ['fourball','team_nassau','wolf','lowhigh','vegas','sixes','lowtotal','quota','skins','snake','stroke','stableford','nassau','match'];
   const normalized = query.trim().toLowerCase();
   const shown = normalized ? choices.filter(x=>(x.format.name+' '+x.format.summary).toLowerCase().includes(normalized)) : tab==='favorites' ? choices.filter(x=>favorites.includes(x.format.id)) : tab==='all' ? choices : choices.filter(x=>!x.reasons.length).sort((a,b)=>(priority.indexOf(a.format.id)<0?99:priority.indexOf(a.format.id))-(priority.indexOf(b.format.id)<0?99:priority.indexOf(b.format.id))).slice(0,5);
   const entry = list.find((x) => x.format.id === formatId)!;

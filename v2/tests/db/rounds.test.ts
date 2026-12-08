@@ -129,6 +129,16 @@ describe.skipIf(!hasPg)('rounds on the server', () => {
     expect((await state(ids[OWNER]!,R1)).status).toBe('finished');
   });
 
+  it('classic games are registered but off until the owner enables them; server checks player counts', async () => {
+    await teeOff();
+    const add=(players:string[])=>q(ids[OWNER]!,`select press.add_game($1,$2,'nines','nines-1','{"net":false}', $3::text[],null,'newgame')`,[R1,G1,players]);
+    await expect(add(['p1','p2','p3'])).rejects.toThrow('not switched on yet');
+    await rows(db,`update press.game_formats set enabled=true where id='nines'`);
+    await expect(add(['p1','p2'])).rejects.toThrow('exactly 3');
+    await add(['p1','p2','p3']);
+    expect((await state(ids[OWNER]!,R1)).games[0].formatId).toBe('nines');
+  });
+
   it('a slash hole is asked once and its par is part of the round, not the course', async () => {
     await teeOff();
     await expect(q(ids[OWNER]!, `select press.choose_par($1, 'h18', 6, 'p')`, [R1])).rejects.toThrow('not one of its choices');

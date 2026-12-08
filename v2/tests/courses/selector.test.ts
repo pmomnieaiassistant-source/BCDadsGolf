@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Course } from '../../src/data/backend';
-import { findCourses, groupCourses, recentCourses, preferredTee, nearbyCourses, coursePoint, distanceMiles } from '../../src/domain/courses/selector';
+import { findCourses, groupCourses, recentCourses, preferredTee, nearbyCourses, coursePoint, distanceMiles, closestCourses, favoriteSections } from '../../src/domain/courses/selector';
 const make=(id:string,name:string,place:string):Course=>({id,name,place,verified:true,tees:['White','Blue'].map(t=>({tee:{teeId:id+'-'+t,name:t,holes:18,rating:70,slope:120,par:72},holes:[],layoutId:id+'-'+t+'-v1'}))});
 const courses=[make('a','Eastward Ho!','Chatham, MA'),make('b','Brae Burn Country Club','West Newton, MA'),make('c','The Country Club','Chestnut Hill, MA'),make('d','Unmapped Links','Unknown'),make('e','Chatham Seaside Links','Chatham, MA')];
 describe('course selector',()=>{
@@ -31,4 +31,16 @@ describe('course selector',()=>{
     expect(nearbyCourses(courses,origin).some(r=>r.course.id==='d')).toBe(false);
     expect(coursePoint(make('x','Eastward Ho!','Different town'))).toBeUndefined();
   });
+});
+
+it('shows at most three nearby courses and never includes unmapped courses',()=>{
+  const origin=coursePoint(courses[0]!)!;
+  expect(closestCourses(courses,origin).map(r=>r.course.id)).toEqual(nearbyCourses(courses,origin).slice(0,3).map(r=>r.course.id));
+  expect(closestCourses(courses,origin)).toHaveLength(3);
+});
+it('shows starred courses once, then unstarred recent courses',()=>{
+  const history=[{courseName:'Eastward Ho!',teeName:'Blue',playDate:'2026-11-01'},{courseName:'Brae Burn Country Club',teeName:'Blue',playDate:'2026-11-02'}];
+  const {starred,recent}=favoriteSections(courses,['a','c'],history,'2026-12-06');
+  expect(starred.map(c=>c.id)).toEqual(['c','a']);
+  expect(recent.map(c=>c.id)).toEqual(['b']);
 });

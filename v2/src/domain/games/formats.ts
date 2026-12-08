@@ -291,6 +291,14 @@ export const vegas: GameFormat<VegasSettings> = {
 
 // ------------------------------------------------------------------ Wolf
 
+/** Same assignment for the score engine and live name marker, including a recorded call. */
+export function wolfForHole(playerIds: readonly string[], holeIds: readonly string[], events: readonly GameEvent[], holeId: string): string | null {
+  const i = holeIds.indexOf(holeId);
+  if (i < 0 || !playerIds.length) return null;
+  const call = [...events].reverse().find(e => e.type === 'wolf' && e.holeId === holeId);
+  return call?.type === 'wolf' && playerIds.includes(call.wolf) ? call.wolf : playerIds[i % playerIds.length]!;
+}
+
 export interface WolfSettings { allowancePct: number; net: boolean; teamWin: number; loneWin: number; loneLoss: number; blindWin: number; blindLoss: number; tie: number }
 export const wolf: GameFormat<WolfSettings> = {
   id: 'wolf', rulesetVersion: 'wolf-1', name: 'Wolf',
@@ -313,9 +321,9 @@ export const wolf: GameFormat<WolfSettings> = {
     const ids = ctx.players.map((p) => p.id);
     const points = zeroPoints(ctx.players), lines: HoleLine[] = [];
     let needs: GameResult['needs'] = null, done = 0;
-    ctx.holes.forEach((h, i) => {
+    ctx.holes.forEach((h) => {
       const call = [...inp.events].reverse().find((e) => e.type === 'wolf' && e.holeId === h.id) as Extract<typeof inp.events[number], { type: 'wolf' }> | undefined;
-      const wolfId = call?.wolf ?? ids[i % ids.length]!;
+      const wolfId = wolfForHole(ids, ctx.holes.map(h => h.id), inp.events, h.id)!;
       if (!call) { if (!needs) needs = { holeId: h.id, kind: 'wolf', from: wolfId, options: ['lone', 'blind', ...ids.filter((x) => x !== wolfId).map((x) => `partner:${x}`)] }; return; }
       if (!allScored(inp, h.id)) return;
       done++;

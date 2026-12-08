@@ -7,12 +7,13 @@ import { Empty, Sheet, Top } from '../components/ui';
 import type { RoundCommand } from '../data/backend';
 import { cardRow, pointsLine } from '../domain/games/cardRow';
 import { formatById } from '../domain/games/registry';
+import { wolfForHole } from '../domain/games/formats';
 import { nextHoleIndex } from '../domain/games/scope';
 import type { GameEvent, GameResult } from '../domain/games/types';
 import { allocateStrokes } from '../domain/golf/handicap';
 import { markOf, quickScores, toParText } from '../domain/golf/scores';
 import type { HoleScore, HoleSpec } from '../domain/golf/types';
-import { canWrite, finishReview, gameResult, ghostGross, nextHole, participantSummary, type Participant, type Round } from '../domain/round/round';
+import { canWrite, finishReview, gameResult, ghostGross, nextHole, participantSummary, requiresPutts, type Participant, type Round } from '../domain/round/round';
 import { ghostLabel } from '../domain/ghost/ghost';
 import { NoteFab, NotesTab } from '../components/Journal';
 import { SyncBar } from '../components/SyncBar';
@@ -119,6 +120,11 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
 
   const score = (p: Participant, patch: Partial<HoleScore>) => send({ type: 'score', requestId: newId(), participantId: p.id, holeId: hole.id, patch, at: nowIso() });
   const needs = results.filter(({ res }) => res.needs && res.needs.holeId === hole.id);
+  const wolves = new Set(results.filter(({g}) => g.formatId === 'wolf').map(({g}) => wolfForHole(g.playerIds, g.holeIds, g.events, hole.id)));
+  // The snake result reports the last confirmed holder; missing putts never create a guessed holder.
+  const snakes = new Set(results.filter(({g}) => g.formatId === 'snake' && g.holeIds.includes(hole.id)).map(({res}) => (res.detail as {holder?: string | null} | undefined)?.holder));
+  const missingPuttsHere = r.participants.filter(p => requiresPutts(r, p.id, hole.id) && r.scores[p.id]?.[hole.id]?.putts == null);
+
 
   return (
     <div onTouchStart={(e) => { touch.current = e.touches[0]!.clientX; }} onTouchEnd={(e) => {
@@ -129,7 +135,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
     }}>
       <div className="strip" ref={strip} role="list" aria-label="Holes">
         {r.holes.map((h) => {
-          const done = r.participants.filter((p) => p.canScore).every((p) => r.scores[p.id]?.[h.id]?.gross != null);
+          const done = r.participants.filter((p) => p.canScore).every((p) => r.scores[p.id]?.[h.id]?.gross != null && (!requiresPutts(r, p.id, h.id) || r.scores[p.id]?.[h.id]?.putts != null));
           return <button key={h.id} role="listitem" className={done ? 'done' : ''} aria-current={h.id === hole.id ? 'step' : undefined} aria-label={`Hole ${h.number}${done ? ', scored' : ''}`} onClick={() => goHole(h)}>{h.number}</button>;
         })}
       </div>
@@ -159,6 +165,8 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
           <section key={p.id} className="prow" aria-label={p.name}>
             <div className="who">
               <span className={`name${p.kind === 'ghost' ? ' ghost' : ''}`}>{nameOf(r, p)}</span>
+              {snakes.has(p.id) && <span className="game-animal" role="img" aria-label="Snake holder" title="Last confirmed Snake holder">🐍</span>}
+              {wolves.has(p.id) && <span className="game-animal" role="img" aria-label="Wolf on this hole" title="Wolf on this hole">🐺</span>}
               {st > 0 && <span className="dots" aria-label={`${st} handicap stroke${st > 1 ? 's' : ''} here`}>{'•'.repeat(Math.min(st, 3))}</span>}
               {st < 0 && <span className="dots" aria-label="gives a stroke back here">+</span>}
               <span className="meta">{sum.played ? `${toParText(sum.toPar)} thru ${sum.played}` : ''}</span>
@@ -169,12 +177,13 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
                   {quickScores(hole.par).map((g) => <button key={g} className={g === hole.par ? 'par' : ''} aria-pressed={s?.gross === g} onClick={() => score(p, { gross: g })}>{g}</button>)}
                   <button className="more" aria-pressed={s?.gross != null && !quickScores(hole.par).includes(s.gross)} onClick={() => setMore(p)}>{s?.gross != null && !quickScores(hole.par).includes(s.gross) ? s.gross : 'More'}</button>
                 </div>
-                {(guest ? p.id === guest : p.memberId === meId || r.createdBy === meId) && <Stats hole={hole} s={s} open={guest ? true : p.memberId === meId} onPatch={(patch) => score(p, patch)} />}
+                {(guest ? p.id === guest : p.memberId === meId || r.createdBy === meId) && <Stats hole={hole} s={s} open={guest ? true : p.memberId === meId} puttsRequired={requiresPutts(r, p.id, hole.id)} onPatch={(patch) => score(p, patch)} />}
               </>
             ) : <div className="num" style={{ fontSize: 22 }} aria-label={p.kind === 'ghost' && grossAt(r, p.id, hole.id) === null ? 'Shown after everyone scores this hole' : undefined}>{grossAt(r, p.id, hole.id) ?? '–'}</div>}
           </section>
         );
       })}
+      {live && missingPuttsHere.length > 0 && <p className="small muted" role="status">🐍 Putts needed: {missingPuttsHere.map(p => p.name).join(', ')}</p>}
       {live && !guest && <SayScores r={r} meId={meId} hole={hole} send={send} />}
       <div className="holenav">
         <button className="btn quiet" disabled={idx === 0} onClick={() => goHole(r.holes[idx - 1])}>‹ Hole {r.holes[idx - 1]?.number ?? ''}</button>
@@ -190,18 +199,20 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
 
 const TROUBLE = ['bunker', 'ob', 'water'] as const;
 
-function Stats({ hole, s, open, onPatch }: { hole: HoleSpec; s: HoleScore | undefined; open: boolean; onPatch: (p: Partial<HoleScore>) => void }) {
+function Stats({ hole, s, open, puttsRequired = false, onPatch }: { hole: HoleSpec; s: HoleScore | undefined; open: boolean; puttsRequired?: boolean; onPatch: (p: Partial<HoleScore>) => void }) {
   const [show, setShow] = useState(open);
   const [exact, setExact] = useState(false);
-  if (!show) return <button className="link small" onClick={() => setShow(true)}>Add stats</button>;
+  if (!show && !puttsRequired) return <button className="link small" onClick={() => setShow(true)}>Add stats</button>;
   const chip = (on: boolean, label: string, f: () => void, aria?: string) => <button key={label} className={`chip${on ? ' on' : ''}`} aria-pressed={on} aria-label={aria} onClick={f}>{label}</button>;
   const putts = s?.putts ?? null;
   return (
     <div className="stats">
-      <div className="line"><span className="label">Putts</span>
+      <div className="line"><span className={`label${puttsRequired && putts === null ? ' required-putts' : ''}`}>Putts{puttsRequired && putts === null ? ' *' : ''}</span>
         {[0, 1, 2, 3].map((v) => chip(putts === v, String(v), () => onPatch({ putts: putts === v ? null : v })))}
         {chip(putts !== null && putts >= 4, putts !== null && putts >= 4 ? String(putts) : '4+', () => setExact(true), 'Four or more putts')}
       </div>
+      {!show && <button className="link small" onClick={() => setShow(true)}>More stats</button>}
+      {show && <>
       {hole.par >= 4 && (
         <div className="line"><span className="label">Tee</span>
           {/* Fairway and a tee-shot trouble cannot both be true: picking one clears the other. */}
@@ -216,6 +227,7 @@ function Stats({ hole, s, open, onPatch }: { hole: HoleSpec; s: HoleScore | unde
         {chip(s?.gir.source === 'explicit' && s.gir.value === false, 'Missed', () => onPatch({ gir: { value: s?.gir.source === 'explicit' && s.gir.value === false ? null : false, source: 'explicit' } }), 'Green in regulation: no')}
         {s?.gir.source === 'derived' && <span className="small muted">Worked out: {s.gir.value ? 'hit' : 'missed'}</span>}
       </div>
+      </>}
       {exact && <NumberSheet title="Putts" min={4} max={20} value={putts} onClose={() => setExact(false)} onPick={(v) => { onPatch({ putts: v }); setExact(false); }} />}
     </div>
   );
@@ -428,11 +440,17 @@ function FinishTab({ r, meId, send }: { r: Round; meId: string; send: Send }) {
           <p className="small muted">They stay blank. Nothing is filled in for you, and a partial round is kept as partial.</p>
         </div>
       )}
+      {rev.missingPutts.length > 0 && <div className="card" role="alert">
+        <div className="label required-putts">🐍 Required putts</div>
+        {rev.missingPutts.map(p => <div key={p.id} className="row"><div className="grow">{p.name}</div><span className="small num">{p.holes.join(', ')}</span></div>)}
+        <a className="btn quiet block" href={`#/play/round/${r.id}/hole/${rev.missingPutts[0]!.holes[0]}`}>Enter missing putts</a>
+      </div>}
+      {rev.unresolvedSnake && <p className="problem">Resolve who putted last on any tied Snake holes.</p>}
       {rev.provisional.length > 0 && <p className="small muted">{rev.provisional.length} game{rev.provisional.length > 1 ? 's are' : ' is'} not complete and will be saved as provisional.</p>}
       {r.unresolved.length > 0 && <p className="small muted">Some holes still have no par chosen; they are left out of to-par.</p>}
       {mine ? (
         <div className="btns" style={{ marginTop: 12 }}>
-          <button className="btn primary" onClick={() => send({ type: 'status', requestId: newId(), status: 'finished', at: nowIso() })}>Finish round</button>
+          <button className="btn primary" disabled={rev.missingPutts.length > 0 || rev.unresolvedSnake} onClick={() => send({ type: 'status', requestId: newId(), status: 'finished', at: nowIso() })}>Finish round</button>
         </div>
       ) : null}
       {mine ? (

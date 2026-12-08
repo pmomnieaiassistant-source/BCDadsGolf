@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { harborHoles } from '../../src/domain/fixtures/courses';
 import { selectScope } from '../../src/domain/golf/layout';
 import { catalog } from '../../src/domain/games/registry';
-import { matchPlay, nassau, skins, snake, stableford, strokePlay, vegas, vegasNumber, wolf } from '../../src/domain/games/formats';
+import { matchPlay, nassau, skins, snake, stableford, strokePlay, vegas, vegasNumber, wolf, wolfForHole } from '../../src/domain/games/formats';
 import type { GameContext, GameEvent, GamePlayer } from '../../src/domain/games/types';
 
 const P = (id: string, ch: number | null = 0, kind: GamePlayer['kind'] = 'member'): GamePlayer => ({ id, name: id.toUpperCase(), kind, courseHandicap: ch });
@@ -159,4 +159,12 @@ describe('two games on the same scores', () => {
     skins.compute({ ctx: c, settings: skins.validateSettings({}, c), gross, events: [] });
     expect(JSON.stringify(gross)).toBe(frozen);
   });
+});
+
+it('Wolf marker follows scoped game order and recorded call, never appears outside scope', () => {
+  const ids=['a','b','c','d'], holes=['h10','h11','h12'];
+  expect(wolfForHole(ids,holes,[],'h1')).toBeNull();
+  expect(wolfForHole(ids,holes,[],'h10')).toBe('a');
+  expect(wolfForHole(ids,holes,[],'h11')).toBe('b');
+  expect(wolfForHole(ids,holes,[ev({type:'wolf',holeId:'h11',wolf:'c',choice:'lone'})],'h11')).toBe('c');
 });

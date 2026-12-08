@@ -197,3 +197,7 @@ a.feed-card { display: block; color: inherit; text-decoration: none; }
 a.feed-card ul.lines { list-style: none; margin: 6px 0; padding: 0; }
 table.sc.edit td:nth-child(2) select, table.sc.edit td:nth-child(3) select { min-width: 64px; }
 table.sc.edit td:nth-child(4) { width: 34%; }
+
+/* Game role markers, not extra score controls. */
+.game-animal {font:16px/1 var(--ui);flex:none}
+.required-putts {color:var(--rust)}

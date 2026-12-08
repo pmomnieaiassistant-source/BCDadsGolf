@@ -19,6 +19,7 @@ import { ghostCourseHandicap, ghostLabel, type GhostSource, type LiveCard } from
 import { GhostSheet } from '../components/GhostSheet';
 import { FLAGS } from '../app/flags';
 import './round-setup.css';
+import '../components/game-picker.css';
 
 type SetupEditor = 'course' | 'tees' | 'holes' | 'date' | 'players' | 'games' | 'par';
 function SetupRow({ label, value, onClick, disabled = false }: { label: string; value: ReactNode; onClick?: () => void; disabled?: boolean }) {
@@ -42,7 +43,7 @@ const save = (memberId: string, d: Draft | null, plan?: string) => { try { if (d
 /** Remove every saved setup on this phone (sign-out). */
 /** On sign-out: saved round setups, and AI readings kept on this phone (src/components/AiReadings.tsx). */
 export function clearSetups() {
-  try { for (const k of Object.keys(localStorage)) if (k === SETUP_KEY || k.startsWith(`${SETUP_KEY}:`) || k.startsWith('press2.ai:')) localStorage.removeItem(k); } catch { /* nothing kept */ }
+  try { for (const k of Object.keys(localStorage)) if (k === SETUP_KEY || k.startsWith(`${SETUP_KEY}:`) || k.startsWith('press2.ai:') || k.startsWith('press2.player-picker:')) localStorage.removeItem(k); } catch { /* nothing kept */ }
 }
 
 export const layoutOf = (c: Course, teeId: string): LayoutSnapshot => {
@@ -102,6 +103,17 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
     if (c && t) setD((x) => (x.courseId === c.id && x.teeId === t.tee.teeId ? x : { ...x, courseId: c.id, teeId: t.tee.teeId, parChoices: {} }));
   }, [plan?.layoutId, courses.data]);
   const [adding2, setAdding2] = useState(false);
+  const [memberQuery, setMemberQuery] = useState('');
+  const [memberTab, setMemberTab] = useState<'recent'|'favorites'|'all'>('recent');
+  const [chosenMembers, setChosenMembers] = useState<string[]>([]);
+  const playerKey = 'press2.player-picker:' + me.id;
+  const [playerPrefs, setPlayerPrefs] = useState<{favorites:string[];recent:string[];guests:{name:string;index:number|null}[]}>(() => { try {
+    const v = JSON.parse(localStorage.getItem(playerKey) ?? '{}');
+    return { favorites: Array.isArray(v.favorites)?v.favorites.filter((x:unknown)=>typeof x==='string'):[], recent:Array.isArray(v.recent)?v.recent.filter((x:unknown)=>typeof x==='string'):[], guests:Array.isArray(v.guests)?v.guests.filter((x:any)=>x&&typeof x.name==='string'&&(x.index===null||isIndex(x.index))):[] };
+  } catch { return {favorites:[],recent:[],guests:[]}; } });
+  const savePlayerPrefs = (v: typeof playerPrefs) => { setPlayerPrefs(v); try { localStorage.setItem(playerKey,JSON.stringify(v)); } catch { /* session only */ } };
+  const availableMembers = (members.data ?? []).filter(m=>!d.players.some(p=>p.memberId===m.id)).sort((a,b)=>a.name.localeCompare(b.name));
+  const shownMembers = memberQuery.trim()?availableMembers.filter(m=>m.name.toLowerCase().includes(memberQuery.trim().toLowerCase())):memberTab==='favorites'?availableMembers.filter(m=>playerPrefs.favorites.includes(m.id)):memberTab==='recent'?availableMembers.filter(m=>playerPrefs.recent.includes(m.id)).sort((a,b)=>playerPrefs.recent.indexOf(a.id)-playerPrefs.recent.indexOf(b.id)):availableMembers;
   const [editGuest, setEditGuest] = useState<string | null>(null);
   const closeGuest = useCallback(() => { setGuest(null); setGuestErr(null); setEditGuest(null); }, []);
   const closeMember = useCallback(() => setAdding2(false), []);
@@ -170,7 +182,7 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
   };
   const addPlayer = (kind: 'member' | 'guest' | 'ghost') => {
     closeEditor();
-    if (kind === 'member') setAdding2(true);
+    if (kind === 'member') { setChosenMembers([]); setMemberQuery(''); setMemberTab(playerPrefs.recent.length?'recent':'all'); setAdding2(true); }
     else if (kind === 'guest') { setEditGuest(null); setGuestErr(null); setGuest({ name: '', index: '' }); }
     else setGhosting(true);
   };
@@ -198,6 +210,9 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
     try {
       const r = await api.startRound({ ...roundDraft, createdAt: nowIso() });
       save(me.id, null, pk);
+      const recent = [...new Set([...d.players.flatMap(p=>p.memberId&&p.memberId!==me.id?[p.memberId]:[]),...playerPrefs.recent])].slice(0,20);
+      const guests = [...d.players.filter(p=>p.kind==='guest'&&!p.ref).map(p=>({name:p.name,index:p.index})),...playerPrefs.guests].filter((p,i,all)=>all.findIndex(x=>x.name.toLowerCase()===p.name.toLowerCase())===i).slice(0,12);
+      savePlayerPrefs({...playerPrefs,recent,guests});
       if (plan && schedule) {
         try { await schedule.started(plan, r.id, Object.fromEntries(d.players.filter((p) => p.ref).map((p) => [p.ref!, p.id]))); }
         catch (e) { setStarted({ id: r.id, problem: (e as Error).message }); setBusy(false); return; }
@@ -282,6 +297,7 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
         {d.players.length < 8 && <div className="setup-add-players">
           {members.data && members.data.some(m => !d.players.some(p => p.memberId === m.id)) && <button className="btn quiet block" onClick={() => addPlayer('member')}>Add a club member</button>}
           <button className="btn quiet block" onClick={() => addPlayer('guest')}>Add a guest</button>
+          {playerPrefs.guests.filter(g=>!d.players.some(p=>p.kind==='guest'&&p.name.toLowerCase()===g.name.toLowerCase())).length>0&&<details><summary className="small">Previous guests</summary><ul className="list">{playerPrefs.guests.filter(g=>!d.players.some(p=>p.kind==='guest'&&p.name.toLowerCase()===g.name.toLowerCase())).map(g=><li key={g.name}><button type="button" className="setup-choice" onClick={()=>{closeEditor();setEditGuest(null);setGuestErr(null);setGuest({name:g.name,index:g.index===null?'':indexLabel(g.index)});}}><span className="grow">{g.name}</span><span>+</span></button></li>)}</ul></details>}
           {(FLAGS.ghostPlay || import.meta.env.DEV) && api.ghostPool && <button className="btn quiet block" disabled={!layout} onClick={() => addPlayer('ghost')}>Add a ghost</button>}
         </div>}
       </Sheet>}
@@ -299,11 +315,11 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
 
       {adding2 && members.data && (
         <Sheet title="Add a club member" onClose={closeMember}>
-          <ul className="list">{members.data.filter((m) => !d.players.some((p) => p.memberId === m.id)).map((m) => (
-            <li key={m.id}><button className="row" style={{ width: '100%', border: 0, background: 'none', textAlign: 'left' }} onClick={() => { up({ players: [...d.players, { id: newId(), kind: 'member', name: m.name, memberId: m.id, index: m.index }] }); setAdding2(false); }}>
-              <div className="grow"><div className="title">{m.name}</div><div className="small muted num">{m.index === null ? 'No handicap' : `Index ${indexLabel(m.index)}`}</div></div><span aria-hidden="true">+</span>
-            </button></li>))}</ul>
-          <p className="small muted">The round shows on their phone too, and counts in their own rounds.</p>
+          <label className="field"><input aria-label="Find a golfer" type="search" placeholder="Search golfers" value={memberQuery} onChange={e=>setMemberQuery(e.target.value)}/></label>
+          <div className="picker-tabs" role="group" aria-label="Golfer list">{([['recent','Recent'],['favorites','Favorites'],['all','A–Z']] as const).map(([id,label])=><button key={id} aria-pressed={memberTab===id&&!memberQuery.trim()} onClick={()=>{setMemberTab(id);setMemberQuery('');}}>{label}</button>)}</div>
+          <ul className="list">{shownMembers.map(m=><li className="picker-item" key={m.id}><button className="picker-select" aria-label={'Select '+m.name} aria-pressed={chosenMembers.includes(m.id)} disabled={!chosenMembers.includes(m.id)&&d.players.length+chosenMembers.length>=8} onClick={()=>setChosenMembers(s=>s.includes(m.id)?s.filter(id=>id!==m.id):[...s,m.id])}><span className="picker-name">{chosenMembers.includes(m.id)?'✓ ':''}{m.name}</span><span className="small muted">{m.index===null?'No handicap':'Index '+indexLabel(m.index)}</span></button><button className="picker-star" aria-label={(playerPrefs.favorites.includes(m.id)?'Remove favorite: ':'Favorite: ')+m.name} aria-pressed={playerPrefs.favorites.includes(m.id)} onClick={()=>savePlayerPrefs({...playerPrefs,favorites:playerPrefs.favorites.includes(m.id)?playerPrefs.favorites.filter(id=>id!==m.id):[...playerPrefs.favorites,m.id]})}>{playerPrefs.favorites.includes(m.id)?'★':'☆'}</button></li>)}</ul>
+          {!shownMembers.length&&<p className="small muted">No golfers here. Try A–Z or search.</p>}
+          <button className="btn primary block" disabled={!chosenMembers.length} onClick={()=>{const picked=availableMembers.filter(m=>chosenMembers.includes(m.id)).slice(0,8-d.players.length);up({players:[...d.players,...picked.map(m=>({id:newId(),kind:'member' as const,name:m.name,memberId:m.id,index:m.index}))]});closeMember();}}>Add {chosenMembers.length} {chosenMembers.length===1?'golfer':'golfers'}</button>
         </Sheet>
       )}
 

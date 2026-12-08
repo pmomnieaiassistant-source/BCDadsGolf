@@ -118,6 +118,17 @@ describe.skipIf(!hasPg)('rounds on the server', () => {
     await score(ids[BOB]!, R1, 'p2', 'h2', { gross: 4 }, 'm');
   });
 
+  it('Snake cannot finish with missing scoped putts or an unresolved last-putter decision', async () => {
+    await teeOff(undefined,{games:[{game_id:G1,format_id:'snake',ruleset:'snake-1',settings:{penalty:1},player_ids:['p1','p2'],hole_ids:['h1']}]});
+    await expect(status(ids[OWNER]!,R1,'finished','fin')).rejects.toThrow('Enter putts');
+    await score(ids[OWNER]!,R1,'p1','h1',{gross:5,putts:3},'sp1');
+    await score(ids[OWNER]!,R1,'p2','h1',{gross:5,putts:3},'sp2');
+    await expect(status(ids[OWNER]!,R1,'finished','fin')).rejects.toThrow('Resolve who putted last');
+    await q(ids[OWNER]!,`select press.add_game_event($1,$2,'{"type":"snakeOrder","holeId":"h1","holder":"p2"}','order')`,[R1,G1]);
+    await status(ids[OWNER]!,R1,'finished','fin');
+    expect((await state(ids[OWNER]!,R1)).status).toBe('finished');
+  });
+
   it('a slash hole is asked once and its par is part of the round, not the course', async () => {
     await teeOff();
     await expect(q(ids[OWNER]!, `select press.choose_par($1, 'h18', 6, 'p')`, [R1])).rejects.toThrow('not one of its choices');

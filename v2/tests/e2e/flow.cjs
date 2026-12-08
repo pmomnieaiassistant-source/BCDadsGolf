@@ -40,6 +40,9 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.getByLabel('Handicap index (optional)').fill('18');
   await p.getByRole('button', { name: 'Add guest' }).click();
   await p.getByRole('button', { name: '+ Add a game', exact:true }).click();
+  await p.getByLabel('Find a game').fill('Match play');
+  await p.getByRole('button',{name:'Favorite: Match play',exact:true}).click();
+  await p.getByRole('button',{name:'Choose Match play',exact:true}).click();
   await p.getByRole('dialog').getByRole('button', { name: 'Add Match play' }).click();
   await p.getByRole('button',{name:/^Match play /}).waitFor();
   if(await p.evaluate(()=>document.documentElement.scrollWidth)>402) throw Error('Round setup sideways scroll');
@@ -61,6 +64,11 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.waitForTimeout(200);
   await p.screenshot({ path: `${S}/3-hole2.png`, fullPage: true });
   await p.getByRole('link', { name: 'Card' }).click(); await p.locator('table.sc').waitFor();
+  await p.locator('table.scorecard tr.game').first().waitFor();
+  await p.getByRole('button',{name:/^Match hole 1:/}).click();
+  await p.getByRole('dialog').getByRole('button',{name:'Close'}).click();
+  await p.getByRole('button',{name:'Back 9',exact:true}).click();
+  await p.getByRole('button',{name:'Front 9',exact:true}).click();
   await p.screenshot({ path: `${S}/4-card.png`, fullPage: true });
   await p.getByRole('link', { name: 'Games', exact: true }).click();
   console.log('games:', (await p.locator('details').first().innerText()).replace(/\n/g, ' | '));

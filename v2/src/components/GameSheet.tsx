@@ -1,5 +1,8 @@
 // Add a game: one scrollable list of formats (no hard-coded favourite), participants, hole scope and the format's own rules.
 import { useMemo, useState } from 'react';
+import { useApi } from '../app/backend';
+import { formatById } from '../domain/games/registry';
+import './game-picker.css';
 import { catalog, NEW_GAMES } from '../domain/games/registry';
 import { scopeOptions } from '../domain/games/scope';
 import { FLAGS } from '../app/flags';
@@ -10,7 +13,13 @@ import { Seg, Sheet } from './ui';
 export interface NewGame { formatId: string; settings: Record<string, unknown>; playerIds: string[]; holeIds: string[] }
 
 export function GameSheet({ players, holes, next = 0, onAdd, onClose }: { players: GamePlayer[]; holes: HoleSpec[]; next?: number; onAdd: (g: NewGame) => void; onClose: () => void }) {
+  const { me } = useApi();
+  const storageKey = 'press2.game-favorites:' + me.id;
+  const [favorites, setFavorites] = useState<string[]>(() => { try { const v: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { return []; } });
+  const [query, setQuery] = useState('');
+  const [tab, setTab] = useState<'suggested'|'favorites'|'all'>('suggested');
   const [formatId, setFormatId] = useState('match');
+  const [configuring, setConfiguring] = useState(false);
   const [picked, setPicked] = useState<string[]>(players.slice(0, 2).map((p) => p.id));
   const scopes = useMemo(() => scopeOptions(holes, next), [holes, next]);
   const [scope, setScope] = useState<string>(next > 0 ? (scopes.find((o) => o.key === 'rest' || o.key === 'back')?.key ?? 'all') : 'all');
@@ -21,7 +30,29 @@ export function GameSheet({ players, holes, next = 0, onAdd, onClose }: { player
   const chosen = scopes.find((o) => o.key === scope) ?? scopes[0]!;
   const scoped = holes.filter((h) => chosen.holeIds.includes(h.id));
   const ctx = { holes: scoped, players: players.filter((p) => picked.includes(p.id)), mode: { asynchronous: false, crossCourse: false } };
-  const list = useMemo(() => catalog(ctx, FLAGS.newGames || FLAGS.designLab ? [] : NEW_GAMES), [formatId, picked.join(), scope]); // eslint-disable-line react-hooks/exhaustive-deps
+  const off = FLAGS.newGames || FLAGS.designLab ? [] : NEW_GAMES;
+  const list = catalog(ctx, off);
+  // Suggestions use the actual available group and scopes, not the initial two-player configuration.
+  const choices = catalog({holes: scoped, players, mode: ctx.mode}, off).map(({format}) => {
+    const eligiblePlayers = players.filter(p => format.compatibility.ghost || p.kind !== 'ghost').slice(0, format.compatibility.maxPlayers);
+    const validScope = scopes.find(o => o.key === scope && (!format.compatibility.holes || o.holeIds.length === format.compatibility.holes)) ?? scopes.find(o => !format.compatibility.holes || o.holeIds.length === format.compatibility.holes);
+    const reasons = catalog({holes: holes.filter(h => validScope?.holeIds.includes(h.id)), players: eligiblePlayers, mode: ctx.mode},off).find(x=>x.format.id===format.id)!.reasons;
+    if (!validScope && !reasons.length) reasons.push('No matching hole scope.');
+    return {format,eligiblePlayers,validScope,reasons};
+  });
+  const select = (id: string) => {
+    const c = choices.find(x=>x.format.id===id);
+    if(!c || c.reasons.length || !c.validScope) return;
+    setFormatId(id); setPicked(c.eligiblePlayers.map(p=>p.id)); setScope(c.validScope.key);
+    setValues({}); setTeam1([]); setProblem(null); setConfiguring(true);
+  };
+  const favorite = (id:string) => {
+    const next = favorites.includes(id) ? favorites.filter(x=>x!==id) : [...favorites,id];
+    setFavorites(next); try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* session only */ }
+  };
+  const priority = players.length===2 ? ['match','nassau','skins','snake','stroke','stableford'] : players.length===3 ? ['skins','wolf','snake','stroke','stableford','match'] : ['fourball','wolf','vegas','sixes','skins','snake','stroke','stableford','nassau','match'];
+  const normalized = query.trim().toLowerCase();
+  const shown = normalized ? choices.filter(x=>(x.format.name+' '+x.format.summary).toLowerCase().includes(normalized)) : tab==='favorites' ? choices.filter(x=>favorites.includes(x.format.id)) : tab==='all' ? choices : choices.filter(x=>!x.reasons.length).sort((a,b)=>(priority.indexOf(a.format.id)<0?99:priority.indexOf(a.format.id))-(priority.indexOf(b.format.id)<0?99:priority.indexOf(b.format.id))).slice(0,5);
   const entry = list.find((x) => x.format.id === formatId)!;
   const f = entry.format;
 
@@ -33,7 +64,7 @@ export function GameSheet({ players, holes, next = 0, onAdd, onClose }: { player
     if (entry.reasons.length) { setProblem(entry.reasons[0]!); return; }
     const raw: Record<string, unknown> = { ...values };
     if (f.fields.some((x) => x.kind === 'teams')) {
-      if (team1.length !== 2) { setProblem('Pick the two players on the first team.'); return; }
+      if (team1.length !== 2 || team1.some(id=>!picked.includes(id))) { setProblem('Pick the two players on the first team.'); return; }
       raw.teams = [team1, picked.filter((id) => !team1.includes(id))];
     }
     try {
@@ -42,19 +73,22 @@ export function GameSheet({ players, holes, next = 0, onAdd, onClose }: { player
     } catch (e) { setProblem((e as Error).message); }
   };
 
+  if (!configuring) return <Sheet title="Add a game" onClose={onClose}>
+    <div className="game-picker"><p className="small muted picker-context">{players.length} golfers · {holes.length} holes</p>
+    <label className="field"><input type="search" aria-label="Find a game" placeholder="Search games" value={query} onChange={e=>setQuery(e.target.value)} /></label>
+    <div className="picker-tabs" role="group" aria-label="Game list">{([['suggested','Suggested'],['favorites','Favorites'],['all','A–Z']] as const).map(([id,label])=><button key={id} aria-pressed={tab===id&&!normalized} onClick={()=>{setTab(id);setQuery('');}}>{label}</button>)}</div>
+    <ul className="list">{shown.map(({format,reasons,eligiblePlayers})=><li key={format.id} className="picker-item"><button className="picker-select" type="button" aria-label={'Choose '+format.name} disabled={!!reasons.length} onClick={()=>select(format.id)}><span className="picker-name">{format.name}</span><span className="small muted">{reasons[0] ?? format.summary}</span>{!reasons.length&&eligiblePlayers.length!==players.length&&<span className="small muted">Select {eligiblePlayers.length} golfers</span>}</button><button className="picker-star" aria-label={(favorites.includes(format.id)?'Remove favorite: ':'Favorite: ')+format.name} aria-pressed={favorites.includes(format.id)} onClick={()=>favorite(format.id)}>{favorites.includes(format.id)?'★':'☆'}</button></li>)}</ul>
+    {!shown.length&&<p className="small muted">{normalized?'No matching games.':tab==='favorites'?'Star your favorite games to keep them here.':'No suggested games. Browse A–Z.'}</p>}
+    </div></Sheet>;
   return (
-    <Sheet title="Add a game" onClose={onClose}>
-      <label className="field"><span>Game</span>
-        <select value={formatId} onChange={(e) => { setFormatId(e.target.value); setValues({}); setProblem(null); }} size={Math.min(list.length, 6)}>
-          {list.map(({ format, reasons }) => <option key={format.id} value={format.id}>{format.name}{reasons.length ? ' (not available)' : ''}</option>)}
-        </select>
-      </label>
+    <Sheet title={formatById(formatId)?.name ?? 'Game settings'} onClose={onClose}>
+      <button className="link" onClick={()=>{setConfiguring(false);setProblem(null);}}>‹ All games</button>
       <p className="small muted" style={{ marginTop: -4 }}>{f.summary}</p>
       {entry.reasons.map((r) => <p key={r} className="problem">{r}</p>)}
 
       <div className="label" style={{ marginTop: 14 }}>Players</div>
       {players.map((p) => (
-        <label key={p.id} className="check"><input type="checkbox" checked={picked.includes(p.id)} onChange={(e) => setPicked((s) => (e.target.checked ? [...s, p.id] : s.filter((x) => x !== p.id)))} />{p.name}{p.courseHandicap === null ? <span className="small muted">no handicap</span> : <span className="small muted num">plays off {p.courseHandicap}</span>}</label>
+        <label key={p.id} className="check"><input type="checkbox" checked={picked.includes(p.id)} onChange={(e) => { setPicked((s) => (e.target.checked ? [...s, p.id] : s.filter((x) => x !== p.id))); setTeam1(s=>s.filter(id=>id!==p.id)); }} />{p.name}{p.courseHandicap === null ? <span className="small muted">no handicap</span> : <span className="small muted num">plays off {p.courseHandicap}</span>}</label>
       ))}
 
       {scopes.length > 1 && (<><div className="label" style={{ margin: '14px 0 6px' }}>Holes</div>

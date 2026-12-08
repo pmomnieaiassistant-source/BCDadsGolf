@@ -55,12 +55,27 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.waitForURL(/hole/);
   const you = p.getByRole('group', { name: 'Score for You' });
   const gus = p.getByRole('group', { name: 'Score for Gus' });
-  await you.getByRole('button', { name: '4', exact: true }).click();
-  await gus.getByRole('button', { name: '5', exact: true }).click();
+  const setSlider=async(locator,n)=>{
+    await locator.waitFor();
+    const current=Number(await locator.getAttribute('aria-valuenow'));
+    if(current===n){await locator.press('Enter');return;}
+    const delta=n-current, key=delta>0?'ArrowRight':'ArrowLeft';
+    for(let i=0;i<Math.abs(delta);i++)await locator.press(key);
+  };
+  const youSlider=you.getByRole('slider',{name:'Gross score'});
+  const gusSlider=gus.getByRole('slider',{name:'Gross score'});
+  if(await youSlider.getAttribute('aria-valuenow')!=='4')throw Error('Slider must default to par');
+  if(!(await youSlider.getAttribute('aria-valuetext')).includes('not saved'))throw Error('Par default must not save');
+  await youSlider.click();
+  const bb=await gusSlider.boundingBox();
+  await p.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2);
+  await p.mouse.down();await p.mouse.move(bb.x+bb.width/2+32,bb.y+bb.height/2,{steps:5});await p.mouse.up();
+  await p.waitForFunction(()=>document.querySelector('[aria-label="Score for Gus"] [role="slider"]')?.getAttribute('aria-valuenow')==='5');
+  if(!p.url().endsWith('/hole/1'))throw Error('Scrub navigated to another hole');
   await p.getByRole('group', { name: 'Score for You' }).locator('xpath=..').getByRole('button', { name: '2', exact: true }).click();
   await p.screenshot({ path: `${S}/2-hole1.png`, fullPage: true });
   await p.getByRole('button', { name: /Hole 2 ›/ }).click();
-  await you.getByRole('button', { name: '3', exact: true }).click();
+  await setSlider(you.getByRole('slider',{name:'Gross score'}),3);
   await gus.getByRole('button', { name: 'More' }).click();
   await p.getByRole('dialog').getByLabel(/Or type/).fill('11');
   await p.getByRole('dialog').getByRole('button', { name: 'Use 11' }).click();
@@ -70,13 +85,18 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.locator('table.scorecard tr.game').first().waitFor();
   // Direct card entry edits in place, then advances to next missing golfer and hole.
   await p.getByRole('button',{name:/^Edit You, Hole 3: no score/}).click();
-  await p.getByRole('dialog',{name:'You · Hole 3'}).getByRole('button',{name:'4',exact:true}).click();
-  await p.getByRole('dialog',{name:'Gus · Hole 3'}).getByRole('button',{name:'5',exact:true}).click();
+  const cardScore=async(name,hole,n,saveLabel='Save & next')=>{
+    const d=p.getByRole('dialog',{name:name+' · Hole '+hole});
+    await setSlider(d.getByRole('slider',{name:'Gross score'}),n);
+    await d.getByRole('button',{name:saveLabel,exact:true}).click();
+  };
+  await cardScore('You',3,4);
+  await cardScore('Gus',3,5);
   await p.getByRole('dialog',{name:'You · Hole 4'}).getByRole('button',{name:'Close',exact:true}).click();
   await p.getByRole('button',{name:/^Edit You, Hole 3: 4/}).waitFor();
   await p.getByRole('button',{name:/^Edit Gus, Hole 3: 5/}).waitFor();
   await p.getByRole('button',{name:/^Edit Gus, Hole 3: 5/}).click();
-  await p.getByRole('dialog',{name:'Gus · Hole 3'}).getByRole('button',{name:'6',exact:true}).click();
+  await cardScore('Gus',3,6,'Save score');
   await p.getByRole('dialog').waitFor({state:'hidden'});
   await p.getByRole('button',{name:/^Edit Gus, Hole 3: 6/}).waitFor();
   await p.getByRole('button',{name:/^Skins hole 3:/}).waitFor();
@@ -100,7 +120,7 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   for (const hole of [4,5,6]) for(const golfer of ['You','Gus']){
     const d=p.getByRole('dialog',{name:golfer+' · Hole '+hole});
     if(hole===4&&golfer==='You')await p.getByRole('button',{name:/^Edit You, Hole 4: no score, putts required/}).click();
-    await d.getByRole('group',{name:'Gross score',exact:true}).getByRole('button',{name:'5',exact:true}).click();
+    await setSlider(d.getByRole('slider',{name:'Gross score'}),5);
     await d.getByRole('button',{name:'Save & next',exact:true}).waitFor();
     if(!await d.getByRole('button',{name:'Save & next',exact:true}).isDisabled())throw Error('Snake saved without putts');
     await d.getByRole('group',{name:'Putts',exact:true}).getByRole('button',{name:golfer==='You'?'3':'2',exact:true}).click();

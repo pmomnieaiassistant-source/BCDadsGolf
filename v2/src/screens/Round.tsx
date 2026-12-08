@@ -8,12 +8,13 @@ import type { RoundCommand } from '../data/backend';
 import { gameCardRows, gameRowTotal, pointsLine } from '../domain/games/cardRow';
 import { cardCanEdit, firstCardEntry, nextCardEntry, type CardEntry } from '../domain/round/cardEntry';
 import { CardEntrySheet } from '../components/CardEntrySheet';
+import { LiveScoreSlider } from '../components/ScoreSlider';
 import { formatById } from '../domain/games/registry';
 import { wolfForHole } from '../domain/games/formats';
 import { nextHoleIndex } from '../domain/games/scope';
 import type { GameEvent, GameResult } from '../domain/games/types';
 import { allocateStrokes } from '../domain/golf/handicap';
-import { markOf, quickScores, toParText } from '../domain/golf/scores';
+import { markOf, toParText } from '../domain/golf/scores';
 import type { HoleScore, HoleSpec } from '../domain/golf/types';
 import { canWrite, finishReview, gameResult, ghostGross, nextHole, participantSummary, requiresPutts, type Participant, type Round } from '../domain/round/round';
 import { ghostLabel } from '../domain/ghost/ghost';
@@ -129,7 +130,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
 
 
   return (
-    <div onTouchStart={(e) => { touch.current = e.touches[0]!.clientX; }} onTouchEnd={(e) => {
+    <div onTouchStart={(e) => { touch.current = (e.target as Element).closest('[data-score-slider]') ? null : e.touches[0]!.clientX; }} onTouchCancel={() => { touch.current=null; }} onTouchEnd={(e) => {
       const x0 = touch.current; touch.current = null;
       if (x0 === null) return;
       const dx = e.changedTouches[0]!.clientX - x0;
@@ -164,7 +165,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
         const st = strokesOn(r, p)?.[hole.id] ?? 0;
         const mayWrite = live && (guest ? p.id === guest : canWrite(r, meId, p.id));
         return (
-          <section key={p.id} className="prow" aria-label={p.name}>
+          <section key={p.id+':'+hole.id} className="prow" aria-label={p.name}>
             <div className="who">
               <span className={`name${p.kind === 'ghost' ? ' ghost' : ''}`}>{nameOf(r, p)}</span>
               {snakes.has(p.id) && <span className="game-animal" role="img" aria-label="Snake holder" title="Last confirmed Snake holder">🐍</span>}
@@ -175,9 +176,8 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
             </div>
             {mayWrite ? (
               <>
-                <div className="scores" role="group" aria-label={`Score for ${p.name}`}>
-                  {quickScores(hole.par).map((g) => <button key={g} className={g === hole.par ? 'par' : ''} aria-pressed={s?.gross === g} onClick={() => score(p, { gross: g })}>{g}</button>)}
-                  <button className="more" aria-pressed={s?.gross != null && !quickScores(hole.par).includes(s.gross)} onClick={() => setMore(p)}>{s?.gross != null && !quickScores(hole.par).includes(s.gross) ? s.gross : 'More'}</button>
+                <div role="group" aria-label={`Score for ${p.name}`}>
+                  <LiveScoreSlider par={hole.par} gross={s?.gross??null} onSave={g=>score(p,{gross:g})} onMore={()=>setMore(p)}/>
                 </div>
                 {(guest ? p.id === guest : p.memberId === meId || r.createdBy === meId) && <Stats hole={hole} s={s} open={false} showPutts={guest ? true : p.memberId === meId} puttsRequired={requiresPutts(r, p.id, hole.id)} onPatch={(patch) => score(p, patch)} />}
               </>

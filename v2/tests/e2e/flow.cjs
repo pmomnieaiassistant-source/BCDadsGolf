@@ -55,27 +55,40 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.waitForURL(/hole/);
   const you = p.getByRole('group', { name: 'Score for You' });
   const gus = p.getByRole('group', { name: 'Score for Gus' });
-  const setSlider=async(locator,n)=>{
+  const waitSlider=async(locator,n,saved=false)=>{
+    await locator.waitFor();
+    await p.waitForFunction(({label,n,saved})=>{
+      const root=label?document.querySelector('[aria-label="'+label+'"]'):document.querySelector('[role="dialog"]');
+      const el=root?.querySelector('[role="slider"]');
+      return el?.getAttribute('aria-valuenow')===String(n)&&el.getAttribute('aria-disabled')==='false'&&(!saved||!el.getAttribute('aria-valuetext').includes('not saved'));
+    },{label:await locator.evaluate(el=>el.closest('[role="group"]')?.getAttribute('aria-label')??null),n,saved});
+  };
+  const setSlider=async(locator,n,live=false)=>{
     await locator.waitFor();
     const current=Number(await locator.getAttribute('aria-valuenow'));
-    if(current===n){await locator.press('Enter');return;}
+    if(current===n){await locator.press('Enter');await waitSlider(locator,n,live);return;}
     const delta=n-current, key=delta>0?'ArrowRight':'ArrowLeft';
-    for(let i=0;i<Math.abs(delta);i++)await locator.press(key);
+    for(let i=0;i<Math.abs(delta);i++){
+      await locator.press(key);
+      await waitSlider(locator,current+(i+1)*Math.sign(delta),live);
+    }
   };
   const youSlider=you.getByRole('slider',{name:'Gross score'});
   const gusSlider=gus.getByRole('slider',{name:'Gross score'});
   if(await youSlider.getAttribute('aria-valuenow')!=='4')throw Error('Slider must default to par');
   if(!(await youSlider.getAttribute('aria-valuetext')).includes('not saved'))throw Error('Par default must not save');
   await youSlider.click();
+  await waitSlider(youSlider,4,true);
+  await gusSlider.scrollIntoViewIfNeeded();
   const bb=await gusSlider.boundingBox();
   await p.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2);
   await p.mouse.down();await p.mouse.move(bb.x+bb.width/2+32,bb.y+bb.height/2,{steps:5});await p.mouse.up();
-  await p.waitForFunction(()=>document.querySelector('[aria-label="Score for Gus"] [role="slider"]')?.getAttribute('aria-valuenow')==='5');
+  await waitSlider(gusSlider,5,true);
   if(!p.url().endsWith('/hole/1'))throw Error('Scrub navigated to another hole');
   await p.getByRole('group', { name: 'Score for You' }).locator('xpath=..').getByRole('button', { name: '2', exact: true }).click();
   await p.screenshot({ path: `${S}/2-hole1.png`, fullPage: true });
   await p.getByRole('button', { name: /Hole 2 ›/ }).click();
-  await setSlider(you.getByRole('slider',{name:'Gross score'}),3);
+  await setSlider(you.getByRole('slider',{name:'Gross score'}),3,true);
   await gus.getByRole('button', { name: 'More' }).click();
   await p.getByRole('dialog').getByLabel(/Or type/).fill('11');
   await p.getByRole('dialog').getByRole('button', { name: 'Use 11' }).click();
@@ -83,6 +96,7 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.screenshot({ path: `${S}/3-hole2.png`, fullPage: true });
   await p.getByRole('link', { name: 'Card' }).click(); await p.locator('table.sc').waitFor();
   await p.locator('table.scorecard tr.game').first().waitFor();
+  for(const [name,hole,score] of [['You',1,4],['Gus',1,5],['You',2,3],['Gus',2,11]]) await p.getByRole('button',{name:new RegExp('^Edit '+name+', Hole '+hole+': '+score+'(?:\\b|$)')}).waitFor();
   // Direct card entry edits in place, then advances to next missing golfer and hole.
   await p.getByRole('button',{name:/^Edit You, Hole 3: no score/}).click();
   const cardScore=async(name,hole,n,saveLabel='Save & next')=>{

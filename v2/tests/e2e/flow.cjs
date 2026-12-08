@@ -68,6 +68,20 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.screenshot({ path: `${S}/3-hole2.png`, fullPage: true });
   await p.getByRole('link', { name: 'Card' }).click(); await p.locator('table.sc').waitFor();
   await p.locator('table.scorecard tr.game').first().waitFor();
+  // Direct card entry edits in place, then advances to next missing golfer and hole.
+  await p.getByRole('button',{name:/^Edit You, Hole 3: no score/}).click();
+  await p.getByRole('dialog',{name:'You · Hole 3'}).getByRole('button',{name:'4',exact:true}).click();
+  await p.getByRole('dialog',{name:'Gus · Hole 3'}).getByRole('button',{name:'5',exact:true}).click();
+  await p.getByRole('dialog',{name:'You · Hole 4'}).getByRole('button',{name:'Close',exact:true}).click();
+  await p.getByRole('button',{name:/^Edit You, Hole 3: 4/}).waitFor();
+  await p.getByRole('button',{name:/^Edit Gus, Hole 3: 5/}).waitFor();
+  await p.getByRole('button',{name:/^Edit Gus, Hole 3: 5/}).click();
+  await p.getByRole('dialog',{name:'Gus · Hole 3'}).getByRole('button',{name:'6',exact:true}).click();
+  await p.getByRole('dialog').waitFor({state:'hidden'});
+  await p.getByRole('button',{name:/^Edit Gus, Hole 3: 6/}).waitFor();
+  await p.getByRole('button',{name:/^Skins hole 3:/}).waitFor();
+  if(!p.url().endsWith('/card'))throw Error('Direct entry left Card');
+  await p.screenshot({path:`${S}/4-direct-card.png`,fullPage:true});
   await p.getByRole('button',{name:/^Skins hole 1:/}).waitFor();
   await p.getByRole('button',{name:/^Match hole 1:/}).click();
   await p.getByRole('dialog').getByRole('button',{name:'Close'}).click();
@@ -76,6 +90,24 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.screenshot({ path: `${S}/4-card.png`, fullPage: true });
   await p.getByRole('link', { name: 'Games', exact: true }).click();
   console.log('games:', (await p.locator('details').first().innerText()).replace(/\n/g, ' | '));
+  // Snake scoped to the next three holes. A direct score entry must ask for putts.
+  await p.getByRole('button',{name:'Add a game',exact:true}).click();
+  await p.getByLabel('Find a game').fill('Snake');
+  await p.getByRole('button',{name:'Choose Snake',exact:true}).click();
+  await p.getByRole('dialog',{name:'Snake'}).getByLabel('Which holes').selectOption('next3');
+  await p.getByRole('button',{name:'Add Snake',exact:true}).click();
+  await p.getByRole('link',{name:'Card',exact:true}).click();
+  for (const hole of [4,5,6]) for(const golfer of ['You','Gus']){
+    const d=p.getByRole('dialog',{name:golfer+' · Hole '+hole});
+    if(hole===4&&golfer==='You')await p.getByRole('button',{name:/^Edit You, Hole 4: no score, putts required/}).click();
+    await d.getByRole('group',{name:'Gross score',exact:true}).getByRole('button',{name:'5',exact:true}).click();
+    await d.getByRole('button',{name:'Save & next',exact:true}).waitFor();
+    if(!await d.getByRole('button',{name:'Save & next',exact:true}).isDisabled())throw Error('Snake saved without putts');
+    await d.getByRole('group',{name:'Putts',exact:true}).getByRole('button',{name:golfer==='You'?'3':'2',exact:true}).click();
+    await d.getByRole('button',{name:'Save & next',exact:true}).click();
+  }
+  await p.getByRole('dialog',{name:'You · Hole 7'}).getByRole('button',{name:'Close',exact:true}).click();
+  await p.getByRole('button',{name:/^Snake hole 6:/}).waitFor();
   await p.getByRole('link', { name: 'Standings' }).click();
   await p.screenshot({ path: `${S}/5-standings.png`, fullPage: true });
   await p.getByRole('link', { name: 'Finish' }).click();

@@ -6,6 +6,8 @@ import { GameSheet } from '../components/GameSheet';
 import { Empty, Sheet, Top } from '../components/ui';
 import type { RoundCommand } from '../data/backend';
 import { gameCardRows, gameRowTotal, pointsLine } from '../domain/games/cardRow';
+import { cardCanEdit, firstCardEntry, nextCardEntry, type CardEntry } from '../domain/round/cardEntry';
+import { CardEntrySheet } from '../components/CardEntrySheet';
 import { formatById } from '../domain/games/registry';
 import { wolfForHole } from '../domain/games/formats';
 import { nextHoleIndex } from '../domain/games/scope';
@@ -79,7 +81,7 @@ export function RoundScreen({ id, tab, arg, basePath, guestPid }: { id: string; 
       <nav className="rtabs" aria-label="Round">{tabs.map(([k, t]) => <a key={k} href={`${base}/${k}`} aria-current={tab === k ? 'page' : undefined}>{t}</a>)}</nav>
       {r.status !== 'in_progress' && tab !== 'finish' && <p className="small muted">This round is {r.status === 'finished' ? 'finished' : 'deleted'}. Scores are read-only.</p>}
       {tab === 'hole' && <HoleTab r={r} meId={me.id} n={arg ? Number(arg) : null} send={send} results={results} />}
-      {tab === 'card' && <CardTab r={r} />}
+      {tab === 'card' && <CardTab r={r} meId={me.id} send={send} />}
       {tab === 'card' && !guest && <ScanCard r={r} meId={me.id} send={send} />}
       {tab === 'card' && !guest && <GuestCards r={r} />}
       {tab === 'games' && <GamesTab r={r} meId={me.id} send={send} results={results} />}
@@ -277,12 +279,21 @@ function Decision({ r, g, res, meId, send }: { r: Round; g: Round['games'][numbe
 /** The scorecard. readOnly: for someone following the round (no links into scoring). */
 export function ScoreCard({ r, readOnly = false }: { r: Round; readOnly?: boolean }) { return <CardTab r={r} readOnly={readOnly} />; }
 
-function CardTab({ r, readOnly = false }: { r: Round; readOnly?: boolean }) {
+function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boolean; meId?: string; send?: Send }) {
+  const guest = useContext(GuestPid);
+  const [entry,setEntry]=useState<CardEntry|null>(null);
+  const closeEntry=useCallback(()=>setEntry(null),[]);
+  const editable=(pid:string)=>!readOnly&&!!send&&meId!==undefined&&cardCanEdit(r,meId,guest,pid);
+  const hasEditable=r.participants.some(p=>editable(p.id));
   const base = useContext(Base);
   const cur = nextHole(r).id;
   const [cardScope,setCardScope]=useState<'front'|'back'|'all'>(()=>r.holes.findIndex(h=>h.id===cur)>=9?'back':'front');
   const [cell,setCell]=useState<{title:string;detail:string}|null>(null);
   const closeCell=useCallback(()=>setCell(null),[]);
+  const openEntry=(e:CardEntry)=>{ if(r.holes.length===18&&cardScope!=='all')setCardScope(r.holes.findIndex(h=>h.id===e.holeId)>=9?'back':'front');setEntry(e); };
+  const startEntry=meId!==undefined&&hasEditable?firstCardEntry(r,meId,guest):null;
+  const activePlayer=entry?r.participants.find(p=>p.id===entry.pid):null;
+  const activeHole=entry?r.holes.find(h=>h.id===entry.holeId):null;
   const groups: Array<{ label: string; holes: HoleSpec[] } | null> = r.holes.length === 18
     ? [{ label: 'Out', holes: r.holes.slice(0, 9) }, { label: 'In', holes: r.holes.slice(9) }]
     : [{ label: 'Tot', holes: r.holes }];
@@ -303,6 +314,7 @@ function CardTab({ r, readOnly = false }: { r: Round; readOnly?: boolean }) {
   return (
     <>
       {r.holes.length===18&&<div className="picker-tabs" role="group" aria-label="Scorecard holes">{([['front','Front 9'],['back','Back 9'],['all','All 18']] as const).map(([id,label])=><button key={id} aria-pressed={cardScope===id} onClick={()=>setCardScope(id)}>{label}</button>)}</div>}
+      {hasEditable&&<div className="card-entry-tools"><span className="small muted">Tap any editable score</span>{startEntry&&<button type="button" className="btn quiet" onClick={()=>openEntry(startEntry)}>Enter scores ›</button>}</div>}
       <div className="cardwrap">
         <table className="sc scorecard">
           <caption className="label" style={{ textAlign: 'left', padding: '0 0 6px' }}>Scorecard</caption>
@@ -320,10 +332,12 @@ function CardTab({ r, readOnly = false }: { r: Round; readOnly?: boolean }) {
                     if (c.kind === 'tot') return <td key={i} className="tot">{partial(p.id, c.holes)}</td>;
                     const g = grossAt(r, p.id, c.h.id);
                     const mk = g != null && !r.unresolved.includes(c.h.id) ? markOf(g, c.h.par) : null;
-                    const label = `Hole ${c.h.number}: ${g ?? 'no score'}${mk && mk !== 'par' ? `, ${mk}` : ''}`;
+                    const required=requiresPutts(r,p.id,c.h.id);
+                    const missingPutts=required&&r.scores[p.id]?.[c.h.id]?.putts==null;
+                    const label = `Hole ${c.h.number}: ${g ?? 'no score'}${mk && mk !== 'par' ? `, ${mk}` : ''}${missingPutts?', putts required':''}`;
                     const inner = <><span className={`mk ${mk ?? ''}`}>{g ?? '–'}</span>{(st?.[c.h.id] ?? 0) > 0 && <sup className="dots" aria-hidden="true">•</sup>}</>;
                     return <td key={i} className={c.h.id === cur && r.status === 'in_progress' ? 'cur' : ''}>
-                      {readOnly ? <span aria-label={label}>{inner}</span> : <a href={`#${base}/hole/${c.h.number}`} style={{ color: 'inherit', textDecoration: 'none' }} aria-label={label}>{inner}</a>}
+                      {editable(p.id)?<button type="button" className="card-score-entry" aria-label={`Edit ${p.name}, ${label}`} onClick={()=>openEntry({pid:p.id,holeId:c.h.id})}>{inner}{missingPutts&&<span className="card-putts-required" aria-hidden="true">*</span>}</button>:<span aria-label={label}>{inner}</span>}
                     </td>;
                   })}
                   <td className="num">{toParText(sum.toPar)}</td>
@@ -343,8 +357,18 @@ function CardTab({ r, readOnly = false }: { r: Round; readOnly?: boolean }) {
           </tbody>
         </table>
       </div>
+      {entry&&activePlayer&&activeHole&&meId!==undefined&&send&&editable(entry.pid)&&<CardEntrySheet key={entry.pid+':'+entry.holeId} player={activePlayer} hole={activeHole} score={r.scores[entry.pid]?.[entry.holeId]} requiredPutts={requiresPutts(r,entry.pid,entry.holeId)} onClose={closeEntry}
+        holeLink={`#${base}/hole/${activeHole.number}`}
+        onSave={async(patch,advance)=>{
+          const ok=await send({type:'score',requestId:newId(),participantId:entry.pid,holeId:entry.holeId,patch,at:nowIso()});
+          if(!ok)return false;
+          // The current cell was just saved; find the next missing writable cell, never overwrite another card.
+          const next=advance?nextCardEntry(r,meId,guest,entry):null;
+          if(next)openEntry(next);else closeEntry();
+          return true;
+        }}/>}
       {cell&&<Sheet title={cell.title} onClose={closeCell}><p>{cell.detail}</p></Sheet>}
-      <p className="small muted">Circles are under par, squares over par. A dot is a handicap stroke.{readOnly ? '' : ' Tap a score to change it.'}</p>
+      <p className="small muted">Circles are under par, squares over par. A dot is a handicap stroke.{hasEditable ? ' Tap a score to enter or change it. An asterisk means putts are required.' : ''}</p>
       {games.length > 0 && (
         <section className="card" aria-label="Games on this round">
           <div className="label">Games</div>

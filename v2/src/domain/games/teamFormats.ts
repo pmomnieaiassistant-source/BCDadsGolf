@@ -95,10 +95,12 @@ export const sixes: GameFormat<SixesSettings> = {
     const st = strokesFor(ctx.players, ctx.holes, settings.allowancePct, settings.net, true);
     const points = zeroPoints(ctx.players), lines: HoleLine[] = [];
     const parts: string[] = [];
+    const matches: {teams:Pairs;state:ReturnType<typeof progress>}[] = [];
     let done = 0, started = 0;
     rotations(ctx.players.map((p) => p.id)).forEach((pairs, i) => {
       const holes = ctx.holes.slice(i * 6, i * 6 + 6);
       const m = betterBall(inp, pairs, holes, st.perHole);
+      matches.push({teams:pairs,state:m});
       const names = [pairName(ctx.players, pairs[0]), pairName(ctx.players, pairs[1])] as const;
       for (const s of m.steps) { const h = holes.find((x) => x.id === s.key)!; lines.push({ holeId: h.id, number: h.number, text: s.winner === 'halve' ? 'Halved' : `${names[s.winner === 'A' ? 0 : 1]} win` }); }
       const lead = m.lead > 0 ? 0 : m.lead < 0 ? 1 : null;
@@ -110,6 +112,6 @@ export const sixes: GameFormat<SixesSettings> = {
       } else if (m.played) parts.push(`Six ${i + 1}: ${lead === null ? 'all square' : `${names[lead]} ${statusLabel(m.lead)}`} through ${m.played}`);
     });
     const status = done === 3 ? 'complete' : started ? 'in_progress' : 'not_started';
-    return { status, headline: parts.length ? parts[parts.length - 1]! : 'Not started', points, lines, needs: null, detail: { parts } };
+    return { status, headline: parts.length ? parts[parts.length - 1]! : 'Not started', points, lines, needs: null, detail: { parts, matches } };
   },
 };

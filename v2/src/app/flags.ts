@@ -8,6 +8,7 @@ export const FLAGS = {
   tournaments: true, // switched on by the owner, 2026-12-04 (table added, compete deployed)
   championships: true, // switched on by the owner, 2026-12-04
   ghostExtraStrokes: false, // agreed extra strokes for a ghost: needs migration 20270101100000 on the live database first
+  classicGames: true, // owner approved coordinated round release 2026-12-08; requires server registry and compatible compete deployment
   newGames: true, // four-ball and Sixes: switched on by the owner, 2026-12-06 (the server's switch: 20270101203000)
   feed: true, // the club's rounds, live and finished, with Follow live: switched on by the owner, 2026-12-06
   journalAI: true, // Read my notes on the Notes tab; shows only while the server switch ai_notes is on for the golfer

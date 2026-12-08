@@ -1,5 +1,5 @@
 // Round setup as one short progressive page: course, players, games, review. The draft stays on this phone until Tee off.
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { localZone, newId, nowIso, today, useApi, useLoad } from '../app/backend';
 import { go } from '../app/router';
 import { GameSheet, type NewGame } from '../components/GameSheet';
@@ -18,6 +18,19 @@ import { checkDraft, type RoundDraft } from '../domain/round/round';
 import { ghostCourseHandicap, ghostLabel, type GhostSource, type LiveCard } from '../domain/ghost/ghost';
 import { GhostSheet } from '../components/GhostSheet';
 import { FLAGS } from '../app/flags';
+import './round-setup.css';
+import '../components/game-picker.css';
+
+type SetupEditor = 'course' | 'tees' | 'holes' | 'date' | 'players' | 'games' | 'par';
+function SetupRow({ label, value, onClick, disabled = false }: { label: string; value: ReactNode; onClick?: () => void; disabled?: boolean }) {
+  const contents = <><span className="setup-row-label">{label}</span><span className="setup-row-value">{value}</span>{onClick && !disabled && <span className="setup-chevron" aria-hidden="true">›</span>}</>;
+  return onClick ? <button type="button" className="setup-row" disabled={disabled} onClick={onClick}>{contents}</button> : <div className="setup-row">{contents}</div>;
+}
+const dateLabel = (value: string) => {
+  if (value === today()) return 'Today';
+  const date = new Date(value + 'T12:00:00');
+  return Number.isNaN(date.getTime()) ? value || 'Choose date' : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+};
 
 interface DraftPlayer { id: string; kind: 'member' | 'guest' | 'ghost'; name: string; memberId: string | null; index: number | null; ghost?: GhostSource; /** a golfer from a scheduled match */ ref?: string }
 interface Draft { id: string; courseId: string | null; teeId: string | null; scope: Scope; playDate: string; players: DraftPlayer[]; games: Array<NewGame & { id: string }>; parChoices: Record<string, number>; /** the scheduled match's own game */ planGameId?: string }
@@ -30,7 +43,7 @@ const save = (memberId: string, d: Draft | null, plan?: string) => { try { if (d
 /** Remove every saved setup on this phone (sign-out). */
 /** On sign-out: saved round setups, and AI readings kept on this phone (src/components/AiReadings.tsx). */
 export function clearSetups() {
-  try { for (const k of Object.keys(localStorage)) if (k === SETUP_KEY || k.startsWith(`${SETUP_KEY}:`) || k.startsWith('press2.ai:')) localStorage.removeItem(k); } catch { /* nothing kept */ }
+  try { for (const k of Object.keys(localStorage)) if (k === SETUP_KEY || k.startsWith(`${SETUP_KEY}:`) || k.startsWith('press2.ai:') || k.startsWith('press2.player-picker:')) localStorage.removeItem(k); } catch { /* nothing kept */ }
 }
 
 export const layoutOf = (c: Course, teeId: string): LayoutSnapshot => {
@@ -59,6 +72,8 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
   const [d, setD] = useState<Draft>(() => fresh(load(me.id, pk)) ?? (plan ? draftFromPlan(plan, me) : null) ?? { id: newId(), courseId: null, teeId: null, scope: 'all', playDate: today(), players: [{ id: newId(), kind: 'member', name: me.name, memberId: me.id, index: me.index }], games: [], parChoices: {} });
   const courseHistory = useCourseHistory();
   const [prefilled, setPrefilled] = useState(false);
+  const [editor, setEditor] = useState<SetupEditor | null>(null);
+  const closeEditor = useCallback(() => setEditor(null), []);
   useEffect(() => {
     if (!initialCourseId || plan || prefilled || !courses.data || courseHistory.loading) return;
     const c = courses.data.find(x => x.id === initialCourseId && x.tees.length > 0);
@@ -88,7 +103,22 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
     if (c && t) setD((x) => (x.courseId === c.id && x.teeId === t.tee.teeId ? x : { ...x, courseId: c.id, teeId: t.tee.teeId, parChoices: {} }));
   }, [plan?.layoutId, courses.data]);
   const [adding2, setAdding2] = useState(false);
+  const [memberQuery, setMemberQuery] = useState('');
+  const [memberTab, setMemberTab] = useState<'recent'|'favorites'|'all'>('recent');
+  const [chosenMembers, setChosenMembers] = useState<string[]>([]);
+  const playerKey = 'press2.player-picker:' + me.id;
+  const [playerPrefs, setPlayerPrefs] = useState<{favorites:string[];recent:string[];guests:{name:string;index:number|null}[]}>(() => { try {
+    const v = JSON.parse(localStorage.getItem(playerKey) ?? '{}');
+    return { favorites: Array.isArray(v.favorites)?v.favorites.filter((x:unknown)=>typeof x==='string'):[], recent:Array.isArray(v.recent)?v.recent.filter((x:unknown)=>typeof x==='string'):[], guests:Array.isArray(v.guests)?v.guests.filter((x:any)=>x&&typeof x.name==='string'&&(x.index===null||isIndex(x.index))):[] };
+  } catch { return {favorites:[],recent:[],guests:[]}; } });
+  const savePlayerPrefs = (v: typeof playerPrefs) => { setPlayerPrefs(v); try { localStorage.setItem(playerKey,JSON.stringify(v)); } catch { /* session only */ } };
+  const availableMembers = (members.data ?? []).filter(m=>!d.players.some(p=>p.memberId===m.id)).sort((a,b)=>a.name.localeCompare(b.name));
+  const shownMembers = memberQuery.trim()?availableMembers.filter(m=>m.name.toLowerCase().includes(memberQuery.trim().toLowerCase())):memberTab==='favorites'?availableMembers.filter(m=>playerPrefs.favorites.includes(m.id)):memberTab==='recent'?availableMembers.filter(m=>playerPrefs.recent.includes(m.id)).sort((a,b)=>playerPrefs.recent.indexOf(a.id)-playerPrefs.recent.indexOf(b.id)):availableMembers;
   const [editGuest, setEditGuest] = useState<string | null>(null);
+  const closeGuest = useCallback(() => { setGuest(null); setGuestErr(null); setEditGuest(null); }, []);
+  const closeMember = useCallback(() => setAdding2(false), []);
+  const closeGame = useCallback(() => setAdding(false), []);
+  const closeGhost = useCallback(() => setGhosting(false), []);
   const [started, setStarted] = useState<{ id: string; problem: string } | null>(null);
   // One round at a time: a round you keep score for that is still going has to be finished or deleted first.
   const [goingTick, setGoingTick] = useState(0);
@@ -101,8 +131,9 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
   const blocking = (going.data ?? []).filter((x) => x.mine);
   const up = (p: Partial<Draft>) => setD((s) => ({ ...s, ...p }));
 
-  const course = courses.data?.find((c) => c.id === d.courseId) ?? null;
-  const layout = course ? layoutOf(course, d.teeId ?? course.tees[0]!.tee.teeId) : null;
+  const course = courses.data?.find((c) => c.id === d.courseId && c.tees.length > 0) ?? null;
+  const selectedTee = course?.tees.find(t => t.tee.teeId === d.teeId) ?? course?.tees[0];
+  const layout = course && selectedTee ? layoutOf(course, selectedTee.tee.teeId) : null;
   const holes = layout ? selectScope(layout.holes, layout.holes.length === 9 ? 'all' : d.scope) : [];
   const slash = holes.filter((h) => h.altPar);
   const played = (() => { try { return applyParChoices(holes, d.parChoices).holes; } catch { return holes; } })();
@@ -140,6 +171,22 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
     return c == null ? null : c + (p.ghost.strokes ?? 0);
   };
   const gamePlayers = d.players.map((p) => ({ id: p.id, name: p.name, kind: p.kind, courseHandicap: chOf(p) }));
+  const scopeLabel = layout?.holes.length === 9 ? '9 holes' : d.scope === 'front' ? 'Front 9' : d.scope === 'back' ? 'Back 9' : '18 holes';
+  const fixedLayout = !!plan?.layoutId;
+  const fixedLayoutReady = !fixedLayout || layout?.layoutId === plan?.layoutId;
+  const prefillPending = !!initialCourseId && !plan && !prefilled && !courses.error;
+  const canStart = !!roundDraft && fixedLayoutReady && !prefillPending && !started && !busy && !problems.length && !blocking.length;
+  const chooseCourse = (c: Course, teeId: string | null) => {
+    up({ courseId: c.id, teeId: c.id === d.courseId ? selectedTee?.tee.teeId ?? teeId : teeId, parChoices: c.id === d.courseId ? d.parChoices : {} });
+    closeEditor();
+  };
+  const addPlayer = (kind: 'member' | 'guest' | 'ghost') => {
+    closeEditor();
+    if (kind === 'member') { setChosenMembers([]); setMemberQuery(''); setMemberTab(playerPrefs.recent.length?'recent':'all'); setAdding2(true); }
+    else if (kind === 'guest') { setEditGuest(null); setGuestErr(null); setGuest({ name: '', index: '' }); }
+    else setGhosting(true);
+  };
+  const openGame = () => { closeEditor(); setAdding(true); };
 
   const addGuest = () => {
     if (!guest) return;
@@ -158,11 +205,14 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
   };
 
   const teeOff = async () => {
-    if (!roundDraft || problems.length || blocking.length) return;
+    if (!roundDraft || !canStart) return;
     setBusy(true); setErr(null);
     try {
       const r = await api.startRound({ ...roundDraft, createdAt: nowIso() });
       save(me.id, null, pk);
+      const recent = [...new Set([...d.players.flatMap(p=>p.memberId&&p.memberId!==me.id?[p.memberId]:[]),...playerPrefs.recent])].slice(0,20);
+      const guests = [...d.players.filter(p=>p.kind==='guest'&&!p.ref).map(p=>({name:p.name,index:p.index})),...playerPrefs.guests].filter((p,i,all)=>all.findIndex(x=>x.name.toLowerCase()===p.name.toLowerCase())===i).slice(0,12);
+      savePlayerPrefs({...playerPrefs,recent,guests});
       if (plan && schedule) {
         try { await schedule.started(plan, r.id, Object.fromEntries(d.players.filter((p) => p.ref).map((p) => [p.ref!, p.id]))); }
         catch (e) { setStarted({ id: r.id, problem: (e as Error).message }); setBusy(false); return; }
@@ -173,7 +223,7 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
 
 
   return (
-    <main>
+    <main className="round-setup">
       <Top back="#/play" title={plan ? 'Play your match' : 'New round'} ctx={plan?.title} right={<button className="link" onClick={() => { save(me.id, null, pk); go('/play'); }}>Discard</button>} />
       {plan && <div className="card"><div className="label">{plan.source.kind === 'tour' ? 'Tournament match' : 'Challenge, played together'}</div><div className="title">{plan.detail}</div>
         <p className="small muted" style={{ marginBottom: 0 }}>{plan.layoutId ? 'The course and tees are set by the terms. ' : 'Pick the course and tees. '}When you tee off, this round {plan.source.kind === 'tour' ? 'scores the match: the result goes to the tournament when it is decided' : 'counts for the challenge for both of you'}.</p></div>}
@@ -196,90 +246,94 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
       ))}
       {goingMenu && <RoundMenu item={goingMenu} onClose={() => setGoingMenu(null)} onDeleted={() => { setGoingMenu(null); setGoingTick((n) => n + 1); }} />}
 
-      <h2>Course</h2>
-      {!course ? (
-        <>
-          {plan?.layoutId ? <p className="small muted">{courses.error ?? (courses.loading ? "Loading the course and tees fixed by the match terms…" : "The course and tees fixed by this match are not available. Return to Play and check the match terms.")}</p> :
-            <CourseSelector key={me.id} courses={courses.data ?? []} history={courseHistory.data ?? []} loading={courses.loading} error={courses.error} selectableOnly onSelect={(c, teeId) => up({ courseId: c.id, teeId, parChoices: {} })} />}
-        </>
-      ) : (
-        <div className={`card${probs('course').length ? ' has-problem' : ''}`}>
-          <div className="row" style={{ minHeight: 0, padding: 0 }}><div className="grow title">{course.name}</div>{!plan?.layoutId && <button className="link" onClick={() => up({ courseId: null, parChoices: {} })}>Change</button>}</div>
-          {!plan?.layoutId && course.tees.length > 1 && <><div className="label" style={{ margin: '10px 0 6px' }}>Tees</div><Seg label="Tees" value={d.teeId ?? course.tees[0]!.tee.teeId} onChange={(v) => { if (!plan?.layoutId) up({ teeId: v }); }} options={course.tees.map((t) => [t.tee.teeId, t.tee.name])} /></>}
-          {layout && <p className="small muted num" style={{ margin: '8px 0' }}>{!layout.tee || !rated ? 'No rating: handicaps will not apply.'
-            : twoWayOpen && layout.tee.long ? `${layout.tee.name}: rating ${layout.tee.rating.toFixed(1)}, slope ${layout.tee.slope} as a par ${layout.tee.par}; ${layout.tee.long.rating.toFixed(1)}, slope ${layout.tee.long.slope} as a par ${layout.tee.long.par}`
-            : `${layout.tee.name}: rating ${rated.rating.toFixed(1)}, slope ${rated.slope}, par ${rated.par}`}</p>}
-          {layout?.holes.length === 18 && <><div className="label" style={{ margin: '10px 0 6px' }}>Holes</div><Seg label="Holes" value={d.scope} onChange={(v) => up({ scope: v, parChoices: {} })} options={[['all', 'All 18'], ['front', 'Front 9'], ['back', 'Back 9']]} /></>}
-          {slash.map((h) => (
-            <div key={h.id} style={{ marginTop: 10 }}>
-              <div className="label" style={{ marginBottom: 6 }}>Hole {h.number} plays as</div>
-              <Seg label={`Hole ${h.number} par`} value={String(d.parChoices[h.id] ?? 'unknown')} onChange={(v) => { const pc = { ...d.parChoices }; if (v === 'unknown') delete pc[h.id]; else pc[h.id] = Number(v); up({ parChoices: pc }); }}
-                options={layout?.tee?.long ? [[String(h.par), `Par ${h.par}`], [String(h.altPar), `Par ${h.altPar}`]] : [[String(h.par), `Par ${h.par}`], [String(h.altPar), `Par ${h.altPar}`], ['unknown', 'Don’t know']]} />
-              {layout?.tee?.long && <p className="small muted" style={{ margin: '6px 0 0' }}>Check the sign at the course. It changes the rating, so the handicaps follow it.</p>}
-            </div>
-          ))}
-          <label className="field"><span>Date</span><input type="date" value={d.playDate} onChange={(e) => up({ playDate: e.target.value })} /></label>
-        </div>
-      )}
-      {probs('course').map((p) => <p key={p.message} className="problem">{p.message}</p>)}
+      <section className="setup-section" aria-label="Course and round details">
+        <h2 className="setup-heading">Course</h2>
+        <SetupRow label="Course" value={course?.name ?? (courses.loading || prefillPending ? 'Loading…' : 'Choose course')} onClick={!fixedLayout ? () => setEditor('course') : undefined} disabled={prefillPending} />
+        {fixedLayout && !fixedLayoutReady && <p className="problem">{courses.error ?? (courses.loading ? 'Loading the match course…' : 'The course and tees fixed by this match are unavailable.')}</p>}
+        <SetupRow label="Tees" value={selectedTee?.tee.name ?? '—'} onClick={course && !fixedLayout ? () => setEditor('tees') : undefined} />
+        <SetupRow label="Holes" value={scopeLabel} onClick={layout?.holes.length === 18 ? () => setEditor('holes') : undefined} />
+        <SetupRow label="Date" value={dateLabel(d.playDate)} onClick={() => setEditor('date')} />
+        {slash.length > 0 && <SetupRow label="Alternate par" value={twoWayOpen ? 'Choose par' : slash.map(h => `Hole ${h.number}: ${d.parChoices[h.id] ?? 'Not set'}`).join(' · ')} onClick={() => setEditor('par')} />}
+        {layout && !rated && <p className="small muted setup-note">No course rating — handicaps will not apply.</p>}
+        {probs('course').filter(p => course || p.message !== 'Pick a course.').map(p => <p key={p.message} className="problem">{p.message}</p>)}
+      </section>
 
-      <h2>Players</h2>
-      <ul className={`list card${probs('players').length ? ' has-problem' : ''}`} style={{ padding: '0 14px' }}>
-        {d.players.map((p) => (
-          <li key={p.id} className="row">
-            <div className="grow"><div className="title">{p.name}</div><div className="small muted num">{p.kind === 'guest' ? 'Guest · ' : p.kind === 'ghost' ? (p.ghost?.sim ? 'Made-up golfer · ' : 'Ghost · ') : ''}{p.ghost?.course ? `${p.ghost.course} · ` : ''}{p.index === null ? 'No handicap' : `Index ${indexLabel(p.index)}`}{layout && chOf(p) !== null ? ` · plays off ${chOf(p)}` : ''}</div></div>
-            {p.kind === 'guest' && <button className="link" onClick={() => { setEditGuest(p.id); setGuest({ name: p.name, index: p.index === null ? '' : p.index < 0 ? `+${-p.index}` : String(p.index) }); }}>Change</button>}
-            {p.memberId !== me.id && !p.ref && <button className="link" onClick={() => up({ players: d.players.filter((x) => x.id !== p.id), games: d.games.filter((g) => !g.playerIds.includes(p.id)) })}>Remove</button>}
-          </li>
-        ))}
-      </ul>
-      {probs('players').map((p) => <p key={p.message} className="problem">{p.message}</p>)}
-      {guest ? (
-        <div className="card">
-          <label className="field"><span>Guest’s name</span><input value={guest.name} disabled={!!d.players.find((p) => p.id === editGuest)?.ref} onChange={(e) => setGuest({ ...guest, name: e.target.value })} maxLength={40} /></label>
-          <label className="field"><span>Handicap index (optional)</span><input value={guest.index} inputMode="decimal" placeholder="e.g. 12.4" onChange={(e) => setGuest({ ...guest, index: e.target.value })} /></label>
-          {guestErr && <p className="problem">{guestErr}</p>}
-          <div className="btns"><button className="btn primary" onClick={addGuest}>{editGuest ? 'Save' : 'Add guest'}</button><button className="btn quiet" onClick={() => { setGuest(null); setGuestErr(null); setEditGuest(null); }}>Cancel</button></div>
-          <p className="small muted">A guest is only on this round. No email, no account.</p>
+      <section className="setup-section" aria-label="Players">
+        <div className="setup-section-head"><h2 className="setup-heading">Players <span className="setup-count">{d.players.length}</span></h2><button type="button" className="setup-link" onClick={() => setEditor('players')}>{d.players.length < 8 ? '+ Add / edit' : 'Edit'}</button></div>
+        <div className="setup-player-strip">
+          {d.players.map(p => <button type="button" key={p.id} className="setup-person" onClick={() => setEditor('players')} aria-label={`Manage player ${p.name}`}><span className="setup-avatar" aria-hidden="true">{p.kind === 'ghost' ? 'G' : p.name.trim().charAt(0).toUpperCase() || '?'}</span><span className="setup-person-name">{p.memberId === me.id ? 'You' : p.name}</span>{layout && chOf(p) !== null && <span className="setup-person-index">{chOf(p)} strokes</span>}</button>)}
         </div>
-      ) : d.players.length < 8 && <div className="btns">
-        {members.data && members.data.some((m) => !d.players.some((p) => p.memberId === m.id)) && <button className="btn quiet" onClick={() => setAdding2(true)}>Add a club member</button>}
-        <button className="btn quiet" onClick={() => setGuest({ name: '', index: '' })}>Add a guest</button>
-        {(FLAGS.ghostPlay || import.meta.env.DEV) && api.ghostPool && <button className="btn quiet" disabled={!layout} onClick={() => setGhosting(true)}>Add a ghost</button>}
-      </div>}
-      {ghosting && !ghostPool.data && !ghostPool.error && <p className="small muted" role="status">Finding your rounds…</p>}
-      {ghosting && live && ghostPool.data && <GhostSheet pool={ghostPool.data} me={me.id} myIndex={me.index} live={live} seed={d.id} playDate={d.playDate} onClose={() => setGhosting(false)}
+        {probs('players').map(p => <p key={p.message} className="problem">{p.message}</p>)}
+      </section>
+      <section className="setup-section" aria-label="Games">
+        <div className="setup-section-head"><h2 className="setup-heading">Games <span className="setup-count">{d.games.length + (planGame ? 1 : 0)}</span></h2><button type="button" className="setup-link" disabled={!layout} onClick={openGame}>+ Add a game</button></div>
+        {planGame && <SetupRow label={formatById(planGame.formatId)?.name ?? 'Match'} value="Scheduled match" />}
+        {d.games.map(g => <SetupRow key={g.id} label={formatById(g.formatId)?.name ?? 'Game'} value={`${g.holeIds?.length ?? holes.length} holes`} onClick={() => setEditor('games')} />)}
+        {!planGame && !d.games.length && <p className="small muted setup-note">Optional</p>}
+        {probs('games').map(p => <p key={p.message} className="problem">{p.message}</p>)}
+      </section>
+
+      {editor === 'course' && <Sheet title="Choose course" onClose={closeEditor}><CourseSelector key={me.id} courses={courses.data ?? []} history={courseHistory.data ?? []} loading={courses.loading} error={courses.error} selectableOnly onSelect={chooseCourse} /></Sheet>}
+      {editor === 'tees' && course && <Sheet title="Choose tees" onClose={closeEditor}>
+        <ul className="list">{course.tees.map(t => <li key={t.tee.teeId}><button type="button" className="setup-choice" aria-pressed={selectedTee?.tee.teeId === t.tee.teeId} onClick={() => { up({ teeId: t.tee.teeId, parChoices: {} }); closeEditor(); }}><span className="grow"><b>{t.tee.name}</b><span className="small muted">{t.unrated ? 'Unrated' : `Rating ${t.tee.rating.toFixed(1)} · slope ${t.tee.slope} · par ${t.tee.par}`}</span></span>{selectedTee?.tee.teeId === t.tee.teeId && <span aria-hidden="true">✓</span>}</button></li>)}</ul>
+        {twoWayOpen && <p className="small muted">Set the alternate par to confirm the rating.</p>}
+      </Sheet>}
+      {editor === 'holes' && <Sheet title="Choose holes" onClose={closeEditor}><Seg label="Holes" value={d.scope} onChange={v => { up({ scope: v, parChoices: {} }); closeEditor(); }} options={[['all', 'All 18'], ['front', 'Front 9'], ['back', 'Back 9']]} /></Sheet>}
+      {editor === 'date' && <Sheet title="Round date" onClose={closeEditor}><label className="field"><span>Date</span><input type="date" value={d.playDate} onChange={e => { if(e.target.value) up({ playDate: e.target.value }); }} /></label><button type="button" className="btn primary block" onClick={closeEditor}>Done</button></Sheet>}
+      {editor === 'par' && <Sheet title="Alternate par" onClose={closeEditor}>
+        {slash.map(h => <div key={h.id} className="setup-par-choice"><div className="label">Hole {h.number} plays as</div><Seg label={`Hole ${h.number} par`} value={String(d.parChoices[h.id] ?? 'unknown')} onChange={v => { const pc = { ...d.parChoices }; if(v === 'unknown') delete pc[h.id]; else pc[h.id] = Number(v); up({ parChoices: pc }); }} options={layout?.tee?.long ? [[String(h.par), `Par ${h.par}`], [String(h.altPar), `Par ${h.altPar}`]] : [[String(h.par), `Par ${h.par}`], [String(h.altPar), `Par ${h.altPar}`], ['unknown', 'Don’t know']]} /></div>)}
+        {layout?.tee?.long && <p className="small muted">Check the course sign. This changes the rating and handicap strokes.</p>}
+        {rated && <p className="small muted">Rating {rated.rating.toFixed(1)} · slope {rated.slope} · par {rated.par}</p>}
+        <button type="button" className="btn primary block" onClick={closeEditor}>Done</button>
+      </Sheet>}
+      {editor === 'players' && <Sheet title="Players" onClose={closeEditor}>
+        <ul className="list">
+          {d.players.map(p => <li key={p.id} className="row">
+            <div className="grow"><div className="title">{p.name}</div><div className="small muted num">{p.kind === 'guest' ? 'Guest · ' : p.kind === 'ghost' ? (p.ghost?.sim ? 'Made-up golfer · ' : 'Ghost · ') : ''}{p.ghost?.course ? `${p.ghost.course} · ` : ''}{p.index === null ? 'No handicap' : `Index ${indexLabel(p.index)}`}{layout && chOf(p) !== null ? ` · plays off ${chOf(p)}` : ''}</div></div>
+            {p.kind === 'guest' && <button className="link" onClick={() => { closeEditor(); setEditGuest(p.id); setGuestErr(null); setGuest({ name: p.name, index: p.index === null ? '' : p.index < 0 ? `+${-p.index}` : String(p.index) }); }}>Change</button>}
+            {p.memberId !== me.id && !p.ref && <button className="link" onClick={() => up({ players: d.players.filter(x => x.id !== p.id), games: d.games.filter(g => !g.playerIds.includes(p.id)) })}>Remove</button>}
+          </li>)}
+        </ul>
+        {d.players.length < 8 && <div className="setup-add-players">
+          {members.data && members.data.some(m => !d.players.some(p => p.memberId === m.id)) && <button className="btn quiet block" onClick={() => addPlayer('member')}>Add a club member</button>}
+          <button className="btn quiet block" onClick={() => addPlayer('guest')}>Add a guest</button>
+          {playerPrefs.guests.filter(g=>!d.players.some(p=>p.kind==='guest'&&p.name.toLowerCase()===g.name.toLowerCase())).length>0&&<details><summary className="small">Previous guests</summary><ul className="list">{playerPrefs.guests.filter(g=>!d.players.some(p=>p.kind==='guest'&&p.name.toLowerCase()===g.name.toLowerCase())).map(g=><li key={g.name}><button type="button" className="setup-choice" onClick={()=>{closeEditor();setEditGuest(null);setGuestErr(null);setGuest({name:g.name,index:g.index===null?'':indexLabel(g.index)});}}><span className="grow">{g.name}</span><span>+</span></button></li>)}</ul></details>}
+          {(FLAGS.ghostPlay || import.meta.env.DEV) && api.ghostPool && <button className="btn quiet block" disabled={!layout} onClick={() => addPlayer('ghost')}>Add a ghost</button>}
+        </div>}
+      </Sheet>}
+      {guest && <Sheet title={editGuest ? 'Edit guest' : 'Add a guest'} onClose={closeGuest}>
+          <label className="field"><span>Guest’s name</span><input value={guest.name} disabled={!!d.players.find(p => p.id === editGuest)?.ref} onChange={e => setGuest({ ...guest, name: e.target.value })} maxLength={40} /></label>
+          <label className="field"><span>Handicap index (optional)</span><input value={guest.index} inputMode="decimal" placeholder="e.g. 12.4" onChange={e => setGuest({ ...guest, index: e.target.value })} /></label>
+          {guestErr && <p className="problem">{guestErr}</p>}
+          <button className="btn primary block" onClick={addGuest}>{editGuest ? 'Save' : 'Add guest'}</button>
+          <p className="small muted">A guest is only on this round. No email, no account.</p>
+      </Sheet>}
+      {ghosting && (ghostPool.loading || (!ghostPool.data && !ghostPool.error)) && <Sheet title="Find a ghost" onClose={closeGhost}><p className="small muted" role="status">Finding your rounds…</p></Sheet>}
+      {ghosting && live && ghostPool.data && !ghostPool.loading && <GhostSheet pool={ghostPool.data} me={me.id} myIndex={me.index} live={live} seed={d.id} playDate={d.playDate} onClose={closeGhost}
         onAdd={(g) => { up({ players: [...d.players, { id: newId(), kind: 'ghost', name: !g.sim && g.ownerId === me.id ? `You · ${ghostLabel(g).split(' · ')[1]}` : ghostLabel(g), memberId: null, index: g.indexAtPlay, ghost: g }] }); setGhosting(false); }} />}
-      {ghosting && ghostPool.error && <p className="problem">{ghostPool.error}</p>}
+      {ghosting && ghostPool.error && !ghostPool.loading && <Sheet title="Find a ghost" onClose={closeGhost}><p className="problem">{ghostPool.error}</p></Sheet>}
 
       {adding2 && members.data && (
-        <Sheet title="Add a club member" onClose={() => setAdding2(false)}>
-          <ul className="list">{members.data.filter((m) => !d.players.some((p) => p.memberId === m.id)).map((m) => (
-            <li key={m.id}><button className="row" style={{ width: '100%', border: 0, background: 'none', textAlign: 'left' }} onClick={() => { up({ players: [...d.players, { id: newId(), kind: 'member', name: m.name, memberId: m.id, index: m.index }] }); setAdding2(false); }}>
-              <div className="grow"><div className="title">{m.name}</div><div className="small muted num">{m.index === null ? 'No handicap' : `Index ${indexLabel(m.index)}`}</div></div><span aria-hidden="true">+</span>
-            </button></li>))}</ul>
-          <p className="small muted">The round shows on their phone too, and counts in their own rounds.</p>
+        <Sheet title="Add a club member" onClose={closeMember}>
+          <label className="field"><input aria-label="Find a golfer" type="search" placeholder="Search golfers" value={memberQuery} onChange={e=>setMemberQuery(e.target.value)}/></label>
+          <div className="picker-tabs" role="group" aria-label="Golfer list">{([['recent','Recent'],['favorites','Favorites'],['all','A–Z']] as const).map(([id,label])=><button key={id} aria-pressed={memberTab===id&&!memberQuery.trim()} onClick={()=>{setMemberTab(id);setMemberQuery('');}}>{label}</button>)}</div>
+          <ul className="list">{shownMembers.map(m=><li className="picker-item" key={m.id}><button className="picker-select" aria-label={'Select '+m.name} aria-pressed={chosenMembers.includes(m.id)} disabled={!chosenMembers.includes(m.id)&&d.players.length+chosenMembers.length>=8} onClick={()=>setChosenMembers(s=>s.includes(m.id)?s.filter(id=>id!==m.id):[...s,m.id])}><span className="picker-name">{chosenMembers.includes(m.id)?'✓ ':''}{m.name}</span><span className="small muted">{m.index===null?'No handicap':'Index '+indexLabel(m.index)}</span></button><button className="picker-star" aria-label={(playerPrefs.favorites.includes(m.id)?'Remove favorite: ':'Favorite: ')+m.name} aria-pressed={playerPrefs.favorites.includes(m.id)} onClick={()=>savePlayerPrefs({...playerPrefs,favorites:playerPrefs.favorites.includes(m.id)?playerPrefs.favorites.filter(id=>id!==m.id):[...playerPrefs.favorites,m.id]})}>{playerPrefs.favorites.includes(m.id)?'★':'☆'}</button></li>)}</ul>
+          {!shownMembers.length&&<p className="small muted">No golfers here. Try A–Z or search.</p>}
+          <button className="btn primary block" disabled={!chosenMembers.length} onClick={()=>{const picked=availableMembers.filter(m=>chosenMembers.includes(m.id)).slice(0,8-d.players.length);up({players:[...d.players,...picked.map(m=>({id:newId(),kind:'member' as const,name:m.name,memberId:m.id,index:m.index}))]});closeMember();}}>Add {chosenMembers.length} {chosenMembers.length===1?'golfer':'golfers'}</button>
         </Sheet>
       )}
 
-      <h2>Games <span className="small muted">(optional)</span></h2>
-      {planGame && <div className="card row" style={{ padding: '8px 14px' }}><div className="grow"><div className="title">{formatById(planGame.formatId)?.name}</div><div className="small muted">The match · {plan!.game!.allowancePct}% handicaps</div></div></div>}
-      {d.games.map((g) => (
-        <div key={g.id} className="card row" style={{ padding: '8px 14px' }}>
-          <div className="grow"><div className="title">{formatById(g.formatId)?.name}</div><div className="small muted">{g.playerIds.map((id) => d.players.find((p) => p.id === id)?.name).join(', ')}</div></div>
-          <button className="link" onClick={() => up({ games: d.games.filter((x) => x.id !== g.id) })}>Remove</button>
-        </div>
-      ))}
-      {probs('games').map((p) => <p key={p.message} className="problem">{p.message}</p>)}
-      <button className="btn quiet" disabled={!layout} onClick={() => setAdding(true)}>Add a game</button>
-      {!layout && <p className="small muted">Pick a course first.</p>}
-      {adding && layout && <GameSheet players={gamePlayers} holes={holes} onClose={() => setAdding(false)} onAdd={(g) => { up({ games: [...d.games, { ...g, id: newId() }] }); setAdding(false); }} />}
+      {editor === 'games' && <Sheet title="Games in this round" onClose={closeEditor}>
+        <ul className="list">{d.games.map(g => <li key={g.id} className="row"><div className="grow"><div className="title">{formatById(g.formatId)?.name}</div><div className="small muted">{g.playerIds.map(id => d.players.find(p => p.id === id)?.name).join(', ')}</div></div><button className="link" onClick={() => up({ games: d.games.filter(x => x.id !== g.id) })}>Remove</button></li>)}</ul>
+        <button type="button" className="btn quiet block" disabled={!layout} onClick={openGame}>Add a game</button>
+      </Sheet>}
+      {adding && layout && <GameSheet players={gamePlayers} holes={holes} onClose={closeGame} onAdd={g => { up({ games: [...d.games, { ...g, id: newId() }] }); setAdding(false); }} />}
 
-      <hr className="rule" />
-      {err && <p className="problem" role="alert">{err}</p>}
-      <button className="btn primary block" disabled={busy || problems.length > 0 || blocking.length > 0} onClick={teeOff}>{busy ? 'Starting…' : 'Tee off'}</button>
-      {blocking.length > 0 ? <p className="small muted" style={{ textAlign: 'center' }}>Finish or delete the round you have going first (top of this page).</p>
-        : problems.length > 0 && <p className="small muted" style={{ textAlign: 'center' }}>{problems[0]!.message}</p>}
+      <div className="setup-footer">
+        {err && <p className="problem" role="alert">{err}</p>}
+        <button className="btn primary block" disabled={!canStart} onClick={teeOff}>{busy ? 'Starting…' : 'Tee off'}</button>
+        {blocking.length > 0 ? <p className="small muted">Finish or delete your active round first.</p> : !course && !fixedLayout && <p className="small muted">Choose a course to tee off.</p>}
+      </div>
     </main>
   );
 }

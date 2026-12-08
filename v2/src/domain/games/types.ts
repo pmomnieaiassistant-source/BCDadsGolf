@@ -50,6 +50,7 @@ export interface Compatibility {
   /** Exact number of holes required, if any (standard Nassau needs 18). */
   holes?: number;
   needsPutts?: boolean;
+  needsHandicap?: boolean;
 }
 
 export interface GameFormat<S = Record<string, unknown>> {
@@ -69,7 +70,8 @@ export function eligibility(f: GameFormat<any>, ctx: GameContext): string[] {
   const r: string[] = [];
   const c = f.compatibility, n = ctx.players.length;
   if (n < c.minPlayers || n > c.maxPlayers) r.push(c.minPlayers === c.maxPlayers ? `Needs exactly ${c.minPlayers} players.` : `Needs ${c.minPlayers} to ${c.maxPlayers} players.`);
-  if (c.holes && ctx.holes.length !== c.holes) r.push(`Needs all ${c.holes} holes; use Match play for part of a round.`);
+  if (c.holes && ctx.holes.length !== c.holes) r.push(`Needs all ${c.holes} holes; choose another game for part of a round.`);
+  if (c.needsHandicap && ctx.players.some(p=>p.courseHandicap==null)) r.push('Every player needs a course handicap.');
   if (ctx.mode.asynchronous && !c.asynchronous) r.push('Not available when players play on different days.');
   if (ctx.mode.crossCourse && !c.crossCourse) r.push('Not available across different courses.');
   if (!c.ghost && ctx.players.some((p) => p.kind === 'ghost')) r.push(c.requiresLiveDecisions ? 'A ghost cannot make live decisions in this game.' : 'Not available with a ghost player.');

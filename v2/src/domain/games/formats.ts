@@ -2,7 +2,7 @@
 import { absoluteStrokes, allocateStrokes, playingHandicap, relativeStrokes } from '../golf/handicap';
 import { progress, statusLabel, type Comparison } from '../golf/match';
 import type { HoleSpec } from '../golf/types';
-import type { GameFormat, GameInput, GamePlayer, GameResult, HoleLine } from './types';
+import type { GameEvent, GameFormat, GameInput, GamePlayer, GameResult, HoleLine } from './types';
 
 // ------------------------------------------------------------------ shared helpers
 
@@ -73,22 +73,24 @@ export const strokePlay: GameFormat<StrokeSettings> = {
   compute(inp) {
     const { ctx, settings } = inp;
     const st = strokesFor(ctx.players, ctx.holes, settings.allowancePct, settings.net, false);
+    const cardScores: Record<string, Record<string, number>> = {};
     const totals = ctx.players.map((p) => {
+      cardScores[p.id] = {};
       let total = 0, thru = 0;
-      for (const h of ctx.holes) { const g = grossOf(inp, p.id, h.id); if (g == null) continue; total += g - st.perHole[p.id]![h.id]!; thru++; }
+      for (const h of ctx.holes) { const g = grossOf(inp, p.id, h.id); if (g == null) continue; const net = g - st.perHole[p.id]![h.id]!; cardScores[p.id]![h.id] = net; total += net; thru++; }
       return { p, total, thru };
     });
     const complete = totals.every((t) => t.thru === ctx.holes.length);
     const points = zeroPoints(ctx.players);
     const started = totals.some((t) => t.thru > 0);
     if (!complete) {
-      return { status: started ? 'in_progress' : 'not_started', headline: started ? 'Totals count when every card is complete' : 'Not started', points, lines: [], needs: null, detail: { totals: totals.map((t) => ({ id: t.p.id, total: t.total, thru: t.thru })) } };
+      return { status: started ? 'in_progress' : 'not_started', headline: started ? 'Totals count when every card is complete' : 'Not started', points, lines: [], needs: null, detail: { cardScores, totals: totals.map((t) => ({ id: t.p.id, total: t.total, thru: t.thru })) } };
     }
     const best = Math.min(...totals.map((t) => t.total));
     const winners = totals.filter((t) => t.total === best);
     winners.forEach((w) => { points[w.p.id] = 1; });
     const headline = winners.length === 1 ? `${winners[0]!.p.name} wins with ${best}` : `Tied at ${best}: ${winners.map((w) => w.p.name).join(', ')}`;
-    return { status: 'complete', headline, points, lines: [], needs: null, detail: { totals: totals.map((t) => ({ id: t.p.id, total: t.total, thru: t.thru })) } };
+    return { status: 'complete', headline, points, lines: [], needs: null, detail: { cardScores, totals: totals.map((t) => ({ id: t.p.id, total: t.total, thru: t.thru })) } };
   },
 };
 
@@ -112,7 +114,7 @@ export const skins: GameFormat<SkinsSettings> = {
       through++;
       const nets = ctx.players.map((p) => ({ id: p.id, net: grossOf(inp, p.id, h.id)! - st.perHole[p.id]![h.id]! }));
       const best = Math.min(...nets.map((x) => x.net)), low = nets.filter((x) => x.net === best);
-      if (low.length === 1) { points[low[0]!.id]! += pot; lines.push({ holeId: h.id, number: h.number, text: `${nameOf(ctx.players, low[0]!.id)} wins ${pot} skin${pot > 1 ? 's' : ''}` }); pot = 1; }
+      if (low.length === 1) { points[low[0]!.id]! += pot; lines.push({ holeId: h.id, number: h.number, points: { [low[0]!.id]: pot }, text: `${nameOf(ctx.players, low[0]!.id)} wins ${pot} skin${pot > 1 ? 's' : ''}` }); pot = 1; }
       else { lines.push({ holeId: h.id, number: h.number, text: settings.carryover ? `Tied: ${pot} carr${pot > 1 ? 'y' : 'ies'} over` : 'Tied: no skin' }); pot = settings.carryover ? pot + 1 : 1; }
     }
     const complete = through === ctx.holes.length;
@@ -189,7 +191,7 @@ export const nassau: GameFormat<NassauSettings> = {
       if (r.done && r.lead !== 0) points[r.lead > 0 ? a.id : b.id]! += 1;
       const who = r.lead > 0 ? a.name : r.lead < 0 ? b.name : null;
       const text = !r.played ? 'Not started' : r.done ? (who ? `${who} wins ${Math.abs(r.lead)} up` : 'Halved') : who ? `${who} ${Math.abs(r.lead)} up through ${r.played}` : `All square through ${r.played}`;
-      return { label: bet.label, text, lead: r.lead, played: r.played, done: r.done };
+      return { label: bet.label, text, lead: r.lead, played: r.played, done: r.done, steps: r.leadAfter.map((lead,i)=>({key:bet.holes[i]!.id,lead})) };
     });
     const complete = results.every((r) => r.done);
     const started = results.some((r) => r.played > 0);
@@ -280,16 +282,24 @@ export const vegas: GameFormat<VegasSettings> = {
       if (settings.birdieFlip && birdie[0] && !birdie[1]) n2 = flipNumber(...nets[1]);
       if (settings.birdieFlip && birdie[1] && !birdie[0]) n1 = flipNumber(...nets[0]);
       const d = n2 - n1; teamPts += d;
-      lines.push({ holeId: h.id, number: h.number, text: `${n1} v ${n2}: ${d === 0 ? 'even' : `${tname(d > 0 ? 0 : 1)} +${Math.abs(d)}`}` });
+      lines.push({ holeId: h.id, number: h.number, points: Object.fromEntries([...teams[0].map(id=>[id,d]),...teams[1].map(id=>[id,-d])]), text: `${n1} v ${n2}: ${d === 0 ? 'even' : `${tname(d > 0 ? 0 : 1)} +${Math.abs(d)}`}` });
     }
     teams[0].forEach((id) => { points[id] = teamPts; }); teams[1].forEach((id) => { points[id] = -teamPts; });
     const complete = thru === ctx.holes.length;
     const headline = !thru ? 'Not started' : teamPts === 0 ? `Even through ${thru}` : `${tname(teamPts > 0 ? 0 : 1)} +${Math.abs(teamPts)}${complete ? '' : ` through ${thru}`}`;
-    return { status: complete ? 'complete' : thru ? 'in_progress' : 'not_started', headline, points, lines, needs: null, detail: { teamPoints: teamPts, thru } };
+    return { status: complete ? 'complete' : thru ? 'in_progress' : 'not_started', headline, points, lines, needs: null, detail: { teamPoints: teamPts, thru, teams } };
   },
 };
 
 // ------------------------------------------------------------------ Wolf
+
+/** Same assignment for the score engine and live name marker, including a recorded call. */
+export function wolfForHole(playerIds: readonly string[], holeIds: readonly string[], events: readonly GameEvent[], holeId: string): string | null {
+  const i = holeIds.indexOf(holeId);
+  if (i < 0 || !playerIds.length) return null;
+  const call = [...events].reverse().find(e => e.type === 'wolf' && e.holeId === holeId);
+  return call?.type === 'wolf' && playerIds.includes(call.wolf) ? call.wolf : playerIds[i % playerIds.length]!;
+}
 
 export interface WolfSettings { allowancePct: number; net: boolean; teamWin: number; loneWin: number; loneLoss: number; blindWin: number; blindLoss: number; tie: number }
 export const wolf: GameFormat<WolfSettings> = {
@@ -313,9 +323,9 @@ export const wolf: GameFormat<WolfSettings> = {
     const ids = ctx.players.map((p) => p.id);
     const points = zeroPoints(ctx.players), lines: HoleLine[] = [];
     let needs: GameResult['needs'] = null, done = 0;
-    ctx.holes.forEach((h, i) => {
+    ctx.holes.forEach((h) => {
       const call = [...inp.events].reverse().find((e) => e.type === 'wolf' && e.holeId === h.id) as Extract<typeof inp.events[number], { type: 'wolf' }> | undefined;
-      const wolfId = call?.wolf ?? ids[i % ids.length]!;
+      const wolfId = wolfForHole(ids, ctx.holes.map(h => h.id), inp.events, h.id)!;
       if (!call) { if (!needs) needs = { holeId: h.id, kind: 'wolf', from: wolfId, options: ['lone', 'blind', ...ids.filter((x) => x !== wolfId).map((x) => `partner:${x}`)] }; return; }
       if (!allScored(inp, h.id)) return;
       done++;
@@ -356,6 +366,7 @@ export const snake: GameFormat<SnakeSettings> = {
     const { ctx, settings } = inp;
     const putts = inp.putts ?? {};
     let holder: string | null = null, thru = 0;
+    const holders: Record<string,string|null> = {};
     let needs: GameResult['needs'] = null;
     const lines: HoleLine[] = [];
     for (const h of ctx.holes) {
@@ -375,12 +386,13 @@ export const snake: GameFormat<SnakeSettings> = {
           else { needs = { holeId: h.id, kind: 'snakeOrder', from: '', options: top.map((p) => p.id) }; thru--; break; }
         }
       }
+      holders[h.id] = holder;
     }
     const complete = thru === ctx.holes.length;
     const points = zeroPoints(ctx.players);
     if (complete && holder) for (const p of ctx.players) if (p.id !== holder) { points[p.id]! += settings.penalty; points[holder]! -= settings.penalty; }
     const headline = holder ? `${nameOf(ctx.players, holder)} ${complete ? 'finished with' : 'holds'} the snake` : thru ? 'Nobody has three-putted' : 'Not started';
-    return { status: complete ? 'complete' : thru ? 'in_progress' : 'not_started', headline, points, lines, needs, detail: { holder, thru } };
+    return { status: complete ? 'complete' : thru ? 'in_progress' : 'not_started', headline, points, lines, needs, detail: { holder, thru, holders } };
   },
 };
 

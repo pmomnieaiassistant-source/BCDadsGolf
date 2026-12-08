@@ -218,9 +218,20 @@ export function addGameEvent(r: Round, actor: string, c: { requestId: string; ga
   return { ...r, games, audit: [...r.audit, { kind: 'game', requestId: c.requestId, actor, at: c.event.at, holeId: c.event.holeId, note: c.event.type }], seen: [...r.seen, c.requestId], revision: r.revision + 1 };
 }
 
+/** A required stat is only required of participants and holes actually in that game. Zero putts is a recorded value. */
+export function requiresPutts(r: Round, pid: string, holeId: string): boolean {
+  return r.games.some(g => g.playerIds.includes(pid) && g.holeIds.includes(holeId) && formatById(g.formatId)?.compatibility.needsPutts);
+}
+export function missingRequiredPutts(r: Round) {
+  return r.participants.filter(p => p.canScore).map(p => ({ id: p.id, name: p.name,
+    holes: r.holes.filter(h => requiresPutts(r, p.id, h.id) && r.scores[p.id]?.[h.id]?.putts == null).map(h => h.number)
+  })).filter(p => p.holes.length);
+}
 export function setStatus(r: Round, actor: string, c: { requestId: string; status: Round['status']; at: string }): Round {
   if (r.seen.includes(c.requestId)) return r;
   if (actor !== r.createdBy) throw new RoundError('forbidden', 'Only the scorekeeper can finish or reopen the round.');
+  if (c.status === 'finished' && r.status !== 'finished' && missingRequiredPutts(r).length) throw new RoundError('game', 'Enter putts for every player and hole in Snake before finishing.');
+  if (c.status === 'finished' && r.status !== 'finished' && r.games.some(g => g.formatId === 'snake' && gameResult(r, g).needs)) throw new RoundError('game', 'Resolve who putted last in Snake before finishing.');
   return { ...r, status: c.status, audit: [...r.audit, { kind: 'status', requestId: c.requestId, actor, at: c.at, before: r.status, after: c.status }], seen: [...r.seen, c.requestId], revision: r.revision + 1 };
 }
 
@@ -258,15 +269,15 @@ export function participantSummary(r: Round, pid: string) {
   return summarize(r.holes, r.scores[pid] ?? {}, r.unresolved);
 }
 
-/** The first hole in playing order that someone who can score still has blank; else the last hole. */
+/** The first hole with a missing gross or required putts; else the last hole. */
 export function nextHole(r: Round): HoleSpec {
   const live = r.participants.filter((p) => p.canScore);
-  return r.holes.find((h) => live.some((p) => r.scores[p.id]?.[h.id]?.gross == null)) ?? r.holes[r.holes.length - 1]!;
+  return r.holes.find((h) => live.some((p) => r.scores[p.id]?.[h.id]?.gross == null || (requiresPutts(r,p.id,h.id) && r.scores[p.id]?.[h.id]?.putts == null))) ?? r.holes[r.holes.length - 1]!;
 }
 
 /** What Finish has to tell the golfer before closing: never fabricate missing holes. */
 export function finishReview(r: Round) {
   const missing = r.participants.filter((p) => p.canScore).map((p) => ({ id: p.id, name: p.name, holes: r.holes.filter((h) => r.scores[p.id]?.[h.id]?.gross == null).map((h) => h.number) })).filter((x) => x.holes.length);
   const provisional = r.games.filter((g) => gameResult(r, g).status !== 'complete').map((g) => g.id);
-  return { missing, provisional, complete: missing.length === 0 };
+  return { missing, provisional, complete: missing.length === 0, missingPutts: missingRequiredPutts(r), unresolvedSnake: r.games.some(g => g.formatId === 'snake' && !!gameResult(r, g).needs) };
 }

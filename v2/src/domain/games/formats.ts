@@ -2,7 +2,7 @@
 import { absoluteStrokes, allocateStrokes, playingHandicap, relativeStrokes } from '../golf/handicap';
 import { progress, statusLabel, type Comparison } from '../golf/match';
 import type { HoleSpec } from '../golf/types';
-import type { GameFormat, GameInput, GamePlayer, GameResult, HoleLine } from './types';
+import type { GameEvent, GameFormat, GameInput, GamePlayer, GameResult, HoleLine } from './types';
 
 // ------------------------------------------------------------------ shared helpers
 

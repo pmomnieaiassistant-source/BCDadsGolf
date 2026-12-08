@@ -194,6 +194,9 @@ describe('Snake required putts', () => {
   it('requires putts only for game players and scoped holes; zero is valid; ordinary rounds are unchanged', () => {
     let r = startRound(draft({ games: [{ id: 'snake', formatId: 'snake', playerIds: ['p1', 'p2'], holeIds: ['harbor-h1'] }] }));
     expect(finishReview(r).missingPutts.map(p => p.holes)).toEqual([[1],[1]]);
+    r = applyCommand(r,'me',sc('p1','harbor-h1',4));
+    r = applyCommand(r,'me',sc('p2','harbor-h1',5));
+    expect(nextHole(r).number).toBe(1);
     expect(() => applyCommand(r,'me',{type:'status',requestId:'fin',status:'finished',at:T})).toThrow('Enter putts');
     r = applyCommand(r,'me',sc('p1','harbor-h1',4,{putts:0}));
     r = applyCommand(r,'me',sc('p2','harbor-h1',5,{putts:3}));

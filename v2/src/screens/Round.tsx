@@ -300,7 +300,6 @@ function CardTab({ r, readOnly = false }: { r: Round; readOnly?: boolean }) {
   // standing and points under the card.
   const pname = (pid: string) => r.participants.find((p) => p.id === pid)?.name ?? '?';
   const games = r.games.map((g) => { const res = safeResult(r, g); return { g, res, rows: gameCardRows(g.formatId, res, g.playerIds, pname), pts: pointsLine(res, g.playerIds, pname) }; });
-  const resFor=(id:string)=>games.find(x=>x.g.id===id)?.res;
   return (
     <>
       {r.holes.length===18&&<div className="picker-tabs" role="group" aria-label="Scorecard holes">{([['front','Front 9'],['back','Back 9'],['all','All 18']] as const).map(([id,label])=><button key={id} aria-pressed={cardScope===id} onClick={()=>setCardScope(id)}>{label}</button>)}</div>}
@@ -335,7 +334,7 @@ function CardTab({ r, readOnly = false }: { r: Round; readOnly?: boolean }) {
             {games.flatMap(({g,rows})=>rows.map((row,k)=><tr key={g.id+':'+k} className="sub game">
               <th scope="row" title={row.label+' · '+row.key}>{row.label}</th>
               {cols.map((c,i)=>{
-                if(c.kind==='tot')return <td key={i} className="tot">{g.formatId==='skins'?String(c.holes.reduce((n,h)=>n+Object.values(resFor(g.id)?.lines.find(l=>l.holeId===h.id)?.points??{}).reduce((a,b)=>a+b,0),0)):gameRowTotal(row,c.holes.map(h=>h.id))}</td>;
+                if(c.kind==='tot')return <td key={i} className="tot">{gameRowTotal(row,c.holes.map(h=>h.id))}</td>;
                 const mark=row.marks[c.h.id];
                 return <td key={i}>{mark!==undefined&&<button type="button" className="card-game-cell" aria-label={row.label+' hole '+c.h.number+': '+mark} onClick={()=>setCell({title:row.label+' · Hole '+c.h.number,detail:(row.descriptions?.[c.h.id]??mark)+' · '+row.key})}>{mark}</button>}</td>;
               })}

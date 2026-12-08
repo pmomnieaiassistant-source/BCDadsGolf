@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { harborHoles } from '../../src/domain/fixtures/courses';
 import { selectScope } from '../../src/domain/golf/layout';
 import { catalog } from '../../src/domain/games/registry';
+import { gameCardRows, gameRowTotal } from '../../src/domain/games/cardRow';
+import { fourball, sixes } from '../../src/domain/games/teamFormats';
 import { matchPlay, nassau, skins, snake, stableford, strokePlay, vegas, vegasNumber, wolf, wolfForHole } from '../../src/domain/games/formats';
 import type { GameContext, GameEvent, GamePlayer } from '../../src/domain/games/types';
 
@@ -167,4 +169,55 @@ it('Wolf marker follows scoped game order and recorded call, never appears outsi
   expect(wolfForHole(ids,holes,[],'h10')).toBe('a');
   expect(wolfForHole(ids,holes,[],'h11')).toBe('b');
   expect(wolfForHole(ids,holes,[ev({type:'wolf',holeId:'h11',wolf:'c',choice:'lone'})],'h11')).toBe('c');
+});
+
+
+describe('game annotations on the scorecard',()=>{
+  const names=(id:string)=>id.toUpperCase(), ids=['a','b','c','d'];
+  const h=harborHoles.map(x=>x.id);
+  const cards={a:card(harborHoles,(p,i)=>i===2?p-1:p),b:pars(),c:pars(),d:pars()};
+  it('Nassau includes front, back, overall and press running leads, with no marks before press',()=>{
+    const c=ctx([P('a'),P('b')]);
+    const r=nassau.compute({ctx:c,settings:nassau.validateSettings({net:false,autoPressAt:2,maxPresses:1},c),gross:{a:card(harborHoles,(p,i)=>i<2?p+1:p),b:pars()},events:[]});
+    const rows=gameCardRows('nassau',r,ids.slice(0,2),names);
+    expect(rows.map(x=>x.label)).toEqual(['Nassau F','Nassau B','Nassau All','F press 1']);
+    expect(rows[0]!.marks[h[1]!]).toBe('B2');
+    expect(rows[3]!.marks[h[1]!]).toBeUndefined();
+    expect(rows[3]!.marks[h[2]!]).toBe('AS');
+  });
+  it('Skins shows carryover winner, sums awarded skins, leaves unplayed blank',()=>{
+    const c=ctx([P('a'),P('b'),P('c')]);
+    const r=skins.compute({ctx:c,settings:skins.validateSettings({net:false},c),gross:{...cards,c:card(harborHoles,(p,i)=>i<3?p:null)},events:[]});
+    const row=gameCardRows('skins',r,ids.slice(0,3),names)[0]!;
+    expect(row.marks[h[0]!]).toBe('–');
+    expect(row.marks[h[2]!]).toBe('A3');
+    expect(gameRowTotal(row,h.slice(0,9))).toBe('3');
+    expect(gameRowTotal(row,h.slice(9))).toBe('');
+  });
+  it('Snake holder carries forward only across holes with known putts',()=>{
+    const c=ctx([P('a'),P('b')]);
+    const r=snake.compute({ctx:c,settings:snake.validateSettings({},c),gross:{},putts:{a:{[h[0]!]:3,[h[1]!]:2},b:{[h[0]!]:2,[h[1]!]:2}},events:[]});
+    const row=gameCardRows('snake',r,ids.slice(0,2),names)[0]!;
+    expect(row.marks).toEqual({[h[0]!]: 'A',[h[1]!]: 'A'});
+    expect(gameRowTotal(row,h)).toBe('A');
+  });
+  it('Stroke and Stableford row totals match their own engine results',()=>{
+    const c=ctx([P('a'),P('b')]);
+    const r=strokePlay.compute({ctx:c,settings:strokePlay.validateSettings({net:false},c),gross:cards,events:[]});
+    expect(gameRowTotal(gameCardRows('stroke',r,ids.slice(0,2),names)[0]!,h)).toBe('71');
+    const st=stableford.compute({ctx:c,settings:stableford.validateSettings({net:false},c),gross:cards,events:[]});
+    expect(gameRowTotal(gameCardRows('stableford',st,ids.slice(0,2),names)[0]!,h)).toBe(String(st.points.a));
+  });
+  it('Vegas points, Four-ball and rotating Sixes use the actual teams',()=>{
+    const c=ctx(ids.map(id=>P(id)));
+    const vg=vegas.compute({ctx:c,settings:vegas.validateSettings({},c),gross:cards,events:[]});
+    expect(gameRowTotal(gameCardRows('vegas',vg,ids,names)[0]!,h)).toBe(String(vg.points.a));
+    const fb=fourball.compute({ctx:c,settings:fourball.validateSettings({net:false},c),gross:cards,events:[]});
+    expect(gameCardRows('fourball',fb,ids,names)[0]!.marks[h[2]!]).toBe('AB1');
+    const sx=sixes.compute({ctx:c,settings:sixes.validateSettings({net:false},c),gross:cards,events:[]});
+    const rows=gameCardRows('sixes',sx,ids,names);
+    expect(rows).toHaveLength(3);
+    expect(rows[0]!.marks[h[6]!]).toBeUndefined();
+    expect(rows[1]!.marks[h[6]!]).toBe('AS');
+  });
 });

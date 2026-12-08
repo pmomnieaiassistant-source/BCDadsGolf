@@ -45,6 +45,9 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.getByRole('button',{name:'Choose Match play',exact:true}).click();
   await p.getByRole('dialog').getByRole('button', { name: 'Add Match play' }).click();
   await p.getByRole('button',{name:/^Match play /}).waitFor();
+  await p.getByRole('button',{name:'+ Add a game',exact:true}).click();
+  await p.getByRole('button',{name:'Choose Skins',exact:true}).click();
+  await p.getByRole('button',{name:'Add Skins',exact:true}).click();
   if(await p.evaluate(()=>document.documentElement.scrollWidth)>402) throw Error('Round setup sideways scroll');
   if(await p.getByRole('button',{name:'Tee off',exact:true}).evaluate(el=>el.getBoundingClientRect().bottom)>874) throw Error('Ordinary round setup should fit phone viewport');
   await p.screenshot({ path: `${S}/1-setup.png`, fullPage: true });
@@ -65,6 +68,7 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.screenshot({ path: `${S}/3-hole2.png`, fullPage: true });
   await p.getByRole('link', { name: 'Card' }).click(); await p.locator('table.sc').waitFor();
   await p.locator('table.scorecard tr.game').first().waitFor();
+  await p.getByRole('button',{name:/^Skins hole 1:/}).waitFor();
   await p.getByRole('button',{name:/^Match hole 1:/}).click();
   await p.getByRole('dialog').getByRole('button',{name:'Close'}).click();
   await p.getByRole('button',{name:'Back 9',exact:true}).click();

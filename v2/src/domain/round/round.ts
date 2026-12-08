@@ -269,10 +269,10 @@ export function participantSummary(r: Round, pid: string) {
   return summarize(r.holes, r.scores[pid] ?? {}, r.unresolved);
 }
 
-/** The first hole in playing order that someone who can score still has blank; else the last hole. */
+/** The first hole with a missing gross or required putts; else the last hole. */
 export function nextHole(r: Round): HoleSpec {
   const live = r.participants.filter((p) => p.canScore);
-  return r.holes.find((h) => live.some((p) => r.scores[p.id]?.[h.id]?.gross == null)) ?? r.holes[r.holes.length - 1]!;
+  return r.holes.find((h) => live.some((p) => r.scores[p.id]?.[h.id]?.gross == null || (requiresPutts(r,p.id,h.id) && r.scores[p.id]?.[h.id]?.putts == null))) ?? r.holes[r.holes.length - 1]!;
 }
 
 /** What Finish has to tell the golfer before closing: never fabricate missing holes. */

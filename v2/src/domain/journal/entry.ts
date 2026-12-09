@@ -58,7 +58,7 @@ export function planJournal(r:Round,actor:string,hole:HoleSpec,text:string,reads
   const score=new RegExp('^(?:(?:made|had|shot|scored|got|took|score(?: was)?)\\s+)?(?:a\\s+)?('+scoreWord+')(?:\\s+strokes?)?(?=$|\\s+(?:with|and)\\s+|\\s+\\d+\\s+putts?\\b)','i').exec(body);
   if(score){
    const tail=body.slice(score[0].length).trim();
-   if(tail&&!new RegExp('^(?:(?:with|and)\\\\s+)?'+num+'\\\\s+putts?\\\\b','i').test(tail))continue;
+   if(tail&&!new RegExp('^(?:(?:with|and)\\s+)?'+num+'\\s+putts?\\b','i').test(tail))continue;
    const v=scoreValue(score[1]!,hole.par);
    if(!r.unresolved.includes(hole.id)||Number.isFinite(integer(score[1]!)))patch.gross=v;
    else warnings.push('Choose the par before using relative score words.');

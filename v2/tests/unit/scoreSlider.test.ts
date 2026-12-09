@@ -5,14 +5,14 @@ describe('par-centered score slider',()=>{
   expect(scoreFromDrag(4,0)).toBe(4);
   expect(scoreFromDrag(4,15)).toBe(4);
   expect(scoreFromDrag(4,-15)).toBe(4);
-  expect(scoreFromDrag(4,32)).toBe(5);
-  expect(scoreFromDrag(4,-32)).toBe(3);
-  expect(scoreFromDrag(5,-64)).toBe(3);
-  expect(scoreFromDrag(3,96)).toBe(6);
+  expect(scoreFromDrag(4,32)).toBe(3);
+  expect(scoreFromDrag(4,-32)).toBe(5);
+  expect(scoreFromDrag(5,-64)).toBe(7);
+  expect(scoreFromDrag(3,-96)).toBe(6);
  });
  it('never goes outside valid scores',()=>{
-  expect(scoreFromDrag(3,-500)).toBe(1);
-  expect(scoreFromDrag(98,500)).toBe(99);
+  expect(scoreFromDrag(3,500)).toBe(1);
+  expect(scoreFromDrag(98,-500)).toBe(99);
   expect(clampScore(0)).toBe(1);
   expect(clampScore(100)).toBe(99);
  });

@@ -47,16 +47,16 @@ export function ScoreSlider({par,value,onSelect,disabled=false,saved=false,label
 }
 
 /** Live hole entry confirms on tap or release, never on mount. Prevent overlapping saves. */
-export function LiveScoreSlider({par,gross,onSave,onMore}:{par:number;gross:number|null;onSave:(n:number)=>Promise<boolean>;onMore:()=>void}){
+export function LiveScoreSlider({par,gross,onSave,disabled=false}:{par:number;gross:number|null;onSave:(n:number)=>Promise<boolean>;disabled?:boolean}){
   const [busy,setBusy]=useState(false);
   const saving=useRef(false);
   const save=async(n:number)=>{
-    if(saving.current||n===gross)return;
+    if(disabled||saving.current||n===gross)return;
     saving.current=true;setBusy(true);
     try{await onSave(n);}finally{saving.current=false;setBusy(false);}
   };
   return <div className="live-score-input">
-    <ScoreSlider par={par} value={gross??par} label="Gross score" saved={gross!==null} unconfirmed={gross===null} disabled={busy} onSelect={n=>void save(n)}/>
-    <div className="score-slider-foot"><span className="small muted" role="status">{busy?'Saving…':gross===null?'Slide or tap to score':'Saved score · slide to adjust'}</span><button type="button" className="link small" disabled={busy} onClick={onMore}>More</button></div>
+    <ScoreSlider par={par} value={gross??par} label="Gross score" saved={gross!==null} unconfirmed={gross===null} disabled={busy||disabled} onSelect={n=>void save(n)}/>
+    <span className="live-score-status" role="status">{busy?'Saving…':gross===null?'Not saved':'Saved'}</span>
   </div>;
 }

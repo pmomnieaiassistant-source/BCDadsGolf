@@ -16,6 +16,14 @@ describe('notes and recap requests', () => {
     expect(sent).toEqual([{ action: 'run', task: 'notes', input: { roundId: 'r1' } }, { action: 'run', task: 'recap', input: { roundId: 'r1' } }]);
   });
 
+  it('requires explicit private recap acknowledgement from the server',async()=>{
+    const sent:unknown[]=[];
+    const answer={title:'Private',text:'Practice putting.',private:true};
+    expect(await port({output:answer},200,sent).recap('r1',true)).toEqual(answer);
+    expect(sent).toEqual([{action:'run',task:'recap',input:{roundId:'r1',personal:true}}]);
+    await expect(port({output:{title:'Old',text:'Scores only'}}).recap('r1',true)).rejects.toThrow('not been upgraded');
+  });
+
   it('an answer in the wrong shape is not shown; the server’s plain words come through', async () => {
     await expect(port({ output: { facts: 'nope' } }).notes('r1')).rejects.toThrow('form the app can trust');
     await expect(port({ output: { title: 'T' } }).recap('r1')).rejects.toThrow('form the app can trust');

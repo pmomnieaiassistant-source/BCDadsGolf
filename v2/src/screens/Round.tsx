@@ -17,7 +17,7 @@ import type { GameEvent, GameResult } from '../domain/games/types';
 import { allocateStrokes } from '../domain/golf/handicap';
 import { markOf, toParText } from '../domain/golf/scores';
 import type { HoleScore, HoleSpec } from '../domain/golf/types';
-import { canWrite, finishReview, gameResult, ghostGross, nextHole, participantSummary, requiresPutts, type Participant, type Round } from '../domain/round/round';
+import { finishReview, gameResult, ghostGross, nextHole, participantSummary, requiresPutts, type Participant, type Round } from '../domain/round/round';
 import { ghostLabel } from '../domain/ghost/ghost';
 import { NoteFab, NotesTab } from '../components/Journal';
 import { SyncBar } from '../components/SyncBar';
@@ -139,7 +139,8 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
   const advance = async () => {
     if(busyRef.current||pending.current)return;
     const destination=r.holes[idx+1];
-    if(!live){if(destination)goHole(destination);else go(`${base}/finish`);return;}
+    if(!destination){go(`${base}/finish`);return;}
+    if(!live){goHole(destination);return;}
     busyRef.current=true;setBusy(true);setAdvanceError('');
     const entries:{pid:string;revision:number;gross:number}[]=[];
     try{
@@ -219,7 +220,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
         <button className="btn quiet" disabled={locked||idx===0} onClick={()=>goHole(r.holes[idx-1])}>‹ Hole {r.holes[idx-1]?.number??''}</button>
         <button className="btn primary" disabled={locked} onClick={()=>void advance()}>{busy?'Saving…':idx<r.holes.length-1?`Hole ${r.holes[idx+1]!.number} ›`:'Finish'}</button>
       </div>
-      {live&&defaults.ids.length>0&&!defaults.blocked.length&&<div className="par-default-hint small muted">Next records par for {defaults.ids.length} blank score{defaults.ids.length===1?'':'s'}.</div>}
+      {live&&idx<r.holes.length-1&&defaults.ids.length>0&&!defaults.blocked.length&&<div className="par-default-hint small muted">Next records par for {defaults.ids.length} blank score{defaults.ids.length===1?'':'s'}.</div>}
       {undo&&<div className="par-undo small" role="status"><span>Hole {undo.number}: {undo.entries.length} default par{undo.entries.length===1?'':'s'} saved.</span><button className="link" disabled={locked} onClick={()=>void undoPars()}>Undo pars</button></div>}
       {advanceError&&<p className="problem" role="alert">{advanceError}</p>}
       {unresolved && live && r.createdBy === meId && (
@@ -262,8 +263,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
         );
       })}
       {live && missingPuttsHere.length > 0 && <p className="small muted" role="status">🐍 Putts needed: {missingPuttsHere.map(p => p.name).join(', ')}</p>}
-      {live && !guest && <SayScores r={r} meId={meId} hole={hole} send={send} />}
-      {live && isPlayer(r, meId) && <div className="live-note"><NoteFab r={r} hole={hole} /></div>}
+      <div className="live-tools">{live && !guest && <SayScores r={r} meId={meId} hole={hole} send={send} />}{live && isPlayer(r, meId) && <div className="live-note"><NoteFab r={r} hole={hole} /></div>}</div>
     </div>
   );
 }
@@ -378,6 +378,7 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
   // The games on this card: a match shows who leads after each hole as a row under the scores; every game shows its
   // standing and points under the card.
   const pname = (pid: string) => r.participants.find((p) => p.id === pid)?.name ?? '?';
+  const strokeMap = new Map(r.holes.map(h=>[h.id,holeStrokes(r,h.id)]));
   const games = r.games.map((g) => { const res = safeResult(r, g); return { g, res, rows: gameCardRows(g.formatId, res, g.playerIds, pname), pts: pointsLine(res, g.playerIds, pname) }; });
   return (
     <>
@@ -392,7 +393,6 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
             <tr className="sub"><td>SI</td>{cols.map((c, i) => <td key={i} className={c.kind === 'tot' ? 'tot' : ''}>{c.kind === 'hole' ? c.h.si : ''}</td>)}<td /></tr>
             {r.participants.map((p) => {
               const sum = participantSummary(r, p.id);
-              const st = strokesOn(r, p);
               return (
                 <tr key={p.id}>
                   <th scope="row" style={p.kind === 'ghost' ? { fontStyle: 'italic' } : undefined} title={nameOf(r, p)}>{p.name}</th>
@@ -403,7 +403,10 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
                     const required=requiresPutts(r,p.id,c.h.id);
                     const missingPutts=required&&r.scores[p.id]?.[c.h.id]?.putts==null;
                     const label = `Hole ${c.h.number}: ${g ?? 'no score'}${mk && mk !== 'par' ? `, ${mk}` : ''}${missingPutts?', putts required':''}`;
-                    const inner = <><span className={`mk ${mk ?? ''}`}>{g ?? '–'}</span>{(st?.[c.h.id] ?? 0) > 0 && <sup className="dots" aria-hidden="true">•</sup>}</>;
+                    const marks=(strokeMap.get(c.h.id)??[]).filter(x=>x.strokes[p.id]!==undefined);
+                    const counts=[...new Set(marks.map(x=>x.strokes[p.id]!))];
+                    const strokeTitle=marks.map(x=>x.label+': '+x.strokes[p.id]).join(' · ');
+                    const inner = <><span className={`mk ${mk ?? ''}`}>{g ?? '–'}</span>{counts.some(n=>n!==0)&&<sup className="dots" title={strokeTitle} aria-label={strokeTitle}>{counts.length>1?'±':counts[0]!<0?'+':'•'.repeat(Math.min(counts[0]!,3))}</sup>}</>;
                     return <td key={i} className={c.h.id === cur && r.status === 'in_progress' ? 'cur' : ''}>
                       {editable(p.id)?<button type="button" className="card-score-entry" aria-label={`Edit ${p.name}, ${label}`} onClick={()=>openEntry({pid:p.id,holeId:c.h.id})}>{inner}{missingPutts&&<span className="card-putts-required" aria-hidden="true">*</span>}</button>:<span aria-label={label}>{inner}</span>}
                     </td>;

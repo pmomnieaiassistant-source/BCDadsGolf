@@ -75,7 +75,7 @@ export function useAudioRecorder(transcribe:(clip:Blob)=>Promise<string>,onText:
     };
     rec.onerror=()=>{if(session.current===s){setError('Microphone recording was interrupted. Check your clip.');if(rec.state!=='inactive')stop(false);else rec.onstop?.(new Event('stop'));}};
     stream.getAudioTracks().forEach(t=>{t.onended=()=>{if(session.current===s){setError('Microphone disconnected. Check your clip.');stop(false);}};});
-    rec.onstart=()=>{if(session.current!==s)return;s.started=performance.now();setPhase('recording');};
+    rec.onstart=()=>{if(session.current!==s)return;if(s.timer)clearTimeout(s.timer);s.started=performance.now();setPhase('recording');s.timer=setTimeout(()=>stop(false),MAX_RECORD_SECONDS*1000);};
     rec.start(500);
     // Meter is separate from the recorder: a blocked AudioContext cannot prevent audio capture.
     let analyser:AnalyserNode|undefined, samples:Float32Array<ArrayBuffer>|undefined;
@@ -83,9 +83,9 @@ export function useAudioRecorder(transcribe:(clip:Blob)=>Promise<string>,onText:
     s.meter=setInterval(()=>{
      if(session.current!==s)return;
      if(s.started)setElapsed(Math.floor((performance.now()-s.started)/1000));
-     if(analyser&&samples&&s.context?.state==='running'){analyser.getFloatTimeDomainData(samples);setLevel(soundLevel(samples));}
+     if(analyser&&samples&&s.context?.state==='running'){try{analyser.getFloatTimeDomainData(samples);setLevel(soundLevel(samples));}catch{setLevel(null);}}
     },100);
-    s.timer=setTimeout(()=>stop(false),MAX_RECORD_SECONDS*1000);
+    s.timer=setTimeout(()=>{if(session.current!==s||s.started)return;setError('Recording did not start. Check microphone permissions.');if(rec.state!=='inactive')stop(false);else{session.current=null;cleanup(s);setPhase('idle');}},5000);
    }catch{session.current=null;cleanup(s);setPhase('idle');setError('This browser could not start audio recording. Use the keyboard microphone.');}
   },e=>{if(session.current!==s)return;session.current=null;cleanup(s);setPhase('idle');setError(e?.name==='NotAllowedError'?'Microphone permission denied. Allow access and try again.':'Could not access the microphone. Try again.');});
  };

@@ -19,11 +19,10 @@ import { markOf, toParText } from '../domain/golf/scores';
 import type { HoleScore, HoleSpec } from '../domain/golf/types';
 import { finishReview, gameResult, ghostGross, nextHole, participantSummary, requiresPutts, type Participant, type Round } from '../domain/round/round';
 import { ghostLabel } from '../domain/ghost/ghost';
-import { NoteFab, NotesTab } from '../components/Journal';
+import { NoteFab, NotesTab, PrivateJournalRow, PrivateRoundReview } from '../components/Journal';
 import { SyncBar } from '../components/SyncBar';
 import { ScanCard } from '../components/ScanCard';
 import { RecapCard } from '../components/AiReadings';
-import { SayScores } from '../components/SayScores';
 import { GuestCards } from '../components/GuestCards';
 import { useLedger } from '../data/ledger';
 import { RoundMoney } from './Money';
@@ -71,7 +70,7 @@ export function RoundScreen({ id, tab, arg, basePath, guestPid }: { id: string; 
 
   const base = '#' + (basePath ?? `/play/round/${r.id}`);
   const guest = guestPid ?? null;
-  const tabs: Array<[string, string]> = [['hole', 'Hole'], ['card', 'Card'], ['games', 'Games'], ['standings', 'Standings'], ...(!guest && isPlayer(r, me.id) ? [['journal', 'Notes'] as [string, string]] : []), ['finish', r.status === 'in_progress' && !guest ? 'Finish' : 'Round']];
+  const tabs: Array<[string, string]> = [['hole', 'Hole'], ['card', 'Card'], ['games', 'Games'], ['standings', 'Standings'], ['finish', r.status === 'in_progress' && !guest ? 'Finish' : 'Round']];
   const ctx = `${r.layout.courseName}${r.layout.tee ? ` · ${r.layout.tee.name}` : ''}${r.holes.length === 9 && r.layout.holes.length === 18 ? (r.scope === 'front' ? ' · front 9' : ' · back 9') : ''}`;
   return (
     <Base.Provider value={base.slice(1)}>
@@ -265,7 +264,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
         );
       })}
       {live && missingPuttsHere.length > 0 && <p className="small muted" role="status">🐍 Putts needed: {missingPuttsHere.map(p => p.name).join(', ')}</p>}
-      <div className="live-tools">{live && !guest && <SayScores r={r} meId={meId} hole={hole} send={send} />}{live && isPlayer(r, meId) && <div className="live-note"><NoteFab r={r} hole={hole} /></div>}</div>
+      <div className="live-tools">{live && isPlayer(r, meId) && <div className="live-note"><NoteFab r={r} hole={hole} /></div>}</div>
     </div>
   );
 }
@@ -417,6 +416,7 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
                 </tr>
               );
             })}
+            {!readOnly&&!guest&&meId!==undefined&&isPlayer(r,meId)&&<PrivateJournalRow key={r.id} r={r} columns={cols.map(c=>c.kind==='hole'?c.h:null)}/>}
             {games.some(x=>x.rows.length>0)&&<tr className="game-divider"><th scope="row">Games</th>{cols.map((_,i)=><td key={i}/>)}<td/></tr>}
             {games.flatMap(({g,rows})=>rows.map((row,k)=><tr key={g.id+':'+k} className="sub game">
               <th scope="row" title={row.label+' · '+row.key}>{row.label}</th>
@@ -441,6 +441,7 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
           return true;
         }}/>}
       {cell&&<Sheet title={cell.title} onClose={closeCell}><p>{cell.detail}</p></Sheet>}
+      {!readOnly&&!guest&&meId!==undefined&&isPlayer(r,meId)&&<a className="btn quiet block" href={'#'+base+'/journal'}>Private round journal ›</a>}
       <p className="small muted">Circles are under par, squares over par. A dot is a handicap stroke.{hasEditable ? ' Tap a score to enter or change it. An asterisk means putts are required.' : ''}</p>
       {games.length > 0 && (
         <section className="card" aria-label="Games on this round">
@@ -532,6 +533,7 @@ function FinishTab({ r, meId, send }: { r: Round; meId: string; send: Send }) {
       {r.participants.map((p) => { const s = participantSummary(r, p.id); return <div key={p.id} className="lead-line"><span>{p.name}</span><span className="num">{s.played ? `${s.gross} (${toParText(s.toPar)})` : '–'}{s.complete ? '' : ` · ${s.played}/${s.holes} holes`}</span></div>; })}
       {r.status === 'in_progress' && <p className="small muted">The scorekeeper finishes the round.</p>}
       {!guest && <RecapCard r={r} />}
+      {!guest&&isPlayer(r,meId)&&r.status==='finished'&&<PrivateRoundReview r={r}/>}
       {mine && r.status === 'finished' && <button className="btn quiet" style={{ marginTop: 16 }} onClick={() => send({ type: 'status', requestId: newId(), status: 'in_progress', at: nowIso() })}>Reopen to fix a score</button>}
     </>
   );

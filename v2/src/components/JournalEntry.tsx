@@ -55,7 +55,7 @@ export function useJournalEntry(){
     }
     const after=await api.command(roundId,{type:'score',requestId:newId(),expectedRevision:r.revision,participantId:c.pid,holeId:c.holeId,patch:c.patch,at:nowIso()});
     const row=after.scores[c.pid]?.[c.holeId];
-    if(!row||row.revision===c.revision){issues.push(c.name+': change not confirmed.');continue;}
+    if(!row||row.revision===c.revision||JSON.stringify(currentFields(after,c.pid,c.holeId,c.patch))!==JSON.stringify(c.patch)){issues.push(c.name+': change not confirmed.');continue;}
     written.push({change:c,after:currentFields(after,c.pid,c.holeId,c.patch),revision:row.revision});
    }catch(e){issues.push(c.name+': '+(e as Error).message);}
   }
@@ -84,7 +84,9 @@ export function useJournalEntry(){
   }
   const fresh=await api.round(r.id);
   if(!fresh){setPhase('done');setError('Note saved; scorecard unavailable.');return;}
-  const p=planJournal(fresh,me.id,hole,body,reads);
+  const freshHole=fresh.holes.find(h=>h.id===hole.id);
+  if(!freshHole){setPhase('done');setError('Note saved; hole no longer available.');return;}
+  const p=planJournal(fresh,me.id,freshHole,body,reads);
   const auto=useModel?[]:p.changes.filter(c=>c.auto);
   const review=useModel?p.changes:p.changes.filter(c=>!c.auto);
   warnings.push(...p.warnings,...await apply(r.id,auto));
@@ -106,7 +108,8 @@ export function useJournalEntry(){
     if(!r||r.status!=='in_progress'||!canWrite(r,me.id,c.pid)||(r.scores[c.pid]?.[c.holeId]?.revision??0)!==s.revision||JSON.stringify(currentFields(r,c.pid,c.holeId,c.patch))!==JSON.stringify(s.after)){
      issues.push(c.name+': newer score retained.');continue;
     }
-    await api.command(r.id,{type:'score',requestId:newId(),expectedRevision:r.revision,participantId:c.pid,holeId:c.holeId,patch:c.before,at:nowIso()});
+    const reverted=await api.command(r.id,{type:'score',requestId:newId(),expectedRevision:r.revision,participantId:c.pid,holeId:c.holeId,patch:c.before,at:nowIso()});
+    if(JSON.stringify(currentFields(reverted,c.pid,c.holeId,c.before))!==JSON.stringify(c.before))issues.push(c.name+': undo needs checking on the card.');
    }catch(e){issues.push(c.name+': '+(e as Error).message);remaining.push(s);}
   }
   setSaved(remaining);setPlan(p=>({...p,warnings:[...p.warnings,...issues]}));

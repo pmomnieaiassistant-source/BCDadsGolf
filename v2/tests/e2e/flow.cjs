@@ -3,7 +3,7 @@
 const { chromium } = require('playwright');
 const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outside the repo unless a folder is given
 (async () => {
-  const b = await chromium.launch();
+  const b = await chromium.launch({args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
   const p = await b.newPage({ viewport: { width: 402, height: 874 } });
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
@@ -109,6 +109,22 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   // The same note interface accepts text when microphone permissions or speech services are unavailable.
   await p.getByRole('button',{name:'Write a note for hole 2'}).click();
   const journal=p.getByRole('dialog',{name:'Round note · Hole 2'});
+  // Actual Chromium MediaRecorder with a synthetic microphone, not speech-recognition stubs.
+  await journal.getByRole('button',{name:'Record voice note',exact:true}).click();
+  await journal.getByRole('button',{name:'Done recording',exact:true}).waitFor();
+  await p.waitForTimeout(1200);
+  await journal.getByRole('button',{name:'Done recording',exact:true}).click();
+  await journal.getByRole('button',{name:'Transcribe / retry',exact:true}).waitFor();
+  if(!await journal.locator('audio').count())throw Error('Failed transcription lost the recording');
+  const clipSrc=await journal.locator('audio').getAttribute('src');
+  if(!clipSrc?.startsWith('blob:'))throw Error('No local recording playback URL');
+  const bytes=await p.evaluate(async u=>(await (await fetch(u)).blob()).size,clipSrc);
+  if(bytes<=0)throw Error('Empty recorded clip');
+  await journal.getByRole('button',{name:'Transcribe / retry',exact:true}).click();
+  await journal.getByRole('button',{name:'Transcribe / retry',exact:true}).waitFor();
+  if(await journal.locator('audio').getAttribute('src')!==clipSrc)throw Error('Retry lost recording');
+  p.once('dialog',d=>d.accept());
+  await journal.getByRole('button',{name:'Discard recording',exact:true}).click();
   await journal.getByLabel('Transcript').fill('I made a five with two putts. Gus made par. I missed the fairway left. I hit my approach into the bunker.');
   await journal.getByRole('button',{name:'Save note & update scores',exact:true}).click();
   await journal.getByRole('button',{name:'Undo score changes',exact:true}).waitFor();

@@ -1,7 +1,7 @@
 import { AiProviderError } from './provider';
 
 export const AUDIO_MAX_B64=1_900_000;
-export const AUDIO_MODEL='gpt-4o-mini-transcribe';
+export const AUDIO_MODEL='gpt-transcribe';
 export type AudioType='audio/mp4'|'audio/webm'|'audio/wav'|'audio/mpeg'|'audio/ogg';
 export interface AudioInput {mediaType:AudioType;data:string}
 const extensions:Record<AudioType,string>={'audio/mp4':'m4a','audio/webm':'webm','audio/wav':'wav','audio/mpeg':'mp3','audio/ogg':'ogg'};
@@ -21,7 +21,7 @@ export function openAiTranscriber(key:string,send:typeof fetch=fetch):Transcribe
   const form=new FormData();
   form.append('file',new Blob([bytes],{type:audio.mediaType}),'round-note.'+extensions[audio.mediaType]);
   form.append('model',AUDIO_MODEL);
-  form.append('prompt','Golf round dictation. Transcribe verbatim, including golf scoring terms, names, putts, fairways, and bunkers. Do not infer missing words or scores.');
+  form.append('prompt','A golfer dictating scores and observations during a round of golf.');
   let res:Response;
   try{res=await send('https://api.openai.com/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+key},body:form,signal});}
   catch{throw new AiProviderError(signal.aborted?'timeout':'other',false);}

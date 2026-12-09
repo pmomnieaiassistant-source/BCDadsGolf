@@ -57,6 +57,8 @@ export function planJournal(r:Round,actor:string,hole:HoleSpec,text:string,reads
   const patch:JournalPatch={};
   const score=new RegExp('^(?:(?:made|had|shot|scored|got|took|score(?: was)?)\\s+)?(?:a\\s+)?('+scoreWord+')(?:\\s+strokes?)?(?=$|\\s+(?:with|and)\\s+|\\s+\\d+\\s+putts?\\b)','i').exec(body);
   if(score){
+   const tail=body.slice(score[0].length).trim();
+   if(tail&&!new RegExp('^(?:(?:with|and)\\\\s+)?'+num+'\\\\s+putts?\\\\b','i').test(tail))continue;
    const v=scoreValue(score[1]!,hole.par);
    if(!r.unresolved.includes(hole.id)||Number.isFinite(integer(score[1]!)))patch.gross=v;
    else warnings.push('Choose the par before using relative score words.');
@@ -71,7 +73,7 @@ export function planJournal(r:Round,actor:string,hole:HoleSpec,text:string,reads
    if(putts||putted)patch.putts=integer((putts??putted)![1]!);
    if(penalty)patch.penalties=integer(penalty[1]!);
    if(bunker)patch.bunkerShots=integer(bunker[1]!);
-   const fairway=/^(?:missed (?:the )?fairway|hit (?:my |the )?(?:drive|tee shot))\s+(left|right)$/.exec(body);
+   const fairway=/^(?:missed (?:the )?fairway|hit (?:my |the )?(?:drive|tee shot))\s+(left|right)(?:$| and hit (?:my |the )?approach\b)/.exec(body);
    if(hole.par>=4&&fairway){patch.teeDirection=fairway[1] as 'left'|'right';}
    if(hole.par>=4&&/^hit (?:the )?fairway$/.test(body)){patch.teeDirection='center';patch.teeOutcome='fairway';}
    if(/^hit (?:the )?green in regulation$/.test(body))patch.gir={value:true,source:'explicit'};

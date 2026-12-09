@@ -10,7 +10,7 @@ const words=['zero','one','two','three','four','five','six','seven','eight','nin
 const num='(?:'+words.join('|')+'|[0-9]{1,2})';
 const scoreWord='(?:'+num+'|par|birdie|eagle|albatross|bogey|double bogey|triple bogey)';
 const integer=(s:string)=>words.includes(s)?words.indexOf(s):Number(s);
-const scoreValue=(s:string,par:number)=>({par,birdie:par-1,eagle:par-2,albatross:par-3,bogey:par+1,'double bogey':par+2,'triple bogey':par+3}[s]??integer(s));
+const scoreValue=(s:string,par:number)=>(({par,birdie:par-1,eagle:par-2,albatross:par-3,bogey:par+1,'double bogey':par+2,'triple bogey':par+3} as Record<string,number>)[s]??integer(s));
 const escape=(s:string)=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const keys=(p:JournalPatch)=>Object.keys(p) as (keyof JournalPatch)[];
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
@@ -43,15 +43,15 @@ export function planJournal(r:Round,actor:string,hole:HoleSpec,text:string,reads
  const names=players.flatMap(p=>[p.name,p.name.split(' ')[0]!].filter(Boolean).map(n=>({n:n.toLowerCase(),pid:p.id})));
  const unique=names.filter(x=>!names.some(y=>y.n===x.n&&y.pid!==x.pid));
  const namesRx=[...new Set(unique.map(x=>x.n))].sort((a,b)=>b.length-a.length).map(escape).join('|');
- const subjectRx=new RegExp('^(i|me|my|you'+(namesRx?'|'+namesRx:'')+')\\b\\s*','i');
+ const subjectRx=new RegExp('^(i|me|my'+(namesRx?'|'+namesRx:'')+')\\b\\s*','i');
  const clauses=text.toLowerCase().replace(/[’']/g,"'").split(/[.!?;\n,]+|\s+and\s+(?=i\b|(?:my|me)\b)/i);
  for(const raw of clauses){
   let body=raw.trim();
-  if(!body||/\b(?:maybe|probably|think|guess|might|could|would|should|wanted|hope|if|not|never|didn't|don't|will|next|practice|almost|instead)\b/.test(body)||/\b(?:hole|on the)\s+\d+\b/.test(body))continue;
+  if(!body||text.includes('?')||/\b(?:maybe|probably|think|guess|might|could|would|should|wanted|hope|if|not|never|didn't|don't|will|next|practice|almost|instead)\b/.test(body)||/\b(?:hole|on the)\s+\d+\b/.test(body))continue;
   const subject=subjectRx.exec(body);
   if(!subject)continue;
   const who=subject[1]!.toLowerCase();
-  const pid=['i','me','my','you'].includes(who)?me?.id:unique.find(x=>x.n===who)?.pid;
+  const pid=['i','me','my'].includes(who)?me?.id:unique.find(x=>x.n===who)?.pid;
   if(!pid)continue;
   body=body.slice(subject[0].length).trim();
   const patch:JournalPatch={};
@@ -72,7 +72,7 @@ export function planJournal(r:Round,actor:string,hole:HoleSpec,text:string,reads
    if(penalty)patch.penalties=integer(penalty[1]!);
    if(bunker)patch.bunkerShots=integer(bunker[1]!);
    const fairway=/^(?:missed (?:the )?fairway|hit (?:my |the )?(?:drive|tee shot))\s+(left|right)$/.exec(body);
-   if(hole.par>=4&&fairway){patch.teeDirection=fairway[1] as 'left'|'right';patch.teeOutcome='rough';}
+   if(hole.par>=4&&fairway){patch.teeDirection=fairway[1] as 'left'|'right';}
    if(hole.par>=4&&/^hit (?:the )?fairway$/.test(body)){patch.teeDirection='center';patch.teeOutcome='fairway';}
    if(/^hit (?:the )?green in regulation$/.test(body))patch.gir={value:true,source:'explicit'};
    if(/^missed (?:the )?green in regulation$/.test(body))patch.gir={value:false,source:'explicit'};
@@ -107,5 +107,5 @@ export function planJournal(r:Round,actor:string,hole:HoleSpec,text:string,reads
  return {changes,warnings:[...new Set(warnings)]};
 }
 export function describeJournalPatch(p:JournalPatch):string{
- return keys(p).map(k=>k==='gir'?'green in regulation: '+(p.gir?.value?'yes':'no'):k==='teeDirection'?'tee direction: '+p[k]:k==='teeOutcome'?'tee result: '+p[k]:k==='gross'?'score '+(p[k]??'blank'):k==='bunkerShots'?'bunker shots: '+p[k]:k+': '+(p[k]??'blank')).join(' · ');
+ return keys(p).map(k=>k==='gir'?'green in regulation: '+(p.gir?.value==null?'unknown':p.gir.value?'yes':'no'):k==='teeDirection'?'tee direction: '+p[k]:k==='teeOutcome'?'tee result: '+p[k]:k==='gross'?'score '+(p[k]??'blank'):k==='bunkerShots'?'bunker shots: '+p[k]:k+': '+(p[k]??'blank')).join(' · ');
 }

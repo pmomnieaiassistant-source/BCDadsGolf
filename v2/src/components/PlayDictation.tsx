@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { newId, nowIso, useApi } from '../app/backend';
 import { cleanNote, NOTE_MAX } from '../domain/journal/journal';
 import { nextHole, type Round } from '../domain/round/round';
@@ -84,10 +85,10 @@ export function PlayDictation({ route, selected }: { route: string[]; selected: 
     return () => document.removeEventListener('visibilitychange', hide);
   }, [speech.active, speech.stop]);
   return <>
-    <a href={resume} aria-current={selected ? 'page' : undefined}
+    <a href={resume} aria-label="Play" aria-current={selected ? 'page' : undefined}
       aria-description={round ? 'Round active. Press and hold, then release to dictate a private note.' : undefined}
       style={round ? { color: 'var(--green)', fontWeight: 700, WebkitTouchCallout: 'none', userSelect: 'none', touchAction: 'manipulation' } : undefined}
-      onPointerDown={(e) => { suppressClick.current = false; if (!round || !e.isPrimary || e.button !== 0) return; point.current = eventPoint(e); }}
+      onPointerDown={(e) => { suppressClick.current = false; point.current = null; if (!round || !e.isPrimary || e.button !== 0) return; point.current = eventPoint(e); }}
       onPointerMove={(e) => { const p = point.current; if (p && p.id === e.pointerId && Math.hypot(e.clientX-p.x, e.clientY-p.y) > MOVE_PX) point.current = null; }}
       onPointerCancel={() => { point.current = null; }}
       onPointerLeave={() => { point.current = null; }}
@@ -97,10 +98,10 @@ export function PlayDictation({ route, selected }: { route: string[]; selected: 
         if (!round || !hole || !p || !isPlayHold(p, eventPoint(e))) return;
         suppressClick.current = true; e.preventDefault(); open();
       }}
-      onClick={(e) => { if (suppressClick.current && e.detail !== 0) { e.preventDefault(); suppressClick.current = false; } }}>
-      <Icon name="play" />{round ? 'Play •' : 'Play'}
+      onClick={(e) => { if (suppressClick.current) { e.preventDefault(); suppressClick.current = false; } }}>
+      <Icon name="play" /><span>Play{round && <span aria-hidden="true"> •</span>}</span>
     </a>
-    {target && <Sheet title={`Dictate · Hole ${target.number}`} onClose={close}>
+    {target && createPortal(<Sheet title={`Dictate · Hole ${target.number}`} onClose={close}>
       <p className="small muted">{target.round.layout.courseName} · Private note. No scores will change.</p>
       <button type="button" className="btn primary block"
         disabled={saving || (speech.active && !speech.listening) || !canListen()}
@@ -114,6 +115,6 @@ export function PlayDictation({ route, selected }: { route: string[]; selected: 
         onChange={(e) => setText(e.target.value)} placeholder="Your words will appear here. You can also use your keyboard microphone." /></label>
       {error && <p className="problem" role="alert">{error}</p>}
       <button type="button" className="btn primary block" disabled={!cleanNote(text) || saving || speech.active} onClick={() => void save()}>{saving ? 'Saving…' : 'Save note'}</button>
-    </Sheet>}
+    </Sheet>, document.body)}
   </>;
 }

@@ -75,7 +75,13 @@ export function useSpeech(onText: (text: string) => void, continuous = true) {
       r.start();
     } catch { detach(); setStarting(false); setActive(false); setError('Speech could not start. Try again, or type it.'); }
   };
-  const stop = useCallback(() => { try { rec.current?.stop(); } catch { detach(); setActive(false); setStarting(false); setListening(false); setHeard(''); } }, [detach]);
+  const stop = useCallback(() => {
+    const r=rec.current;if(!r)return;
+    if(timeout.current!==null)clearTimeout(timeout.current);
+    setListening(false);setStarting(false);
+    timeout.current=setTimeout(()=>{if(rec.current!==r)return;detach();setActive(false);setHeard('');setError('Dictation did not finish. Completed words are kept.');},12000);
+    try{r.stop();}catch{detach();setActive(false);setHeard('');}
+  },[detach]);
   const cancel = useCallback(() => { detach(); setActive(false); setStarting(false); setListening(false); setHeard(''); setError(''); }, [detach]);
   return { listening, starting, active, heard, error, start, stop, cancel };
 }

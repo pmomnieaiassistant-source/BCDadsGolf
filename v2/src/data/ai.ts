@@ -67,6 +67,7 @@ export function remoteAi(cfg: { url: string; publishableKey: string; token(): Pr
     async recap(roundId, personal=false) {
       const j = (await call({ action: 'run', task: 'recap', input: { roundId, ...(personal?{personal:true}:{}) } })) as { output?: RoundRecap };
       if (!j.output || typeof j.output.title !== 'string' || typeof j.output.text !== 'string') throw new RpcError('server', 'The answer did not come back in a form the app can trust. Try again.', true);
+      if(!personal&&j.output.private===true)throw new RpcError('server','Private recap cannot be shown in the shareable view.',false);
       if(personal&&j.output.private!==true)throw new RpcError('server','Private recap service has not been upgraded yet.',false);
       return j.output;
     },

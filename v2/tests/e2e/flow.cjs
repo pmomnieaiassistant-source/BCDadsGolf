@@ -171,8 +171,8 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.getByRole('button',{name:'Hole 8 ›',exact:true}).click();
   await p.waitForURL(/\/hole\/8$/);
   await p.getByRole('link',{name:'Card',exact:true}).click();
-  await p.getByRole('button',{name:/^Edit You, Hole 7: 4(?:\\b|$)/}).waitFor();
-  await p.getByRole('button',{name:/^Edit Gus, Hole 7: 4(?:\\b|$)/}).waitFor();
+  await p.getByRole('button',{name:/^Edit You, Hole 7: 3(?:\\b|$)/}).waitFor();
+  await p.getByRole('button',{name:/^Edit Gus, Hole 7: 3(?:\\b|$)/}).waitFor();
   await p.getByRole('link', { name: 'Standings' }).click();
   await p.screenshot({ path: `${S}/5-standings.png`, fullPage: true });
   await p.getByRole('link', { name: 'Finish' }).click();
@@ -185,6 +185,30 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   console.log('play:', (await p.locator('main').innerText()).replace(/\n/g, ' | '));
   const w = await p.evaluate(() => document.documentElement.scrollWidth);
   console.log('scrollWidth', w, 'errors', errs);
+  // An ordinary foursome should fit a phone without scrolling.
+  const four=await b.newPage({viewport:{width:390,height:844}});
+  four.on('pageerror',e=>errs.push(e.message));
+  four.on('console',m=>{if(m.type()==='error')errs.push(m.text());});
+  await four.goto(''+(process.env.PRESS_URL||'http://localhost:5181/')+'#/play');
+  await four.getByText('Start a round').click();
+  await four.getByRole('button',{name:/^Course Choose course/}).click();
+  await four.getByLabel('Find a course').fill('Harbor');
+  await four.getByText('Harbor Links',{exact:true}).click();
+  await four.getByRole('button',{name:/^Tees /}).click();
+  await four.getByRole('dialog',{name:'Choose tees'}).getByRole('button',{name:/^White/}).click();
+  for(const name of ['Kevin','Chris','Bob']){
+    await four.getByRole('button',{name:'+ Add / edit',exact:true}).click();
+    await four.getByRole('dialog',{name:'Players'}).getByRole('button',{name:'Add a guest',exact:true}).click();
+    await four.getByLabel('Guest’s name').fill(name);
+    await four.getByLabel('Handicap index (optional)').fill('12');
+    await four.getByRole('button',{name:'Add guest',exact:true}).click();
+  }
+  await four.getByRole('button',{name:'Tee off',exact:true}).click();
+  await four.waitForURL(/hole/);
+  await four.getByRole('group',{name:'Score for Bob'}).waitFor();
+  const dimensions=await four.evaluate(()=>({w:document.documentElement.scrollWidth,h:document.documentElement.scrollHeight,vw:innerWidth,vh:innerHeight}));
+  if(dimensions.w>dimensions.vw||dimensions.h>dimensions.vh+1)throw Error('Ordinary foursome needs scrolling: '+JSON.stringify(dimensions));
+  await four.screenshot({path:`${S}/6-foursome.png`,fullPage:true});
   await b.close();
   if (errs.length || w > 402) { console.error('FAIL', errs.length ? 'console errors' : 'sideways scroll'); process.exit(1); }
 })().catch((e) => { console.error('FAIL', e.stack || e.message); process.exit(1); });

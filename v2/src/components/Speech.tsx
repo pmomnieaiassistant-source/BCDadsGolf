@@ -1,7 +1,7 @@
 // Speaking instead of typing: the phone's own speech-to-text (the browser's speech recognition; on an iPhone, Apple's;
 // in Chrome, Google's). The words come back as text the golfer can see and change before anything is done with them.
 // Where the browser has none, nothing shows here and the keyboard's own microphone still works in the text box.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 interface Rec { lang: string; interimResults: boolean; continuous: boolean; start(): void; stop(): void; abort(): void;
   onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
@@ -34,14 +34,14 @@ export function useSpeech(onText: (text: string) => void, continuous = true) {
   const rec = useRef<Rec | null>(null);
   const cb = useRef(onText);
   cb.current = onText;
-  const detach = () => {
+  const detach = useCallback(() => {
     const r = rec.current;
     rec.current = null;
     if (timeout.current !== null) clearTimeout(timeout.current);
     timeout.current = null;
     if (r) { r.onresult = r.onerror = r.onend = r.onaudiostart = r.onaudioend = null; try { r.abort(); } catch { /* already ended */ } }
-  };
-  useEffect(() => () => detach(), []);
+  }, []);
+  useEffect(() => () => detach(), [detach]);
   const start = () => {
     const C = ctor();
     if (!C) { setError('Browser dictation is unavailable. Use the keyboard microphone or type your note.'); return; }
@@ -51,7 +51,7 @@ export function useSpeech(onText: (text: string) => void, continuous = true) {
     r.interimResults = true;
     r.continuous = continuous;
     r.onaudiostart = () => { if (rec.current === r) { if (timeout.current !== null) clearTimeout(timeout.current); timeout.current = null; setStarting(false); setListening(true); } };
-    r.onaudioend = () => { if (rec.current === r) setListening(false); };
+    r.onaudioend = () => { if (rec.current !== r) return; setListening(false); setStarting(false); if (timeout.current !== null) clearTimeout(timeout.current); timeout.current = setTimeout(() => { if (rec.current !== r) return; detach(); setActive(false); setHeard(''); setError('Dictation did not finish. Your completed words are kept.'); }, 12000); };
     r.onresult = (e) => {
       if (rec.current !== r) return;
       let interim = '';
@@ -67,16 +67,16 @@ export function useSpeech(onText: (text: string) => void, continuous = true) {
     rec.current = r;
     setStarting(true); setActive(true);
     try {
-      r.start();
-      if (rec.current === r) timeout.current = setTimeout(() => {
+      timeout.current = setTimeout(() => {
         if (rec.current !== r) return;
         detach(); setActive(false); setStarting(false); setListening(false); setHeard('');
         setError('The microphone did not open. Try again, or use the keyboard microphone.');
       }, 12000);
+      r.start();
     } catch { detach(); setStarting(false); setActive(false); setError('Speech could not start. Try again, or type it.'); }
   };
-  const stop = () => { try { rec.current?.stop(); } catch { detach(); setActive(false); setStarting(false); setListening(false); setHeard(''); } };
-  const cancel = () => { detach(); setActive(false); setStarting(false); setListening(false); setHeard(''); setError(''); };
+  const stop = useCallback(() => { try { rec.current?.stop(); } catch { detach(); setActive(false); setStarting(false); setListening(false); setHeard(''); } }, [detach]);
+  const cancel = useCallback(() => { detach(); setActive(false); setStarting(false); setListening(false); setHeard(''); setError(''); }, [detach]);
   return { listening, starting, active, heard, error, start, stop, cancel };
 }
 

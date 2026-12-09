@@ -6,6 +6,7 @@ import { BackendCtx } from './backend';
 import { FLAGS } from './flags';
 import { href, useRoute } from './router';
 import { Icon } from '../components/ui';
+import { PlayDictation } from '../components/PlayDictation';
 import { PlayHome } from '../screens/PlayHome';
 import { Setup } from '../screens/Setup';
 import { makeSchedule, type Schedule } from './schedule';
@@ -102,7 +103,7 @@ export function App({ backend, compete, seasons, tournaments, admin }: { backend
         {screen}
         <nav className="tabs" aria-label="Main">
           {(['feed', 'play', 'compete', 'home'] as const).map((s) => (
-            <a key={s} href={href('/' + s)} aria-current={section === s ? 'page' : undefined}><Icon name={s} />{s[0]!.toUpperCase() + s.slice(1)}</a>
+            s === 'play' ? <PlayDictation key={s} route={route} selected={section === s} /> : <a key={s} href={href('/' + s)} aria-current={section === s ? 'page' : undefined}><Icon name={s} />{s[0]!.toUpperCase() + s.slice(1)}</a>
           ))}
         </nav>
       </div>

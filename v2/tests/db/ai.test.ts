@@ -5,7 +5,7 @@ import { failureOf } from '../../server/ai/anthropic';
 import { contentOf } from '../../server/ai/anthropic';
 import { AI_MAX_BODY, checkImage, handleAi, IMAGE_MAX_B64, parseAi } from '../../server/ai/http';
 import { AiProviderError, scriptedProvider, type AiProvider, type AiReply } from '../../server/ai/provider';
-import { AiError, aiStatus, runAi, type AiDeps } from '../../server/ai/service';
+import { AiError, aiStatus, runAi, runTranscription, type AiDeps } from '../../server/ai/service';
 import type { Pool } from '../../server/http';
 import { as, freshDb, hasPg, rows, user, type PG } from './pg';
 
@@ -76,6 +76,22 @@ describe.skipIf(!hasPg)('the AI service', () => {
     // nothing of the content is kept
     const cols = (await rows<{ column_name: string }>(db, `select column_name from information_schema.columns where table_schema = 'press' and table_name = 'ai_usage'`)).map((c) => c.column_name);
     expect(cols.sort()).toEqual(['at', 'cost_micro_usd', 'id', 'input_tokens', 'member_id', 'ms', 'model', 'output_tokens', 'status', 'task'].sort());
+  });
+
+  it('audio transcription requires a member in the round, respects switches and never logs audio',async()=>{
+    const p=scriptedProvider(()=>reply({ok:true}));
+    const audio={mediaType:'audio/mp4' as const,data:btoa('\\0\\0\\0\\x18ftypM4A abcdefgh')};
+    let called=0;
+    const transcribe=async()=>{called++;return 'I made a five.';};
+    await expect(runTranscription({...deps(OLIVE,p),transcribe},R1,audio)).rejects.toThrow('switched off');
+    await on('ai','ai_voice');
+    await expect(runTranscription(deps(OLIVE,p),R1,audio)).rejects.toThrow('not configured');
+    await expect(runTranscription({...deps(BOB,p),transcribe},R1,audio)).rejects.toThrow();
+    await expect(runTranscription({...deps(OLIVE,p),transcribe},R2,audio)).rejects.toThrow('Only a golfer');
+    expect(called).toBe(0);
+    expect((await runTranscription({...deps(OLIVE,p),transcribe},R1,audio)).output).toEqual({text:'I made a five.'});
+    expect(called).toBe(1);
+    expect(await usage()).toMatchObject([{task:'voice',status:'ok',input_tokens:0}]);
   });
 
   it('personal recap includes only the calling participant’s private notes and stats', async()=>{

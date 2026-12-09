@@ -6,7 +6,8 @@ import { cleanNote,NOTE_MAX } from '../domain/journal/journal';
 import { currentFields,describeJournalPatch,planJournal,unchanged,type JournalChange,type JournalPlan,type JournalPatch } from '../domain/journal/entry';
 import type { HoleSpec } from '../domain/golf/types';
 import { canWrite,type Round } from '../domain/round/round';
-import { canListen,joinSaid,useSpeech } from './Speech';
+import { joinSaid } from './Speech';
+import { canRecord,useAudioRecorder,MAX_RECORD_SECONDS } from './AudioRecorder';
 import { Sheet } from './ui';
 
 export const JOURNAL_CHANGED='press:journal-changed';
@@ -27,19 +28,21 @@ export function useJournalEntry(){
  const [checked,setChecked]=useState<number[]>([]);
  const [saved,setSaved]=useState<Saved[]>([]);
  const [noteSaved,setNoteSaved]=useState(false);
- const speech=useSpeech(t=>setText(s=>joinSaid(s,t).slice(0,NOTE_MAX)),true);
- const close=useCallback(()=>{if(lock.current)return;speech.cancel();setTarget(null);},[speech.cancel]);
+ const roundRef=useRef<string|null>(null);
+ const recording=useAudioRecorder(async clip=>{if(!ai?.transcribe||!roundRef.current)throw Error('Transcription service is unavailable. Your recording is kept for retry.');return ai.transcribe(roundRef.current,clip);},t=>setText(s=>joinSaid(s,t)));
+ const audioPending=recording.active||!!recording.clip;
+ const close=useCallback(()=>{if(lock.current)return;if(audioPending&&!window.confirm('Discard this unsaved recording?'))return;recording.clear();setTarget(null);roundRef.current=null;},[recording.clear,audioPending]);
  const open=(round:Round,hole:HoleSpec|null,listen=false)=>{
   if(lock.current||target)return;
   setText('');setScope(hole?'hole':'round');setPhase('edit');setError('');setSaved([]);setChecked([]);setPlan({changes:[],warnings:[]});setNoteSaved(false);
-  setTarget({round,hole,id:newId(),at:nowIso()});
-  if(listen)speech.start();
+  roundRef.current=round.id;setTarget({round,hole,id:newId(),at:nowIso()});
+  if(listen)recording.start();
  };
  useEffect(()=>{
-  const hide=()=>{if(document.visibilityState==='hidden'&&speech.active)speech.stop();};
+  const hide=()=>{if(document.visibilityState==='hidden'&&recording.phase==='recording')recording.stop(false);};
   document.addEventListener('visibilitychange',hide);
   return()=>document.removeEventListener('visibilitychange',hide);
- },[speech.active,speech.stop]);
+ },[recording.phase,recording.stop]);
  const run=async(fn:()=>Promise<void>)=>{
   if(lock.current)return;lock.current=true;setBusy(true);setError('');
   try{await fn();}catch(e){setError((e as Error).message||'Could not finish. Try again.');}
@@ -62,7 +65,8 @@ export function useJournalEntry(){
   setSaved(s=>[...s,...written]);return issues;
  };
  const save=async(useModel=false,onlyNote=false)=>run(async()=>{
-  if(!target||!cleanNote(text)||speech.active)return;
+  if(!target||!cleanNote(text)||audioPending)return;
+  if(text.length>NOTE_MAX)throw Error('The transcript exceeds '+NOTE_MAX+' characters. Split it into shorter notes before saving.');
   const body=cleanNote(text);
   const r=await api.round(target.round.id);
   if(!r||!r.participants.some(p=>p.memberId===me.id&&p.kind==='member'))throw Error('This private journal is not available.');
@@ -118,14 +122,21 @@ export function useJournalEntry(){
   <p className="small muted">{target.round.layout.courseName} · Your original words stay in your private journal.</p>
   {phase==='edit'?<>
    {target.hole&&<div className="seg" role="group" aria-label="Note for">{(['hole','round'] as const).map(x=><button key={x} disabled={busy} aria-pressed={scope===x} onClick={()=>setScope(x)}>{x==='hole'?'Hole '+target.hole!.number:'The round'}</button>)}</div>}
-   <button type="button" className="btn primary block" disabled={busy||!canListen()||(speech.active&&!speech.listening)} onClick={()=>speech.active?speech.stop():speech.start()}>{speech.starting?'Opening microphone…':speech.listening?'● Listening… tap to stop':speech.active?'Finishing dictation…':'Speak / try again'}</button>
-   {speech.starting&&<button className="btn quiet" onClick={speech.cancel}>Cancel microphone request</button>}
-   {speech.heard&&<p className="small muted" aria-live="polite">{speech.heard}…</p>}
-   {speech.error&&<p className="problem" role="alert">{speech.error}</p>}
-   <label className="field"><span>Transcript</span><textarea rows={5} value={text} disabled={busy} maxLength={NOTE_MAX} onChange={e=>setText(e.target.value)} placeholder="I made a five with two putts. Kevin made par. I missed the fairway left." /></label>
-   {scope==='hole'&&target.round.status==='in_progress'&&<button className="btn primary block" disabled={busy||speech.active||!cleanNote(text)} onClick={()=>void save()}>{busy?'Saving…':'Save note & update scores'}</button>}
-   <button className="btn quiet block" disabled={busy||speech.active||!cleanNote(text)} onClick={()=>void save(false,true)}>Save note only</button>
-   {ai&&scope==='hole'&&target.round.status==='in_progress'&&<button className="btn quiet block" disabled={busy||speech.active||!cleanNote(text)} onClick={()=>void save(true)}>Ask AI to read scores (review first)</button>}
+   <div className="voice-capture">
+    {recording.phase==='recording'?<>
+      <div className="voice-status" role="status"><span className="voice-dot"/> Recording · {Math.floor(recording.elapsed/60)}:{String(recording.elapsed%60).padStart(2,'0')}</div>
+      <div className="voice-meter" aria-label={recording.level===null?'Sound meter unavailable':'Microphone sound level'}>{Array.from({length:18},(_,i)=><span key={i} style={{height:(10+((i*13)%25))+'px',opacity:recording.level!==null&&i<Math.ceil(recording.level*18)?1:.15}}/>)}</div>
+      <button className="btn primary block" disabled={busy} onClick={()=>recording.stop(true)}>Done recording</button>
+      <p className="small muted">Pauses are fine. Up to {MAX_RECORD_SECONDS} seconds per clip.</p>
+    </>:recording.phase==='opening'?<><p role="status">Opening microphone…</p><button className="btn quiet block" onClick={recording.clear}>Cancel microphone request</button></>:recording.phase==='stopping'?<p role="status">Finishing recording…</p>:recording.phase==='sending'?<p role="status">Transcribing your recording…</p>:recording.clip?<><p className="small">Recording kept on this screen. Listen before retrying.</p>{recording.url&&<audio controls src={recording.url} preload="metadata" style={{width:'100%'}}/>}<button className="btn primary block" onClick={recording.retry}>Transcribe / retry</button><button className="btn quiet block" onClick={()=>{if(window.confirm('Discard this recording?'))recording.clear();}}>Discard recording</button></>:<button type="button" className="btn primary block" disabled={busy||!canRecord()} onClick={recording.start}>{recording.phase==='complete'?'Record more':'Record voice note'}</button>}
+    {recording.error&&<p className="problem" role="alert">{recording.error}</p>}
+    <p className="small muted">Audio is sent for transcription only when you finish or retry. You can edit the text before updating scores.</p>
+   </div>
+   <label className="field"><span>Transcript</span><textarea rows={5} value={text} disabled={busy} onChange={e=>setText(e.target.value)} placeholder="I made a five with two putts. Kevin made par. I missed the fairway left." /></label>
+   {text.length>NOTE_MAX&&<p className="problem">Transcript is too long for one note ({text.length}/{NOTE_MAX}). Shorten it before saving; nothing has been truncated.</p>}
+   {scope==='hole'&&target.round.status==='in_progress'&&<button className="btn primary block" disabled={busy||audioPending||!cleanNote(text)||text.length>NOTE_MAX} onClick={()=>void save()}>{busy?'Saving…':'Save note & update scores'}</button>}
+   <button className="btn quiet block" disabled={busy||audioPending||!cleanNote(text)||text.length>NOTE_MAX} onClick={()=>void save(false,true)}>Save note only</button>
+   {ai&&scope==='hole'&&target.round.status==='in_progress'&&<button className="btn quiet block" disabled={busy||audioPending||!cleanNote(text)||text.length>NOTE_MAX} onClick={()=>void save(true)}>Ask AI to read scores (review first)</button>}
   </>:<>
    {noteSaved&&<p role="status"><b>✓ Private note saved</b></p>}
    {saved.length>0&&<div className="card"><div className="label">Updated on the scorecard</div>{saved.map(s=><p className="small" key={s.change.pid+'|'+s.change.holeId}>{s.change.name} · Hole {s.change.hole}: {describeJournalPatch(s.change.patch)}</p>)}<button className="btn quiet" disabled={busy} onClick={()=>void undo()}>Undo score changes</button><p className="small muted">Undo keeps the original note.</p></div>}

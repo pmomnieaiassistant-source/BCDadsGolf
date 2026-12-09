@@ -120,12 +120,12 @@ export async function runTranscription(d:AiDeps,roundId:string,audio:AudioInput)
  const count=(await usedToday(d,me.id)).voice??0;
  if(count>=TASKS.voice!.perMemberPerDay)throw new AiError('state','That is all for today. Keep your recording and try tomorrow.');
  const spent=Number((await d.service.q<{c:string}>('select coalesce(sum(u.cost_micro_usd),0) c from press.ai_usage u join press.members m on m.id=u.member_id where m.club_id=$1 and u.at >= $2::date',[me.club_id,day(d.now())]))[0]!.c);
- // Reserve a conservative two cents per bounded recording, including failures, before making the upstream call.
+ // Use a conservative two-cent estimate per bounded recording, including failed attempts.
  const reserve=20_000;
  if(spent+reserve>CLUB_DAY_MICRO_USD)throw new AiError('state','The club’s AI allowance is used up today.');
- await d.service.q('insert into press.ai_usage (member_id,task,model,status,input_tokens,output_tokens,cost_micro_usd,ms) values ($1,$2,$3,$4,0,0,$5,0)',[me.id,'voice',AUDIO_MODEL,'ok',reserve]);
- const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),45_000);
- try{return {task:'transcribe',model:AUDIO_MODEL,output:{text:await d.transcribe(audio,ctl.signal)}};}
- catch(e){if(e instanceof AiProviderError)throw new AiError(e.kind==='not_configured'?'state':'server',PLAIN[e.kind]??PLAIN.other!);throw new AiError('server','Audio transcription failed. Your recording can be retried.');}
- finally{clearTimeout(timer);}
+ const started=Date.now(),ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),45_000);
+ let status='provider_error';
+ try{const text=await d.transcribe(audio,ctl.signal);status='ok';return {task:'transcribe',model:AUDIO_MODEL,output:{text}};}
+ catch(e){if(e instanceof AiProviderError){status=STATUS_OF[e.kind]??'provider_error';throw new AiError(e.kind==='not_configured'?'state':'server',PLAIN[e.kind]??PLAIN.other!);}throw new AiError('server','Audio transcription failed. Your recording can be retried.');}
+ finally{clearTimeout(timer);await d.service.q('insert into press.ai_usage (member_id,task,model,status,input_tokens,output_tokens,cost_micro_usd,ms) values ($1,$2,$3,$4,0,0,$5,$6)',[me.id,'voice',AUDIO_MODEL,status,reserve,Date.now()-started]);}
 }

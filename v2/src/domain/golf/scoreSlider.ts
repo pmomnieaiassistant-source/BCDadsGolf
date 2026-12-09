@@ -3,7 +3,7 @@ export const SCORE_STEP_PX=32;
 export function clampScore(value:number):number{return Math.min(99,Math.max(1,Math.round(value)));}
 export function scoreFromDrag(start:number,dx:number):number {
   const steps=Math.sign(dx)*Math.floor(Math.abs(dx)/SCORE_STEP_PX+0.5);
-  return clampScore(start+steps);
+  return clampScore(start-steps);
 }
 export function scoreLabel(value:number,par:number):string {
   const d=value-par;

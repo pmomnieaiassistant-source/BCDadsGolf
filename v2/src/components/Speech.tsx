@@ -26,6 +26,8 @@ const PLAIN: Record<string, string> = {
 /** Listen once: each finished phrase is handed to onText; `heard` is the phrase still being heard. */
 export function useSpeech(onText: (text: string) => void, continuous = true) {
   const [starting, setStarting] = useState(false);
+  const [active, setActive] = useState(false);
+  const timeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [listening, setListening] = useState(false);
   const [heard, setHeard] = useState('');
   const [error, setError] = useState('');
@@ -35,6 +37,8 @@ export function useSpeech(onText: (text: string) => void, continuous = true) {
   const detach = () => {
     const r = rec.current;
     rec.current = null;
+    if (timeout.current !== null) clearTimeout(timeout.current);
+    timeout.current = null;
     if (r) { r.onresult = r.onerror = r.onend = r.onaudiostart = r.onaudioend = null; try { r.abort(); } catch { /* already ended */ } }
   };
   useEffect(() => () => detach(), []);
@@ -46,7 +50,7 @@ export function useSpeech(onText: (text: string) => void, continuous = true) {
     r.lang = navigator.language || 'en-US';
     r.interimResults = true;
     r.continuous = continuous;
-    r.onaudiostart = () => { if (rec.current === r) { setStarting(false); setListening(true); } };
+    r.onaudiostart = () => { if (rec.current === r) { if (timeout.current !== null) clearTimeout(timeout.current); timeout.current = null; setStarting(false); setListening(true); } };
     r.onaudioend = () => { if (rec.current === r) setListening(false); };
     r.onresult = (e) => {
       if (rec.current !== r) return;
@@ -57,16 +61,23 @@ export function useSpeech(onText: (text: string) => void, continuous = true) {
       }
       setHeard(interim.trim());
     };
-    r.onerror = (e) => { if (rec.current !== r) return; if (e.error !== 'aborted') setError(PLAIN[e.error] ?? 'Speech stopped. Try again, or type it.'); detach(); setStarting(false); setListening(false); setHeard(''); };
-    r.onend = () => { if (rec.current !== r) return; rec.current = null; setStarting(false); setListening(false); setHeard(''); };
+    r.onerror = (e) => { if (rec.current !== r) return; if (e.error !== 'aborted') setError(PLAIN[e.error] ?? 'Speech stopped. Try again, or type it.'); detach(); setActive(false); setStarting(false); setListening(false); setHeard(''); };
+    r.onend = () => { if (rec.current !== r) return; rec.current = null; if (timeout.current !== null) clearTimeout(timeout.current); timeout.current = null; setActive(false); setStarting(false); setListening(false); setHeard(''); };
     setError('');
     rec.current = r;
-    setStarting(true);
-    try { r.start(); } catch { detach(); setStarting(false); setError('Speech could not start. Try again, or type it.'); }
+    setStarting(true); setActive(true);
+    try {
+      r.start();
+      if (rec.current === r) timeout.current = setTimeout(() => {
+        if (rec.current !== r) return;
+        detach(); setActive(false); setStarting(false); setListening(false); setHeard('');
+        setError('The microphone did not open. Try again, or use the keyboard microphone.');
+      }, 12000);
+    } catch { detach(); setStarting(false); setActive(false); setError('Speech could not start. Try again, or type it.'); }
   };
-  const stop = () => { try { rec.current?.stop(); } catch { detach(); setStarting(false); setListening(false); setHeard(''); } };
-  const cancel = () => { detach(); setStarting(false); setListening(false); setHeard(''); setError(''); };
-  return { listening, starting, heard, error, start, stop, cancel };
+  const stop = () => { try { rec.current?.stop(); } catch { detach(); setActive(false); setStarting(false); setListening(false); setHeard(''); } };
+  const cancel = () => { detach(); setActive(false); setStarting(false); setListening(false); setHeard(''); setError(''); };
+  return { listening, starting, active, heard, error, start, stop, cancel };
 }
 
 /** The Speak button: adds what is said to a text box (joined with a space). Shows nothing where speech is not offered. */
@@ -75,9 +86,9 @@ export function SpeakButton({ onText, label = 'Speak' }: { onText: (t: string) =
   if (!canListen()) return null;
   return (
     <div className="speak">
-      <button type="button" className={`btn ${s.listening ? 'primary' : 'quiet'}`} aria-pressed={s.listening} disabled={s.starting} onClick={() => (s.listening ? s.stop() : s.start())}>
+      <button type="button" className={`btn ${s.listening ? 'primary' : 'quiet'}`} aria-pressed={s.listening} disabled={s.starting || (s.active && !s.listening)} onClick={() => (s.active ? s.stop() : s.start())}>
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style={{ verticalAlign: '-3px', marginRight: 6 }}><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
-        {s.starting ? 'Opening microphone…' : s.listening ? 'Listening… tap to stop' : label}
+        {s.starting ? 'Opening microphone…' : s.listening ? 'Listening… tap to stop' : s.active ? 'Finishing dictation…' : label}
       </button>
       {s.heard && <p className="small muted" aria-live="polite" style={{ margin: '6px 0 0' }}>{s.heard}…</p>}
       {s.error && <p className="small" role="alert" style={{ color: 'var(--rust)', margin: '6px 0 0' }}>{s.error}</p>}

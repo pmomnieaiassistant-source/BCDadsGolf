@@ -106,6 +106,20 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.getByRole('button', { name: /Hole 2 ›/ }).click();
   await p.waitForURL(/\/hole\/2$/);
   await p.locator('.holeno[aria-label="Hole 2"]').waitFor();
+  // The same note interface accepts text when microphone permissions or speech services are unavailable.
+  await p.getByRole('button',{name:'Write a note for hole 2'}).click();
+  const journal=p.getByRole('dialog',{name:'Round note · Hole 2'});
+  await journal.getByLabel('Transcript').fill('I made a five with two putts. Gus made par. I missed the fairway left. I hit my approach into the bunker.');
+  await journal.getByRole('button',{name:'Save note & update scores',exact:true}).click();
+  await journal.getByRole('button',{name:'Undo score changes',exact:true}).waitFor();
+  await waitSlider(youSlider,5,true);
+  await journal.getByText('Gus · Hole 2: score 4',{exact:false}).waitFor();
+  await journal.getByRole('button',{name:'Skip remaining'}).click();
+  await journal.getByRole('button',{name:'Undo score changes',exact:true}).click();
+  for(let i=0;i<100&&!(await youSlider.getAttribute('aria-valuetext')).includes('not saved');i++)await p.waitForTimeout(50);
+  if(!(await youSlider.getAttribute('aria-valuetext')).includes('not saved'))throw Error('Journal undo did not clear score');
+  await journal.getByRole('button',{name:'Done',exact:true}).click();
+  await journal.waitFor({state:'hidden'});
   console.log('slider: keyboard score for You, hole 2');
   await setSlider(you.getByRole('slider',{name:'Gross score'}),3,true);
   if(await gus.getByRole('button', { name: 'More', exact:true }).count())throw Error('More button still on live score');
@@ -114,6 +128,11 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.screenshot({ path: `${S}/3-hole2.png`, fullPage: true });
   await p.getByRole('link', { name: 'Card' }).click(); await p.locator('table.sc').waitFor();
   await p.locator('table.scorecard tr.game').first().waitFor();
+  await p.getByRole('button',{name:'Read private notes for hole 2'}).click();
+  const noteView=p.getByRole('dialog',{name:'Private notes · Hole 2'});
+  await noteView.getByText('I made a five with two putts.',{exact:false}).waitFor();
+  await noteView.getByRole('button',{name:'Close',exact:true}).click();
+  await noteView.waitFor({state:'hidden'});
   for(const [name,hole,score] of [['You',1,4],['Gus',1,5],['You',2,3],['Gus',2,11]]) await p.getByRole('button',{name:new RegExp('^Edit '+name+', Hole '+hole+': '+score+'(?:\\b|$)')}).waitFor();
   // Direct card entry edits in place, then advances to next missing golfer and hole.
   await p.getByRole('button',{name:/^Edit You, Hole 3: no score/}).click();

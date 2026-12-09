@@ -165,7 +165,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
       if(!latest||parDefaults(latest,meId,guest,hole.id).blocked.length||parDefaults(latest,meId,guest,hole.id).ids.length)throw new Error('Some scores or required putts are still missing. Check this hole.');
       if(destination)goHole(destination);else go(`${base}/finish`);
     }catch(e){setAdvanceError((e as Error).message);}
-    finally{if(entries.length)setUndo({holeId:hole.id,number:hole.number,entries});busyRef.current=false;setBusy(false);}
+    finally{if(entries.length)setUndo(previous=>({holeId:hole.id,number:hole.number,entries:[...(previous?.holeId===hole.id?previous.entries:[]),...entries]}));busyRef.current=false;setBusy(false);}
   };
   const undoPars=async()=>{
     if(!undo||busyRef.current||pending.current)return;
@@ -175,8 +175,9 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
       while(remaining.length){
         const entry=remaining[0]!;
         const fresh=await api.round(r.id);
-        const value=fresh?.scores[entry.pid]?.[undo.holeId];
-        if(fresh&&value?.revision===entry.revision&&value.gross===entry.gross&&writableHolePlayer(fresh,meId,guest,entry.pid)){
+        if(!fresh)throw new Error('Round unavailable. Try undo again.');
+        const value=fresh.scores[entry.pid]?.[undo.holeId];
+        if(value?.revision===entry.revision&&value.gross===entry.gross&&writableHolePlayer(fresh,meId,guest,entry.pid)){
           if(!await send({type:'score',requestId:newId(),expectedRevision:fresh.revision,participantId:entry.pid,holeId:undo.holeId,patch:{gross:null},at:nowIso()}))throw new Error('Could not undo a default score. Check the card.');
         }
         remaining.shift();setUndo(remaining.length?{...undo,entries:[...remaining]}:null);
@@ -186,6 +187,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
     finally{busyRef.current=false;setBusy(false);}
   };
   const handicapGroups=holeStrokes(r,hole.id);
+  const summaries=[...results].sort((a,b)=>Number(b.g.formatId==='nassau'||b.g.formatId==='team_nassau')-Number(a.g.formatId==='nassau'||a.g.formatId==='team_nassau'));
   const defaults=parDefaults(r,meId,guest,hole.id);
   const locked=busy||pendingCount>0;
   const needs = results.filter(({ res }) => res.needs && res.needs.holeId === hole.id);
@@ -230,7 +232,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
         </div>
       )}
       {results.length>0&&<div className="live-game-summary">
-        {results.slice(0,2).map(({g,res})=><div className="live-game" key={g.id}><b>{formatById(g.formatId)?.name}</b>{(g.formatId==='nassau'||g.formatId==='team_nassau')?<div className="nassau-summary">{res.lines.slice(0,3).map((l,i)=><div key={i}>{l.text}</div>)}</div>:<span>{res.headline}</span>}</div>)}
+        {summaries.slice(0,2).map(({g,res})=><div className="live-game" key={g.id}><b>{formatById(g.formatId)?.name}</b>{(g.formatId==='nassau'||g.formatId==='team_nassau')?<div className="nassau-summary">{res.lines.slice(0,3).map((l,i)=><div key={i}>{l.text}</div>)}</div>:<span>{res.headline}</span>}</div>)}
         {(results.length>2||results.some(({g,res})=>(g.formatId==='nassau'||g.formatId==='team_nassau')&&res.lines.length>3))&&<button className="link small" onClick={()=>setGameDetails(true)}>All game standings</button>}
         {gameDetails&&<Sheet title="Game standings" onClose={closeDetails}>{results.map(({g,res})=><section className="card" key={g.id}><b>{formatById(g.formatId)?.name}</b><p>{res.headline}</p>{res.lines.map((l,i)=><p className="small" key={i}>{l.text}</p>)}</section>)}</Sheet>}
       </div>}

@@ -262,3 +262,8 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
 .live-note .fab{position:static;width:44px;height:44px;box-shadow:none}
 .live-hole-main>.status-line{margin:2px 0 0;min-height:12px;font-size:11px}
 @media(max-width:360px){.live-hole .prow{grid-template-columns:minmax(0,1fr) minmax(137px,49%)}.live-hole .stats>.line{gap:3px}.live-hole .stats>.line>.chip{min-width:31px;padding:0 5px}.live-hole .stats>.line>.score-stats-toggle{font-size:10px}.live-hole .score-slider-neighbor{display:none}}
+
+/* Private journal markers in the card; never overlap score-entry hit targets. */
+.card-note-mark{border:0;background:var(--green-soft);color:var(--green);border-radius:4px;font:700 16px/1 var(--ui);min-width:25px;min-height:32px;padding:3px;touch-action:manipulation}
+.private-journal-row td{padding:2px 0}
+.private-journal-row th{color:var(--green)}

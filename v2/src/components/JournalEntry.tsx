@@ -39,10 +39,10 @@ export function useJournalEntry(){
   if(listen)recording.start();
  };
  useEffect(()=>{
-  const hide=()=>{if(document.visibilityState==='hidden'&&recording.phase==='recording')recording.stop(false);};
+  const hide=()=>{if(document.visibilityState==='hidden'){if(recording.phase==='recording')recording.stop(false);else if(recording.phase==='opening')recording.clear();}};
   document.addEventListener('visibilitychange',hide);
   return()=>document.removeEventListener('visibilitychange',hide);
- },[recording.phase,recording.stop]);
+ },[recording.phase,recording.stop,recording.clear]);
  const run=async(fn:()=>Promise<void>)=>{
   if(lock.current)return;lock.current=true;setBusy(true);setError('');
   try{await fn();}catch(e){setError((e as Error).message||'Could not finish. Try again.');}

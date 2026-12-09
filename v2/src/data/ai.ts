@@ -10,7 +10,7 @@ export interface AiTaskStatus { on: boolean; left: number }
 /** A fact the golfer wrote in their notes, with the words that say it (the server drops any fact without them). */
 export interface NoteFact { hole: number | null; kind: string; value: string; certainty: 'stated' | 'inferred'; intended: boolean; quote: string }
 export interface NotesReading { facts: NoteFact[]; questions: string[]; summary: string; dropped: number }
-export interface RoundRecap { title: string; text: string }
+export interface RoundRecap { title: string; text: string; private?: true }
 export interface CardPhoto { mediaType: 'image/jpeg'; data: string }
 
 export interface AiPort {
@@ -25,7 +25,7 @@ export interface AiPort {
   /** Read this golfer's own notes on a round: what they wrote down, as facts with their words. Nothing is changed. */
   notes(roundId: string): Promise<NotesReading>;
   /** A short recap of a round from the scores this golfer may see. Nothing is saved by this call. */
-  recap(roundId: string): Promise<RoundRecap>;
+  recap(roundId: string, personal?: boolean): Promise<RoundRecap>;
 }
 
 export const AiCtx = createContext<AiPort | null>(null);
@@ -64,9 +64,10 @@ export function remoteAi(cfg: { url: string; publishableKey: string; token(): Pr
       if (!j.output || !Array.isArray(j.output.facts) || typeof j.output.summary !== 'string') throw new RpcError('server', 'The answer did not come back in a form the app can trust. Try again.', true);
       return j.output;
     },
-    async recap(roundId) {
-      const j = (await call({ action: 'run', task: 'recap', input: { roundId } })) as { output?: RoundRecap };
+    async recap(roundId, personal=false) {
+      const j = (await call({ action: 'run', task: 'recap', input: { roundId, ...(personal?{personal:true}:{}) } })) as { output?: RoundRecap };
       if (!j.output || typeof j.output.title !== 'string' || typeof j.output.text !== 'string') throw new RpcError('server', 'The answer did not come back in a form the app can trust. Try again.', true);
+      if(personal&&j.output.private!==true)throw new RpcError('server','Private recap service has not been upgraded yet.',false);
       return j.output;
     },
     async voice(roundId, hole, text) {

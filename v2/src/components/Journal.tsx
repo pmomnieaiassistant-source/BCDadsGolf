@@ -1,6 +1,7 @@
 // The private round journal: the green pencil (the one note button, spec §5) and the Notes tab. Notes are plain
 // text only the writer can read; they never change the scorecard. Writing one works with no signal.
 import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { newId, nowIso, useApi } from '../app/backend';
 import { cleanNote, NOTE_MAX, notesByHole, type JournalNote } from '../domain/journal/journal';
 import type { HoleSpec } from '../domain/golf/types';
@@ -106,11 +107,11 @@ export function PrivateJournalRow({r,columns}:{r:Round;columns:(HoleSpec|null)[]
   if(!notes?.length&&!err)return null;
   return <>
     <tr className="sub private-journal-row"><th scope="row">Notes</th>{columns.map((h,i)=><td key={i}>{h&&notes?.some(n=>n.holeId===h.id)&&<button type="button" className="card-note-mark" aria-label={'Read private notes for hole '+h.number} onClick={()=>setSelected(h.id)}>✎</button>}</td>)}<td/></tr>
-    {hole&&selected&&<Sheet title={'Private notes · Hole '+hole.number} onClose={close}>
+    {hole&&selected&&createPortal(<Sheet title={'Private notes · Hole '+hole.number} onClose={close}>
       {notes?.filter(n=>n.holeId===selected).map(n=><button className="note" key={n.id} onClick={()=>{setEditing(n);setSelected(null);}}>{n.text}</button>)}
       <button className="btn quiet" onClick={()=>{setSelected(null);entry.open(r,hole);}}>Add note</button>
-    </Sheet>}
-    {editing&&<NoteSheet r={r} hole={null} note={editing} onSave={save} onClose={close}/>}
+    </Sheet>,document.body)}
+    {editing&&createPortal(<NoteSheet r={r} hole={null} note={editing} onSave={save} onClose={close}/>,document.body)}
     {entry.sheet}
   </>;
 }

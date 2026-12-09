@@ -18,7 +18,7 @@ describe('recorded audio',()=>{
  it('uploads the actual audio as multipart with server-only authentication',async()=>{
   const send=vi.fn(async(_url:string,init?:RequestInit)=>{
    const form=init?.body as FormData;
-   expect(form.get('model')).toBe('gpt-4o-mini-transcribe');
+   expect(form.get('model')).toBe('gpt-transcribe');
    expect((form.get('file') as Blob).size).toBe(atob(mp4).length);
    expect((init?.headers as Record<string,string>).Authorization).toBe('Bearer test-only');
    return new Response(JSON.stringify({text:'I made a five.'}));

@@ -5,7 +5,8 @@ import { createPortal } from 'react-dom';
 import { newId, nowIso, useApi } from '../app/backend';
 import { cleanNote, NOTE_MAX, notesByHole, type JournalNote } from '../domain/journal/journal';
 import type { HoleSpec } from '../domain/golf/types';
-import type { Round } from '../domain/round/round';
+import { participantSummary,type Round } from '../domain/round/round';
+import { useAi,type RoundRecap } from '../data/ai';
 import { Seg, Sheet } from './ui';
 import { joinSaid, SpeakButton } from './Speech';
 import { FLAGS } from '../app/flags';
@@ -114,4 +115,28 @@ export function PrivateJournalRow({r,columns}:{r:Round;columns:(HoleSpec|null)[]
     {editing&&createPortal(<NoteSheet r={r} hole={null} note={editing} onSave={save} onClose={close}/>,document.body)}
     {entry.sheet}
   </>;
+}
+
+/** Private on purpose: no share action and no reuse of the public recap cache. */
+export function PrivateRoundReview({r}:{r:Round}){
+  const {me}=useApi(),ai=useAi();
+  const {notes,err}=useJournal(r.id);
+  const [answer,setAnswer]=useState<RoundRecap|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const p=r.participants.find(p=>p.kind==='member'&&p.memberId===me.id);
+  if(!p)return null;
+  const sum=participantSummary(r,p.id);
+  const run=async()=>{if(!ai||busy)return;setBusy(true);setError('');try{const a=await ai.recap(r.id,true);if(a.private!==true)throw Error('Private recap is not available.');setAnswer(a);}catch(e){setError((e as Error).message);}finally{setBusy(false);}};
+  return <section className="card" aria-label="Private round review">
+    <div className="label">Your private round review</div>
+    <p className="small">{sum.played} of {sum.holes} holes scored · {sum.gross} strokes</p>
+    <p className="small">Putts: {sum.putts.holes?sum.putts.total+' on '+sum.putts.holes+' holes':'Not recorded'} · Fairways: {sum.fairways.chances?sum.fairways.hit+'/'+sum.fairways.chances:'Not recorded'} · GIR: {sum.gir.known?sum.gir.hit+'/'+sum.gir.known:'Not recorded'}</p>
+    {notes?.length? <details><summary>{notes.length} private observations</summary>{notesByHole(notes,r.holes.map(h=>h.id)).map(g=><div key={g.holeId??'round'}><b>{g.holeId?'Hole '+r.holes.find(h=>h.id===g.holeId)?.number:'Round'}</b>{g.notes.map(n=><p key={n.id}>{n.text}</p>)}</div>)}</details>:<p className="small muted">No private observations loaded.</p>}
+    {answer&&<div><h3>{answer.title}</h3>{answer.text.split(/\n{2,}/).map((x,i)=><p key={i} style={{whiteSpace:'pre-line'}}>{x}</p>)}</div>}
+    {(err||error)&&<p className="problem" role="alert">{error||err}</p>}
+    {ai&&<button className="btn primary block" disabled={busy} onClick={()=>void run()}>{busy?'Writing your private recap…':answer?'Regenerate personal recap':'Generate personal recap'}</button>}
+    <p className="small muted">Uses your own scores, recorded statistics and observations. Private, with no automatic posting.</p>
+    {notes?.length? <NotesReadingCard r={r} notes={notes}/>:null}
+  </section>;
 }

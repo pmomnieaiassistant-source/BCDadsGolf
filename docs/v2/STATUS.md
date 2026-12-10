@@ -379,3 +379,14 @@ Owner approved entering scores from Card mode without leaving the table. Tap a w
 
 ### Par-centered score slider (2026-12-08)
 Owner requested one box starting on par with left/right scrubbing instead of a button grid. Shared ScoreSlider previews one stroke per 32 CSS pixels; left lowers, right raises, clamped 1–99. Hole mode tap or release confirms; Card mode selects then Save/Save & next, with required putts preserved. Existing scores initialize at their actual value; a new default is explicitly unsaved and no mount writes. Arrow buttons/keyboard and numeric fallback retained. Slider gestures do not trigger Hole swipe navigation; vertical scrolling and pointer cancellation remain supported. Existing permissions and audited scoring commands unchanged. Added drag arithmetic and updated browser walk-through. Stacked on PR #97; no new migration or flags. Pending verification/release.
+
+### iPhone app: dictation on the phone (2026-12-10, branch `native-ios-dictation`, waiting for Paul's yes to merge)
+
+Paul has a native iPhone app (an Xcode project on his Mac, not in this repository) that runs this web app inside it. When
+the page sees that app (`window.pressNative.dictation` plus its `pressNative` message handler), the voice note recorder
+(hold Play during a round, or Record voice note in the note sheet) uses the phone's own speech recognition instead of
+recording audio and sending it to the `ai` service: on the phone, no signal needed, a buzz when it starts, words shown as
+they are heard, same 90-second limit. Everything after the words (saving the note, reading scores out of it) is
+unchanged. In any ordinary browser nothing changes. Files: `src/components/NativeDictation.ts` (`useVoiceRecorder`,
+`useNativeDictation`, `isOurs`), `src/components/JournalEntry.tsx`, `tests/unit/nativeDictation.test.ts`. No database,
+server or switch change.

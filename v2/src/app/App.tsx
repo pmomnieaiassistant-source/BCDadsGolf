@@ -7,6 +7,7 @@ import { FLAGS } from './flags';
 import { href, useRoute } from './router';
 import { Icon } from '../components/ui';
 import { PlayDictation } from '../components/PlayDictation';
+import { LiveRound } from '../components/LiveRound';
 import { PlayHome } from '../screens/PlayHome';
 import { Setup } from '../screens/Setup';
 import { makeSchedule, type Schedule } from './schedule';
@@ -101,6 +102,7 @@ export function App({ backend, compete, seasons, tournaments, admin }: { backend
     <BackendCtx.Provider value={{ ...ctx, setMe: (me) => setCtx({ ...ctx, me }) }}>
       <div className="app">
         {!inRound && <UpdateBar />}
+        <LiveRound routeRoundId={inRound ? route[2] : undefined} />
         {screen}
         <nav className="tabs" aria-label="Main">
           {(['feed', 'play', 'compete', 'home'] as const).map((s) => (

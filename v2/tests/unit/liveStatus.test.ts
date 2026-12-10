@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import { harbor } from '../../src/domain/fixtures/courses';
+import { startRound, type RoundDraft } from '../../src/domain/round/round';
+import { liveStatus, toParText } from '../../src/domain/round/liveStatus';
+import { applyCommand } from '../../src/data/local';
+
+const T = '2026-12-10T15:00:00Z';
+const draft = (over: Partial<RoundDraft> = {}): RoundDraft => ({
+  id: 'r1', createdBy: 'me', createdAt: T, playDate: '2026-12-10', timeZone: 'America/New_York', layout: harbor, scope: 'all',
+  players: [{ id: 'p1', kind: 'member', name: 'Ann', memberId: 'me', index: 14.2 }, { id: 'p2', kind: 'guest', name: 'Gus', index: null }],
+  ...over,
+});
+let n = 0;
+const sc = (participantId: string, holeId: string, gross: number) => ({ type: 'score' as const, requestId: `q${n++}`, participantId, holeId, patch: { gross }, at: T });
+
+describe('lock-screen card for a live round', () => {
+  it('writes score against par the way golfers say it', () => {
+    expect([toParText(null), toParText(0), toParText(3), toParText(-2)]).toEqual(['–', 'E', '+3', '-2']);
+  });
+
+  it('before any score: first hole, nothing played', () => {
+    const s = liveStatus(startRound(draft()), 'me')!;
+    expect(s).toMatchObject({ roundId: 'r1', course: 'Harbor Links', hole: 1, holes: 18, thru: 0, toPar: '–', gross: null, match: null, path: '/play/round/r1/hole/1' });
+  });
+
+  it('after two holes (Ann 5 on a par 4, 4 on a par 4): +1 through 2, on to hole 3', () => {
+    let r = startRound(draft());
+    for (const c of [sc('p1', 'harbor-h1', 5), sc('p2', 'harbor-h1', 4), sc('p1', 'harbor-h2', 4), sc('p2', 'harbor-h2', 4)]) r = applyCommand(r, 'me', c);
+    expect(liveStatus(r, 'me')).toMatchObject({ hole: 3, thru: 2, gross: 9, toPar: '+1', path: '/play/round/r1/hole/3' });
+  });
+
+  it('a back nine starts on hole 10 and counts 9 holes', () => {
+    expect(liveStatus(startRound(draft({ scope: 'back' })), 'me')).toMatchObject({ hole: 10, holes: 9, path: '/play/round/r1/hole/10' });
+  });
+
+  it('shows a game once it has started', () => {
+    let r = startRound(draft({ games: [{ id: 'g', formatId: 'match', playerIds: ['p1', 'p2'] }] }));
+    expect(liveStatus(r, 'me')!.match).toBeNull();
+    for (const c of [sc('p1', 'harbor-h1', 4), sc('p2', 'harbor-h1', 5)]) r = applyCommand(r, 'me', c);
+    expect(liveStatus(r, 'me')!.match).toMatch(/\S/);
+  });
+
+  it('nothing to show for someone who is not one of its golfers, or once the round is over', () => {
+    const r = startRound(draft());
+    expect(liveStatus(r, 'someone-else')).toBeNull();
+    expect(liveStatus({ ...r, status: 'finished' }, 'me')).toBeNull();
+    expect(liveStatus({ ...r, status: 'abandoned' }, 'me')).toBeNull();
+  });
+});

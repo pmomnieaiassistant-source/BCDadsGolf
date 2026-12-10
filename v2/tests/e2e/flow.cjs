@@ -92,6 +92,20 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.mouse.down();await p.mouse.move(bb.x+bb.width/2+32,bb.y+bb.height/2,{steps:5});await p.mouse.up();
   await waitSlider(gusSlider,5,true);
   if(!p.url().endsWith('/hole/1'))throw Error('Scrub navigated to another hole');
+  const guestPutts=gus.locator('xpath=..').getByRole('group',{name:'Putts',exact:true});
+  await guestPutts.waitFor();
+  if(await guestPutts.locator('[aria-pressed=true]').count())throw Error('Guest putts must start blank');
+  const zero=guestPutts.getByRole('button',{name:'0',exact:true});
+  await zero.click();
+  for(let i=0;i<100&&(await zero.getAttribute('aria-pressed'))!=='true';i++)await p.waitForTimeout(50);
+  if(await zero.getAttribute('aria-pressed')!=='true')throw Error('Explicit zero putts not saved');
+  await zero.click();
+  for(let i=0;i<100&&(await zero.getAttribute('aria-pressed'))!=='false';i++)await p.waitForTimeout(50);
+  if(await guestPutts.locator('[aria-pressed=true]').count())throw Error('Guest putts could not be cleared');
+  const guestTwo=guestPutts.getByRole('button',{name:'2',exact:true});
+  await guestTwo.click();
+  for(let i=0;i<100&&(await guestTwo.getAttribute('aria-pressed'))!=='true';i++)await p.waitForTimeout(50);
+  if(await guestTwo.getAttribute('aria-pressed')!=='true')throw Error('Guest putts not saved');
   const putts2=you.locator('xpath=..').getByRole('button',{name:'2',exact:true});
   await putts2.click();
   for(let i=0;i<100&&(await putts2.getAttribute('aria-pressed'))!=='true';i++)await p.waitForTimeout(50);
@@ -100,6 +114,8 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.getByRole('button', { name: /Hole 2 ›/ }).click();
   await p.waitForURL(/\/hole\/2$/);
   await p.locator('.holeno[aria-label="Hole 2"]').waitFor();
+  await guestPutts.waitFor();
+  if(await guestPutts.locator('[aria-pressed=true]').count())throw Error('Untouched putts must remain blank on next hole');
   console.log('slider: keyboard score for You, hole 2');
   await setSlider(you.getByRole('slider',{name:'Gross score'}),3,true);
   await gus.getByRole('button', { name: 'More' }).click();
@@ -111,6 +127,15 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.getByRole('link', { name: 'Card' }).click(); await p.locator('table.sc').waitFor();
   await p.locator('table.scorecard tr.game').first().waitFor();
   for(const [name,hole,score] of [['You',1,4],['Gus',1,5],['You',2,3],['Gus',2,11]]) await p.getByRole('button',{name:new RegExp('^Edit '+name+', Hole '+hole+': '+score+'(?:\\b|$)')}).waitFor();
+  await p.getByRole('button',{name:/^Edit Gus, Hole 1: 5/}).click();
+  const guestOne=p.getByRole('dialog',{name:'Gus · Hole 1'});
+  if(await guestOne.getByRole('group',{name:'Putts',exact:true}).getByRole('button',{name:'2',exact:true}).getAttribute('aria-pressed')!=='true')throw Error('Guest putts did not persist');
+  await guestOne.getByRole('button',{name:'Close',exact:true}).click();
+  await p.getByRole('button',{name:/^Edit Gus, Hole 2: 11/}).click();
+  const guestBlank=p.getByRole('dialog',{name:'Gus · Hole 2'});
+  await guestBlank.getByRole('group',{name:'Putts',exact:true}).waitFor();
+  if(await guestBlank.getByRole('group',{name:'Putts',exact:true}).locator('[aria-pressed=true]').count())throw Error('Unentered putts persisted as a value');
+  await guestBlank.getByRole('button',{name:'Close',exact:true}).click();
   // Direct card entry edits in place, then advances to next missing golfer and hole.
   await p.getByRole('button',{name:/^Edit You, Hole 3: no score/}).click();
   const cardScore=async(name,hole,n,saveLabel='Save & next')=>{

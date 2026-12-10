@@ -3,7 +3,7 @@
 const { chromium } = require('playwright');
 const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outside the repo unless a folder is given
 (async () => {
-  const b = await chromium.launch();
+  const b = await chromium.launch({args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
   const p = await b.newPage({ viewport: { width: 402, height: 874 } });
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
@@ -89,27 +89,66 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   const hit=await p.evaluate(({x,y})=>document.elementFromPoint(x,y)?.closest('[role="slider"]')?.closest('[role="group"]')?.getAttribute('aria-label'),{x:bb.x+bb.width/2,y:bb.y+bb.height/2});
   if(hit!=='Score for Gus')throw Error('Drag target obscured: '+hit);
   await p.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2);
-  await p.mouse.down();await p.mouse.move(bb.x+bb.width/2+32,bb.y+bb.height/2,{steps:5});await p.mouse.up();
+  await p.mouse.down();await p.mouse.move(bb.x+bb.width/2-32,bb.y+bb.height/2,{steps:5});await p.mouse.up();
   await waitSlider(gusSlider,5,true);
   if(!p.url().endsWith('/hole/1'))throw Error('Scrub navigated to another hole');
   const putts2=you.locator('xpath=..').getByRole('button',{name:'2',exact:true});
   await putts2.click();
   for(let i=0;i<100&&(await putts2.getAttribute('aria-pressed'))!=='true';i++)await p.waitForTimeout(50);
   if(await putts2.getAttribute('aria-pressed')!=='true')throw Error('Hole 1 putts not saved');
+  const extra=p.getByRole('button',{name:'Add stats',exact:true});
+  await extra.click();
+  await p.getByRole('dialog',{name:'Additional statistics'}).waitFor();
+  await p.getByRole('dialog',{name:'Additional statistics'}).getByRole('button',{name:'Close',exact:true}).click();
+  await p.getByRole('dialog',{name:'Additional statistics'}).waitFor({state:'hidden'});
+  if(await gus.locator('xpath=..').getByRole('button',{name:'2',exact:true}).count()!==1)throw Error('Guest putts not visible');
   await p.screenshot({ path: `${S}/2-hole1.png`, fullPage: true });
   await p.getByRole('button', { name: /Hole 2 ›/ }).click();
   await p.waitForURL(/\/hole\/2$/);
   await p.locator('.holeno[aria-label="Hole 2"]').waitFor();
+  // The same note interface accepts text when microphone permissions or speech services are unavailable.
+  await p.getByRole('button',{name:'Write a note for hole 2'}).click();
+  const journal=p.getByRole('dialog',{name:'Round note · Hole 2'});
+  // Actual Chromium MediaRecorder with a synthetic microphone, not speech-recognition stubs.
+  await journal.getByRole('button',{name:'Record voice note',exact:true}).click();
+  await journal.getByRole('button',{name:'Done recording',exact:true}).waitFor();
+  await p.waitForTimeout(1200);
+  await journal.getByRole('button',{name:'Done recording',exact:true}).click();
+  await journal.getByRole('button',{name:'Transcribe / retry',exact:true}).waitFor();
+  if(!await journal.locator('audio').count())throw Error('Failed transcription lost the recording');
+  const clipSrc=await journal.locator('audio').getAttribute('src');
+  if(!clipSrc?.startsWith('blob:'))throw Error('No local recording playback URL');
+  const bytes=await p.evaluate(async u=>(await (await fetch(u)).blob()).size,clipSrc);
+  if(bytes<=0)throw Error('Empty recorded clip');
+  await journal.getByRole('button',{name:'Transcribe / retry',exact:true}).click();
+  await journal.getByRole('button',{name:'Transcribe / retry',exact:true}).waitFor();
+  if(await journal.locator('audio').getAttribute('src')!==clipSrc)throw Error('Retry lost recording');
+  p.once('dialog',d=>d.accept());
+  await journal.getByRole('button',{name:'Discard recording',exact:true}).click();
+  await journal.getByLabel('Transcript').fill('I made a five with two putts. Gus made par. I missed the fairway left. I hit my approach into the bunker.');
+  await journal.getByRole('button',{name:'Save note & update scores',exact:true}).click();
+  await journal.getByRole('button',{name:'Undo score changes',exact:true}).waitFor();
+  await waitSlider(youSlider,5,true);
+  await journal.getByText('Gus · Hole 2: score 4',{exact:false}).waitFor();
+  await journal.getByRole('button',{name:'Skip remaining'}).click();
+  await journal.getByRole('button',{name:'Undo score changes',exact:true}).click();
+  for(let i=0;i<100&&!(await youSlider.getAttribute('aria-valuetext')).includes('not saved');i++)await p.waitForTimeout(50);
+  if(!(await youSlider.getAttribute('aria-valuetext')).includes('not saved'))throw Error('Journal undo did not clear score');
+  await journal.getByRole('button',{name:'Done',exact:true}).click();
+  await journal.waitFor({state:'hidden'});
   console.log('slider: keyboard score for You, hole 2');
   await setSlider(you.getByRole('slider',{name:'Gross score'}),3,true);
-  await gus.getByRole('button', { name: 'More' }).click();
-  await p.getByRole('dialog').getByLabel(/Or type/).fill('11');
-  await p.getByRole('dialog').getByRole('button', { name: 'Use 11' }).click();
-  await p.getByRole('dialog').waitFor({state:'hidden'});
+  if(await gus.getByRole('button', { name: 'More', exact:true }).count())throw Error('More button still on live score');
+  await setSlider(gusSlider,11,true);
   await waitSlider(gusSlider,11,true);
   await p.screenshot({ path: `${S}/3-hole2.png`, fullPage: true });
   await p.getByRole('link', { name: 'Card' }).click(); await p.locator('table.sc').waitFor();
   await p.locator('table.scorecard tr.game').first().waitFor();
+  await p.getByRole('button',{name:'Read private notes for hole 2'}).click();
+  const noteView=p.getByRole('dialog',{name:'Private notes · Hole 2'});
+  await noteView.getByText('I made a five with two putts.',{exact:false}).waitFor();
+  await noteView.getByRole('button',{name:'Close',exact:true}).click();
+  await noteView.waitFor({state:'hidden'});
   for(const [name,hole,score] of [['You',1,4],['Gus',1,5],['You',2,3],['Gus',2,11]]) await p.getByRole('button',{name:new RegExp('^Edit '+name+', Hole '+hole+': '+score+'(?:\\b|$)')}).waitFor();
   // Direct card entry edits in place, then advances to next missing golfer and hole.
   await p.getByRole('button',{name:/^Edit You, Hole 3: no score/}).click();
@@ -172,6 +211,19 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   }
   await p.getByRole('dialog',{name:'You · Hole 7'}).getByRole('button',{name:'Close',exact:true}).click();
   await p.getByRole('button',{name:/^Snake hole 6:/}).waitFor();
+  await p.getByRole('link',{name:'Hole',exact:true}).click();
+  await p.locator('.holeno[aria-label="Hole 7"]').waitFor();
+  await p.getByRole('button',{name:'Hole 8 ›',exact:true}).click();
+  await p.waitForURL(/\/hole\/8$/);
+  await p.getByRole('button',{name:'Undo pars',exact:true}).waitFor();
+  await p.getByRole('button',{name:'Undo pars',exact:true}).click();
+  await p.waitForURL(/\/hole\/7$/);
+  if(!(await youSlider.getAttribute('aria-valuetext')).includes('not saved')||!(await gusSlider.getAttribute('aria-valuetext')).includes('not saved'))throw Error('Undo did not clear default pars');
+  await p.getByRole('button',{name:'Hole 8 ›',exact:true}).click();
+  await p.waitForURL(/\/hole\/8$/);
+  await p.getByRole('link',{name:'Card',exact:true}).click();
+  await p.getByRole('button',{name:/^Edit You, Hole 7: 3(?:\\b|$)/}).waitFor();
+  await p.getByRole('button',{name:/^Edit Gus, Hole 7: 3(?:\\b|$)/}).waitFor();
   await p.getByRole('link', { name: 'Standings' }).click();
   await p.screenshot({ path: `${S}/5-standings.png`, fullPage: true });
   await p.getByRole('link', { name: 'Finish' }).click();
@@ -184,6 +236,30 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   console.log('play:', (await p.locator('main').innerText()).replace(/\n/g, ' | '));
   const w = await p.evaluate(() => document.documentElement.scrollWidth);
   console.log('scrollWidth', w, 'errors', errs);
+  // An ordinary foursome should fit a phone without scrolling.
+  const four=await b.newPage({viewport:{width:390,height:844}});
+  four.on('pageerror',e=>errs.push(e.message));
+  four.on('console',m=>{if(m.type()==='error')errs.push(m.text());});
+  await four.goto(''+(process.env.PRESS_URL||'http://localhost:5181/')+'#/play');
+  await four.getByText('Start a round').click();
+  await four.getByRole('button',{name:/^Course Choose course/}).click();
+  await four.getByLabel('Find a course').fill('Harbor');
+  await four.getByText('Harbor Links',{exact:true}).click();
+  await four.getByRole('button',{name:/^Tees /}).click();
+  await four.getByRole('dialog',{name:'Choose tees'}).getByRole('button',{name:/^White/}).click();
+  for(const name of ['Kevin','Chris','Bob']){
+    await four.getByRole('button',{name:'+ Add / edit',exact:true}).click();
+    await four.getByRole('dialog',{name:'Players'}).getByRole('button',{name:'Add a guest',exact:true}).click();
+    await four.getByLabel('Guest’s name').fill(name);
+    await four.getByLabel('Handicap index (optional)').fill('12');
+    await four.getByRole('button',{name:'Add guest',exact:true}).click();
+  }
+  await four.getByRole('button',{name:'Tee off',exact:true}).click();
+  await four.waitForURL(/hole/);
+  await four.getByRole('group',{name:'Score for Bob'}).waitFor();
+  const dimensions=await four.evaluate(()=>({w:document.documentElement.scrollWidth,h:document.documentElement.scrollHeight,vw:innerWidth,vh:innerHeight}));
+  if(dimensions.w>dimensions.vw||dimensions.h>dimensions.vh+1)throw Error('Ordinary foursome needs scrolling: '+JSON.stringify(dimensions));
+  await four.screenshot({path:`${S}/6-foursome.png`,fullPage:true});
   await b.close();
   if (errs.length || w > 402) { console.error('FAIL', errs.length ? 'console errors' : 'sideways scroll'); process.exit(1); }
 })().catch((e) => { console.error('FAIL', e.stack || e.message); process.exit(1); });

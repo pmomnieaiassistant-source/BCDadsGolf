@@ -64,6 +64,7 @@ export class GuestBackend implements PressBackend {
   async command(roundId: string, c: RoundCommand): Promise<Round> {
     const v = this.last ?? await this.load();
     if (c.type !== 'score' || c.participantId !== v.pid || v.round.id !== roundId) return no();
+    if(c.expectedRevision!==undefined&&c.expectedRevision!==v.round.revision)throw new Error('This card changed on another device. Refresh and try again.');
     const [, args] = toCall(roundId, { ...c, before: beforeOf(v.round, c) });
     this.last = await this.port.score(c.holeId, args.p_patch as Record<string, unknown>, c.requestId, args.p_before as Record<string, unknown> | undefined);
     this.emit(this.last.round);

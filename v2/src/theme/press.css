@@ -211,3 +211,61 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
 
 /* Single score box shared by Hole and Card. Horizontal scrubbing, vertical scroll allowed. */
 .score-slider{display:flex;align-items:stretch;min-height:58px;border:1px solid var(--rule);border-radius:var(--r);background:var(--card);overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none}.score-slider-step{width:44px;flex:0 0 44px;min-height:48px;border:0;background:none;color:var(--green);font:400 27px/1 var(--ui);touch-action:manipulation}.score-slider-step:disabled{opacity:.35}.score-slider-scrub{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:12px;cursor:ew-resize;touch-action:pan-y;outline-offset:-3px}.score-slider-center{min-width:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;padding:5px 3px}.score-slider-center strong{font:600 28px/1 var(--ui);font-variant-numeric:tabular-nums}.score-slider-center>span{font:500 10px/1.3 var(--ui);white-space:nowrap;color:var(--muted)}.score-slider-neighbor{color:var(--muted);opacity:.7;font:400 15px var(--ui);font-variant-numeric:tabular-nums}.score-slider.score-saved{border-color:var(--green)}.score-saved .score-slider-center{color:var(--green)}.score-slider-foot{display:flex;justify-content:space-between;align-items:center;min-height:25px;gap:8px}.score-slider-foot .link{min-height:28px}.score-slider-scrub[aria-disabled=true]{opacity:.55;cursor:default}.score-slider-step:focus-visible,.score-slider-scrub:focus-visible{outline:2px solid var(--green);outline-offset:-3px}
+
+/* Live scoring: keep common four-player rounds on one phone screen. Only exception panels may grow. */
+.live-hole-main{padding-bottom:8px}
+.live-hole-main>.top{min-height:40px;margin-bottom:3px}
+.live-hole-main>.top .wordmark{font-size:22px}
+.live-hole-main>.rtabs{margin-bottom:5px}
+.live-hole-main>.rtabs a{font-size:13px;padding:9px 10px;min-height:38px}
+.live-hole .strip{margin-bottom:2px;padding-top:0;padding-bottom:3px}
+.live-hole .strip button{height:30px;width:30px}
+.live-hole .holehead{align-items:center;margin:2px 0 3px;gap:14px}
+.live-hole .holeno{font-size:42px}
+.live-hole .holefacts{padding-bottom:0;font-size:14px}
+.live-hole-nav{margin:5px 0;gap:6px}
+.live-hole-nav .btn{min-height:42px;font-size:14px;padding:0 8px}
+.par-default-hint{font-size:11px;margin:2px 0 4px}
+.par-undo{display:flex;gap:8px;align-items:center;justify-content:space-between;background:var(--green-soft);padding:3px 7px;border-radius:var(--r);font-size:12px}
+.par-undo .link{min-height:32px;font-size:12px}
+.live-game-summary{display:grid;gap:3px;margin:5px 0;font:12px/1.25 var(--ui)}
+.live-game{display:flex;gap:6px;align-items:baseline;padding:4px 6px;border:1px solid var(--rule);border-radius:var(--r);background:var(--card)}
+.live-game>b{white-space:nowrap;color:var(--green)}
+.live-game>span{min-width:0}
+.nassau-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;flex:1;min-width:0}
+.nassau-summary>div{overflow-wrap:anywhere;font-size:11px}
+.live-game-summary>.link{min-height:30px;font-size:12px;justify-self:start}
+.live-hole .prow{display:grid;grid-template-columns:minmax(0,1fr) minmax(144px,46%);align-items:center;gap:3px 8px;padding:5px 0}
+.live-hole .prow .who{margin:0;flex-wrap:wrap;align-items:center;gap:2px 5px;min-width:0}
+.live-hole .prow .name{font-size:17px;overflow-wrap:anywhere}
+.live-hole .prow .meta{font-size:11px}
+.live-hole .prow .dots{font-size:11px;letter-spacing:0}
+.live-hole .live-score-input{position:relative}
+.live-hole .score-slider{min-height:44px}
+.live-hole .score-slider-step{width:30px;flex-basis:30px;min-height:44px;font-size:23px}
+.live-hole .score-slider-scrub{gap:3px}
+.live-hole .score-slider-center{min-width:42px;padding:2px 0}
+.live-hole .score-slider-center strong{font-size:23px}
+.live-hole .score-slider-center>span{font-size:9px;max-width:68px;text-overflow:ellipsis;overflow:hidden}
+.live-hole .score-slider-neighbor{font-size:10px}
+.live-score-status{display:block;text-align:center;font:10px/1.1 var(--ui);color:var(--muted);margin-top:2px}
+.live-hole .stats{grid-column:1/-1;margin:0;gap:3px}
+.live-hole .stats>.line{gap:4px;flex-wrap:nowrap}
+.live-hole .stats>.line>.label{width:auto;min-width:38px;font-size:10px}
+.live-hole .stats>.line>.chip{min-width:36px;min-height:36px;padding:0 7px;justify-content:center;font-size:13px}
+.live-hole .stats>.line>.score-stats-toggle{margin-left:auto;min-height:36px;font-size:11px;white-space:nowrap}
+.live-hole .stats .sheet .line{margin:12px 0}
+.live-hole .stats .sheet .chip{min-height:44px}
+.live-hole .readonly-score{text-align:right;font-size:21px}
+.live-tools{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:4px}
+.live-tools>.btn{flex:1;min-height:42px;font-size:13px}
+.live-note .fab{position:static;width:44px;height:44px;box-shadow:none}
+.live-hole-main>.status-line{margin:2px 0 0;min-height:12px;font-size:11px}
+@media(max-width:360px){.live-hole .prow{grid-template-columns:minmax(0,1fr) minmax(137px,49%)}.live-hole .stats>.line{gap:3px}.live-hole .stats>.line>.chip{min-width:31px;padding:0 5px}.live-hole .stats>.line>.score-stats-toggle{font-size:10px}.live-hole .score-slider-neighbor{display:none}}
+
+/* Private journal markers in the card; never overlap score-entry hit targets. */
+.card-note-mark{border:0;background:var(--green-soft);color:var(--green);border-radius:4px;font:700 16px/1 var(--ui);min-width:25px;min-height:32px;padding:3px;touch-action:manipulation}
+.private-journal-row td{padding:2px 0}
+.private-journal-row th{color:var(--green)}
+
+.voice-capture{display:grid;gap:8px;padding:10px;border:1px solid var(--rule);border-radius:var(--r);margin:8px 0}.voice-status{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700}.voice-dot{width:10px;height:10px;border-radius:50%;background:#b43f35}.voice-meter{display:flex;align-items:center;justify-content:center;gap:4px;min-height:42px}.voice-meter span{background:var(--green);width:5px;border-radius:4px;transition:opacity .1s}.voice-capture p{margin:0}

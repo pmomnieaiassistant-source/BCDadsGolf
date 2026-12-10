@@ -4,13 +4,14 @@
 // answer; and logs the request (counts only, never content). Errors come back in plain words, never the provider's.
 import type { Sql } from '../compete';
 import { AiProviderError, type AiProvider } from './provider';
+import { AUDIO_MODEL, type AudioInput, type Transcriber } from './audio';
 import { AiInputError, AiOutputError, CLUB_DAY_MICRO_USD, costMicroUsd, TASKS } from './tasks';
 
 export class AiError extends Error {
   constructor(public code: 'forbidden' | 'invalid' | 'state' | 'server', msg: string) { super(msg); }
 }
 
-export interface AiDeps { service: Sql; asUser: Sql; authUid: string; provider: AiProvider; now(): string; clock?(): number }
+export interface AiDeps { service: Sql; asUser: Sql; authUid: string; provider: AiProvider; transcribe?: Transcriber; now(): string; clock?(): number }
 interface Member { id: string; club_id: string; role: string }
 
 const day = (iso: string) => iso.slice(0, 10);
@@ -107,4 +108,24 @@ export async function runAi(d: AiDeps, taskId: string, rawInput: unknown) {
       throw new AiError(e.kind === 'not_configured' ? 'state' : 'server', PLAIN[e.kind] ?? PLAIN.other!);
     } finally { clearTimeout(timer); }
   }
+}
+
+/** Audio shares the existing voice feature, member quota and club spending cap. No audio or transcript is stored in usage logs. */
+export async function runTranscription(d:AiDeps,roundId:string,audio:AudioInput){
+ const me=await member(d);
+ if(!d.transcribe)throw new AiError('state','Audio transcription is not configured yet. Keep your recording and try later.');
+ if(!await featureOn(d,'ai','ai_voice'))throw new AiError('state','Voice transcription is switched off.');
+ const card=await d.asUser.q<{s:{participants:{kind:string;memberId:string|null}[]}}>('select press.round_state($1) s',[roundId]);
+ if(!card[0]?.s?.participants.some(p=>p.kind==='member'&&p.memberId===me.id))throw new AiError('forbidden','Only a golfer in this round may transcribe a private note.');
+ const count=(await usedToday(d,me.id)).voice??0;
+ if(count>=TASKS.voice!.perMemberPerDay)throw new AiError('state','That is all for today. Keep your recording and try tomorrow.');
+ const spent=Number((await d.service.q<{c:string}>('select coalesce(sum(u.cost_micro_usd),0) c from press.ai_usage u join press.members m on m.id=u.member_id where m.club_id=$1 and u.at >= $2::date',[me.club_id,day(d.now())]))[0]!.c);
+ // Use a conservative two-cent estimate per bounded recording, including failed attempts.
+ const reserve=20_000;
+ if(spent+reserve>CLUB_DAY_MICRO_USD)throw new AiError('state','The club’s AI allowance is used up today.');
+ const started=Date.now(),ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),45_000);
+ let status='provider_error';
+ try{const text=await d.transcribe(audio,ctl.signal);status='ok';return {task:'transcribe',model:AUDIO_MODEL,output:{text}};}
+ catch(e){if(e instanceof AiProviderError){status=STATUS_OF[e.kind]??'provider_error';throw new AiError(e.kind==='not_configured'?'state':'server',PLAIN[e.kind]??PLAIN.other!);}throw new AiError('server','Audio transcription failed. Your recording can be retried.');}
+ finally{clearTimeout(timer);await d.service.q('insert into press.ai_usage (member_id,task,model,status,input_tokens,output_tokens,cost_micro_usd,ms) values ($1,$2,$3,$4,0,0,$5,$6)',[me.id,'voice',AUDIO_MODEL,status,reserve,Date.now()-started]);}
 }

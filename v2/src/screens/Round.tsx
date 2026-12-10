@@ -9,6 +9,7 @@ import { gameCardRows, gameRowTotal, pointsLine } from '../domain/games/cardRow'
 import { cardCanEdit, firstCardEntry, nextCardEntry, type CardEntry } from '../domain/round/cardEntry';
 import { CardEntrySheet } from '../components/CardEntrySheet';
 import { LiveScoreSlider } from '../components/ScoreSlider';
+import { holeStrokes, parDefaults, writableHolePlayer } from '../domain/round/liveHole';
 import { formatById } from '../domain/games/registry';
 import { wolfForHole } from '../domain/games/formats';
 import { nextHoleIndex } from '../domain/games/scope';
@@ -16,13 +17,12 @@ import type { GameEvent, GameResult } from '../domain/games/types';
 import { allocateStrokes } from '../domain/golf/handicap';
 import { markOf, toParText } from '../domain/golf/scores';
 import type { HoleScore, HoleSpec } from '../domain/golf/types';
-import { canWrite, finishReview, gameResult, ghostGross, nextHole, participantSummary, requiresPutts, type Participant, type Round } from '../domain/round/round';
+import { finishReview, gameResult, ghostGross, nextHole, participantSummary, requiresPutts, type Participant, type Round } from '../domain/round/round';
 import { ghostLabel } from '../domain/ghost/ghost';
-import { NoteFab, NotesTab } from '../components/Journal';
+import { NoteFab, NotesTab, PrivateJournalRow, PrivateRoundReview } from '../components/Journal';
 import { SyncBar } from '../components/SyncBar';
 import { ScanCard } from '../components/ScanCard';
 import { RecapCard } from '../components/AiReadings';
-import { SayScores } from '../components/SayScores';
 import { GuestCards } from '../components/GuestCards';
 import { useLedger } from '../data/ledger';
 import { RoundMoney } from './Money';
@@ -70,12 +70,12 @@ export function RoundScreen({ id, tab, arg, basePath, guestPid }: { id: string; 
 
   const base = '#' + (basePath ?? `/play/round/${r.id}`);
   const guest = guestPid ?? null;
-  const tabs: Array<[string, string]> = [['hole', 'Hole'], ['card', 'Card'], ['games', 'Games'], ['standings', 'Standings'], ...(!guest && isPlayer(r, me.id) ? [['journal', 'Notes'] as [string, string]] : []), ['finish', r.status === 'in_progress' && !guest ? 'Finish' : 'Round']];
+  const tabs: Array<[string, string]> = [['hole', 'Hole'], ['card', 'Card'], ['games', 'Games'], ['standings', 'Standings'], ['finish', r.status === 'in_progress' && !guest ? 'Finish' : 'Round']];
   const ctx = `${r.layout.courseName}${r.layout.tee ? ` · ${r.layout.tee.name}` : ''}${r.holes.length === 9 && r.layout.holes.length === 18 ? (r.scope === 'front' ? ' · front 9' : ' · back 9') : ''}`;
   return (
     <Base.Provider value={base.slice(1)}>
     <GuestPid.Provider value={guest}>
-    <main>
+    <main className={tab === 'hole' ? 'live-hole-main' : undefined}>
       <Top back={guest ? undefined : '#/play'} onBack={!guest && r.status === 'in_progress' && r.createdBy === me.id && !basePath ? () => setLeaving(true) : undefined} title="The Press" ctx={ctx} />
       {leaving && !guest && <LeaveSheet r={r} send={send} onClose={() => setLeaving(false)} />}
       <SyncBar round={r} onChanged={() => void api.round(id).then((x) => x && setR(x))} />
@@ -115,13 +115,80 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
   useEffect(() => { strip.current?.querySelector('[aria-current=step]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, [hole.id]);
   // Pin the hole in the address so scoring the last player never moves the screen to the next hole by itself.
   useEffect(() => { if (!n) go(`${base}/hole/${hole.number}`, true); }, [n, base, hole.number]);
-  const [more, setMore] = useState<Participant | null>(null);
+  const { api } = useApi();
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const pending = useRef(0);
+  const [pendingCount,setPendingCount] = useState(0);
+  const [advanceError,setAdvanceError] = useState('');
+  const [undo,setUndo] = useState<{holeId:string; number:number; entries:{pid:string;revision:number;gross:number}[]}|null>(null);
+  const [gameDetails,setGameDetails] = useState(false);
+  const closeDetails=useCallback(()=>setGameDetails(false),[]);
   const live = r.status === 'in_progress';
   const unresolved = r.unresolved.includes(hole.id);
   const touch = useRef<number | null>(null);
   const goHole = (h: HoleSpec | undefined) => h && go(`${base}/hole/${h.number}`, true);
 
-  const score = (p: Participant, patch: Partial<HoleScore>) => send({ type: 'score', requestId: newId(), participantId: p.id, holeId: hole.id, patch, at: nowIso() });
+  const score = async (p: Participant, patch: Partial<HoleScore>) => {
+    if(busyRef.current)return false;
+    pending.current++;setPendingCount(pending.current);
+    try{return await send({ type: 'score', requestId: newId(), participantId: p.id, holeId: hole.id, patch, at: nowIso() });}
+    finally{pending.current--;setPendingCount(pending.current);}
+  };
+  const advance = async () => {
+    if(busyRef.current||pending.current)return;
+    const destination=r.holes[idx+1];
+    if(!destination){go(`${base}/finish`);return;}
+    if(!live){goHole(destination);return;}
+    busyRef.current=true;setBusy(true);setAdvanceError('');
+    const entries:{pid:string;revision:number;gross:number}[]=[];
+    try{
+      let latest=await api.round(r.id);
+      if(!latest||latest.status!=='in_progress')throw new Error('Round changed. Reopen it before advancing.');
+      const plan=parDefaults(latest,meId,guest,hole.id);
+      if(plan.blocked.length)throw new Error(plan.blocked.join(' · '));
+      for(const pid of plan.ids){
+        const fresh=await api.round(r.id);
+        if(!fresh)throw new Error('Round is unavailable.');
+        const next=parDefaults(fresh,meId,guest,hole.id);
+        if(next.blocked.length)throw new Error(next.blocked.join(' · '));
+        if(!next.ids.includes(pid))continue;
+        const h=fresh.holes.find(h=>h.id===hole.id)!;
+        if(!await send({type:'score',requestId:newId(),expectedRevision:fresh.revision,participantId:pid,holeId:hole.id,patch:{gross:h.par},at:nowIso()}))throw new Error('A score could not be saved. Check the card and retry.');
+        const saved=await api.round(r.id);
+        const value=saved?.scores[pid]?.[hole.id];
+        if(!value||value.gross!==h.par)throw new Error('A default score was not confirmed. Check the card.');
+        entries.push({pid,revision:value.revision,gross:h.par});
+      }
+      latest=await api.round(r.id);
+      if(!latest||parDefaults(latest,meId,guest,hole.id).blocked.length||parDefaults(latest,meId,guest,hole.id).ids.length)throw new Error('Some scores or required putts are still missing. Check this hole.');
+      if(destination)goHole(destination);else go(`${base}/finish`);
+    }catch(e){setAdvanceError((e as Error).message);}
+    finally{if(entries.length)setUndo(previous=>({holeId:hole.id,number:hole.number,entries:[...(previous?.holeId===hole.id?previous.entries:[]),...entries]}));busyRef.current=false;setBusy(false);}
+  };
+  const undoPars=async()=>{
+    if(!undo||busyRef.current||pending.current)return;
+    busyRef.current=true;setBusy(true);setAdvanceError('');
+    try{
+      const remaining=[...undo.entries];
+      while(remaining.length){
+        const entry=remaining[0]!;
+        const fresh=await api.round(r.id);
+        if(!fresh)throw new Error('Round unavailable. Try undo again.');
+        const value=fresh.scores[entry.pid]?.[undo.holeId];
+        if(value?.revision===entry.revision&&value.gross===entry.gross&&writableHolePlayer(fresh,meId,guest,entry.pid)){
+          if(!await send({type:'score',requestId:newId(),expectedRevision:fresh.revision,participantId:entry.pid,holeId:undo.holeId,patch:{gross:null},at:nowIso()}))throw new Error('Could not undo a default score. Check the card.');
+        }
+        remaining.shift();setUndo(remaining.length?{...undo,entries:[...remaining]}:null);
+      }
+      goHole(r.holes.find(h=>h.id===undo.holeId));
+    }catch(e){setAdvanceError((e as Error).message);}
+    finally{busyRef.current=false;setBusy(false);}
+  };
+  const handicapGroups=holeStrokes(r,hole.id);
+  const summaries=[...results].sort((a,b)=>Number(b.g.formatId==='nassau'||b.g.formatId==='team_nassau')-Number(a.g.formatId==='nassau'||a.g.formatId==='team_nassau'));
+  const defaults=parDefaults(r,meId,guest,hole.id);
+  const locked=busy||pendingCount>0;
   const needs = results.filter(({ res }) => res.needs && res.needs.holeId === hole.id);
   const wolves = new Set(results.filter(({g}) => g.formatId === 'wolf').map(({g}) => wolfForHole(g.playerIds, g.holeIds, g.events, hole.id)));
   // The snake result reports the last confirmed holder; missing putts never create a guessed holder.
@@ -130,16 +197,16 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
 
 
   return (
-    <div onTouchStart={(e) => { touch.current = (e.target as Element).closest('[data-score-slider]') ? null : e.touches[0]!.clientX; }} onTouchCancel={() => { touch.current=null; }} onTouchEnd={(e) => {
+    <div className="live-hole" onTouchStart={(e) => { touch.current = locked || (e.target as Element).closest('[data-score-slider],button,a,[role=dialog],.strip') ? null : e.touches[0]!.clientX; }} onTouchCancel={() => { touch.current=null; }} onTouchEnd={(e) => {
       const x0 = touch.current; touch.current = null;
       if (x0 === null) return;
       const dx = e.changedTouches[0]!.clientX - x0;
-      if (Math.abs(dx) > 70) goHole(r.holes[idx + (dx < 0 ? 1 : -1)]);
+      if (!locked && Math.abs(dx) > 70) goHole(r.holes[idx + (dx < 0 ? 1 : -1)]);
     }}>
       <div className="strip" ref={strip} role="list" aria-label="Holes">
         {r.holes.map((h) => {
           const done = r.participants.filter((p) => p.canScore).every((p) => r.scores[p.id]?.[h.id]?.gross != null && (!requiresPutts(r, p.id, h.id) || r.scores[p.id]?.[h.id]?.putts != null));
-          return <button key={h.id} role="listitem" className={done ? 'done' : ''} aria-current={h.id === hole.id ? 'step' : undefined} aria-label={`Hole ${h.number}${done ? ', scored' : ''}`} onClick={() => goHole(h)}>{h.number}</button>;
+          return <button key={h.id} role="listitem" className={done ? 'done' : ''} aria-current={h.id === hole.id ? 'step' : undefined} aria-label={`Hole ${h.number}${done ? ', scored' : ''}`} disabled={locked} onClick={() => goHole(h)}>{h.number}</button>;
         })}
       </div>
       <div className="holehead">
@@ -150,71 +217,73 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
           {hole.yards ? <div><b>Yds</b>{hole.yards}</div> : null}
         </div>
       </div>
+      <div className="holenav live-hole-nav">
+        <button className="btn quiet" disabled={locked||idx===0} onClick={()=>goHole(r.holes[idx-1])}>‹ Hole {r.holes[idx-1]?.number??''}</button>
+        <button className="btn primary" disabled={locked} onClick={()=>void advance()}>{busy?'Saving…':idx<r.holes.length-1?`Hole ${r.holes[idx+1]!.number} ›`:'Finish'}</button>
+      </div>
+      {live&&idx<r.holes.length-1&&defaults.ids.length>0&&!defaults.blocked.length&&<div className="par-default-hint small muted">Next records par for {defaults.ids.length} blank score{defaults.ids.length===1?'':'s'}.</div>}
+      {undo&&<div className="par-undo small" role="status"><span>Hole {undo.number}: {undo.entries.length} default par{undo.entries.length===1?'':'s'} saved.</span><button className="link" disabled={locked} onClick={()=>void undoPars()}>Undo pars</button></div>}
+      {advanceError&&<p className="problem" role="alert">{advanceError}</p>}
       {unresolved && live && r.createdBy === meId && (
         <div className="card" style={{ padding: 10 }}>
           <div className="small">How is hole {hole.number} playing today?</div>
           <div className="btns" style={{ marginTop: 6 }}>{[hole.par, hole.altPar!].map((p) => <button key={p} className="btn quiet" onClick={() => send({ type: 'par', requestId: newId(), holeId: hole.id, par: p, at: nowIso() })}>Par {p}</button>)}</div>
         </div>
       )}
-      {results.length > 0 && <div className="gamechips">{results.map(({ g, res }) => <span key={g.id} className="chip">{formatById(g.formatId)?.name}: {res.headline}</span>)}</div>}
+      {results.length>0&&<div className="live-game-summary">
+        {summaries.slice(0,2).map(({g,res})=><div className="live-game" key={g.id}><b>{formatById(g.formatId)?.name}</b>{(g.formatId==='nassau'||g.formatId==='team_nassau')?<div className="nassau-summary">{res.lines.slice(0,3).map((l,i)=><div key={i}>{l.text}</div>)}</div>:<span>{res.headline}</span>}</div>)}
+        {(results.length>2||results.some(({g,res})=>(g.formatId==='nassau'||g.formatId==='team_nassau')&&res.lines.length>3))&&<button className="link small" onClick={()=>setGameDetails(true)}>All game standings</button>}
+        {gameDetails&&<Sheet title="Game standings" onClose={closeDetails}>{results.map(({g,res})=><section className="card" key={g.id}><b>{formatById(g.formatId)?.name}</b><p>{res.headline}</p>{res.lines.map((l,i)=><p className="small" key={i}>{l.text}</p>)}</section>)}</Sheet>}
+      </div>}
       {needs.map(({ g, res }) => <Decision key={g.id} r={r} g={g} res={res} meId={meId} send={send} />)}
 
       {r.participants.map((p) => {
         const s = r.scores[p.id]?.[hole.id];
         const sum = participantSummary(r, p.id);
-        const st = strokesOn(r, p)?.[hole.id] ?? 0;
-        const mayWrite = live && (guest ? p.id === guest : canWrite(r, meId, p.id));
+        const marks=handicapGroups.filter(g=>g.strokes[p.id]!==undefined);
+        const distinct=new Set(marks.map(g=>g.strokes[p.id]));
+        const mayWrite=writableHolePlayer(r,meId,guest,p.id);
         return (
           <section key={p.id+':'+hole.id} className="prow" aria-label={p.name}>
             <div className="who">
               <span className={`name${p.kind === 'ghost' ? ' ghost' : ''}`}>{nameOf(r, p)}</span>
               {snakes.has(p.id) && <span className="game-animal" role="img" aria-label="Snake holder" title="Last confirmed Snake holder">🐍</span>}
               {wolves.has(p.id) && <span className="game-animal" role="img" aria-label="Wolf on this hole" title="Wolf on this hole">🐺</span>}
-              {st > 0 && <span className="dots" aria-label={`${st} handicap stroke${st > 1 ? 's' : ''} here`}>{'•'.repeat(Math.min(st, 3))}</span>}
-              {st < 0 && <span className="dots" aria-label="gives a stroke back here">+</span>}
+              {(distinct.size===1?marks.slice(0,1):marks).map((g,i)=>{const st=g.strokes[p.id]??0;return (st!==0||distinct.size>1)&&<span key={i} className="dots" title={g.label} aria-label={`${g.label}: ${st} handicap strokes here`}>{distinct.size>1?g.label+': ':''}{st>0?'•'.repeat(Math.min(st,3))+(st>3?String(st):''):st<0?'+'+Math.abs(st):'0'}</span>;})}
               <span className="meta">{sum.played ? `${toParText(sum.toPar)} thru ${sum.played}` : ''}</span>
             </div>
             {mayWrite ? (
               <>
                 <div role="group" aria-label={`Score for ${p.name}`}>
-                  <LiveScoreSlider par={hole.par} gross={s?.gross??null} onSave={g=>score(p,{gross:g})} onMore={()=>setMore(p)}/>
+                  <LiveScoreSlider par={hole.par} gross={s?.gross??null} disabled={busy} onSave={g=>score(p,{gross:g})}/>
                 </div>
-                {(guest ? p.id === guest : p.memberId === meId || r.createdBy === meId) && <Stats hole={hole} s={s} open={false} showPutts={guest ? true : p.memberId === meId} puttsRequired={requiresPutts(r, p.id, hole.id)} onPatch={(patch) => score(p, patch)} />}
+                <Stats hole={hole} s={s} disabled={busy} extra={guest?true:p.memberId===meId} puttsRequired={requiresPutts(r,p.id,hole.id)} onPatch={patch=>score(p,patch)} />
               </>
-            ) : <div className="num" style={{ fontSize: 22 }} aria-label={p.kind === 'ghost' && grossAt(r, p.id, hole.id) === null ? 'Shown after everyone scores this hole' : undefined}>{grossAt(r, p.id, hole.id) ?? '–'}</div>}
+            ) : <div className="num readonly-score" aria-label={p.kind === 'ghost' && grossAt(r,p.id,hole.id)===null?'Shown after everyone scores this hole':undefined}>{grossAt(r,p.id,hole.id)??'–'}{p.kind!=='ghost'&&<span className="small muted"> · Putts {s?.putts??'–'}</span>}</div>}
           </section>
         );
       })}
       {live && missingPuttsHere.length > 0 && <p className="small muted" role="status">🐍 Putts needed: {missingPuttsHere.map(p => p.name).join(', ')}</p>}
-      {live && !guest && <SayScores r={r} meId={meId} hole={hole} send={send} />}
-      <div className="holenav">
-        <button className="btn quiet" disabled={idx === 0} onClick={() => goHole(r.holes[idx - 1])}>‹ Hole {r.holes[idx - 1]?.number ?? ''}</button>
-        {idx < r.holes.length - 1
-          ? <button className="btn" onClick={() => goHole(r.holes[idx + 1])}>Hole {r.holes[idx + 1]!.number} ›</button>
-          : <a className="btn primary" href={`#${base}/finish`}>Finish</a>}
-      </div>
-      {live && isPlayer(r, meId) && <><div style={{ height: 76 }} aria-hidden="true" /><NoteFab r={r} hole={hole} /></>}
-      {more && <NumberSheet title={`${more.name}, hole ${hole.number}`} value={r.scores[more.id]?.[hole.id]?.gross ?? null} onClose={() => setMore(null)} onPick={async (v) => { if (await score(more, { gross: v })) setMore(null); }} />}
+      <div className="live-tools">{live && isPlayer(r, meId) && <div className="live-note"><NoteFab r={r} hole={hole} /></div>}</div>
     </div>
   );
 }
 
 const TROUBLE = ['bunker', 'ob', 'water'] as const;
 
-function Stats({ hole, s, open, showPutts = false, puttsRequired = false, onPatch }: { hole: HoleSpec; s: HoleScore | undefined; open: boolean; showPutts?: boolean; puttsRequired?: boolean; onPatch: (p: Partial<HoleScore>) => void }) {
-  const [show, setShow] = useState(open);
+function Stats({ hole, s, disabled, extra, puttsRequired = false, onPatch }: { hole: HoleSpec; s: HoleScore | undefined; disabled:boolean; extra:boolean; puttsRequired?: boolean; onPatch: (p: Partial<HoleScore>) => void }) {
+  const [show, setShow] = useState(false);
   const [exact, setExact] = useState(false);
-  if (!show && !puttsRequired && !showPutts) return <button className="link small" onClick={() => setShow(true)}>Add stats</button>;
-  const chip = (on: boolean, label: string, f: () => void, aria?: string) => <button key={label} className={`chip${on ? ' on' : ''}`} aria-pressed={on} aria-label={aria} onClick={f}>{label}</button>;
+  const chip = (on: boolean, label: string, f: () => void, aria?: string) => <button key={label} className={`chip${on ? ' on' : ''}`} aria-pressed={on} aria-label={aria} disabled={disabled} onClick={f}>{label}</button>;
   const putts = s?.putts ?? null;
   return (
     <div className="stats">
       <div className="line"><span className={`label${puttsRequired && putts === null ? ' required-putts' : ''}`}>Putts{puttsRequired && putts === null ? ' *' : ''}</span>
         {[0, 1, 2, 3].map((v) => chip(putts === v, String(v), () => onPatch({ putts: putts === v ? null : v })))}
         {chip(putts !== null && putts >= 4, putts !== null && putts >= 4 ? String(putts) : '4+', () => setExact(true), 'Four or more putts')}
+        {extra&&<button className="link small score-stats-toggle" disabled={disabled} onClick={()=>setShow(true)}>Add stats</button>}
       </div>
-      <button className="link small score-stats-toggle" onClick={() => setShow(v=>!v)}>{show?'Hide extra stats':'More stats'}</button>
-      {show && <>
+      {show && <Sheet title="Additional statistics" onClose={()=>setShow(false)}>
       {hole.par >= 4 && (
         <div className="line"><span className="label">Tee</span>
           {/* Fairway and a tee-shot trouble cannot both be true: picking one clears the other. */}
@@ -229,7 +298,7 @@ function Stats({ hole, s, open, showPutts = false, puttsRequired = false, onPatc
         {chip(s?.gir.source === 'explicit' && s.gir.value === false, 'Missed', () => onPatch({ gir: { value: s?.gir.source === 'explicit' && s.gir.value === false ? null : false, source: 'explicit' } }), 'Green in regulation: no')}
         {s?.gir.source === 'derived' && <span className="small muted">Worked out: {s.gir.value ? 'hit' : 'missed'}</span>}
       </div>
-      </>}
+      </Sheet>}
       {exact && <NumberSheet title="Putts" min={4} max={20} value={putts} onClose={() => setExact(false)} onPick={(v) => { onPatch({ putts: v }); setExact(false); }} />}
     </div>
   );
@@ -310,6 +379,7 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
   // The games on this card: a match shows who leads after each hole as a row under the scores; every game shows its
   // standing and points under the card.
   const pname = (pid: string) => r.participants.find((p) => p.id === pid)?.name ?? '?';
+  const strokeMap = new Map(r.holes.map(h=>[h.id,holeStrokes(r,h.id)]));
   const games = r.games.map((g) => { const res = safeResult(r, g); return { g, res, rows: gameCardRows(g.formatId, res, g.playerIds, pname), pts: pointsLine(res, g.playerIds, pname) }; });
   return (
     <>
@@ -324,7 +394,6 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
             <tr className="sub"><td>SI</td>{cols.map((c, i) => <td key={i} className={c.kind === 'tot' ? 'tot' : ''}>{c.kind === 'hole' ? c.h.si : ''}</td>)}<td /></tr>
             {r.participants.map((p) => {
               const sum = participantSummary(r, p.id);
-              const st = strokesOn(r, p);
               return (
                 <tr key={p.id}>
                   <th scope="row" style={p.kind === 'ghost' ? { fontStyle: 'italic' } : undefined} title={nameOf(r, p)}>{p.name}</th>
@@ -335,7 +404,10 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
                     const required=requiresPutts(r,p.id,c.h.id);
                     const missingPutts=required&&r.scores[p.id]?.[c.h.id]?.putts==null;
                     const label = `Hole ${c.h.number}: ${g ?? 'no score'}${mk && mk !== 'par' ? `, ${mk}` : ''}${missingPutts?', putts required':''}`;
-                    const inner = <><span className={`mk ${mk ?? ''}`}>{g ?? '–'}</span>{(st?.[c.h.id] ?? 0) > 0 && <sup className="dots" aria-hidden="true">•</sup>}</>;
+                    const marks=(strokeMap.get(c.h.id)??[]).filter(x=>x.strokes[p.id]!==undefined);
+                    const counts=[...new Set(marks.map(x=>x.strokes[p.id]!))];
+                    const strokeTitle=marks.map(x=>x.label+': '+x.strokes[p.id]).join(' · ');
+                    const inner = <><span className={`mk ${mk ?? ''}`}>{g ?? '–'}</span>{counts.some(n=>n!==0)&&<sup className="dots" title={strokeTitle} aria-label={strokeTitle}>{counts.length>1?'±':counts[0]!<0?'+':'•'.repeat(Math.min(counts[0]!,3))}</sup>}</>;
                     return <td key={i} className={c.h.id === cur && r.status === 'in_progress' ? 'cur' : ''}>
                       {editable(p.id)?<button type="button" className="card-score-entry" aria-label={`Edit ${p.name}, ${label}`} onClick={()=>openEntry({pid:p.id,holeId:c.h.id})}>{inner}{missingPutts&&<span className="card-putts-required" aria-hidden="true">*</span>}</button>:<span aria-label={label}>{inner}</span>}
                     </td>;
@@ -344,6 +416,7 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
                 </tr>
               );
             })}
+            {!readOnly&&!guest&&meId!==undefined&&isPlayer(r,meId)&&<PrivateJournalRow key={r.id} r={r} columns={cols.map(c=>c.kind==='hole'?c.h:null)}/>}
             {games.some(x=>x.rows.length>0)&&<tr className="game-divider"><th scope="row">Games</th>{cols.map((_,i)=><td key={i}/>)}<td/></tr>}
             {games.flatMap(({g,rows})=>rows.map((row,k)=><tr key={g.id+':'+k} className="sub game">
               <th scope="row" title={row.label+' · '+row.key}>{row.label}</th>
@@ -368,6 +441,7 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
           return true;
         }}/>}
       {cell&&<Sheet title={cell.title} onClose={closeCell}><p>{cell.detail}</p></Sheet>}
+      {!readOnly&&!guest&&meId!==undefined&&isPlayer(r,meId)&&<a className="btn quiet block" href={'#'+base+'/journal'}>Private round journal ›</a>}
       <p className="small muted">Circles are under par, squares over par. A dot is a handicap stroke.{hasEditable ? ' Tap a score to enter or change it. An asterisk means putts are required.' : ''}</p>
       {games.length > 0 && (
         <section className="card" aria-label="Games on this round">
@@ -459,6 +533,7 @@ function FinishTab({ r, meId, send }: { r: Round; meId: string; send: Send }) {
       {r.participants.map((p) => { const s = participantSummary(r, p.id); return <div key={p.id} className="lead-line"><span>{p.name}</span><span className="num">{s.played ? `${s.gross} (${toParText(s.toPar)})` : '–'}{s.complete ? '' : ` · ${s.played}/${s.holes} holes`}</span></div>; })}
       {r.status === 'in_progress' && <p className="small muted">The scorekeeper finishes the round.</p>}
       {!guest && <RecapCard r={r} />}
+      {!guest&&isPlayer(r,meId)&&r.status==='finished'&&<PrivateRoundReview r={r}/>}
       {mine && r.status === 'finished' && <button className="btn quiet" style={{ marginTop: 16 }} onClick={() => send({ type: 'status', requestId: newId(), status: 'in_progress', at: nowIso() })}>Reopen to fix a score</button>}
     </>
   );

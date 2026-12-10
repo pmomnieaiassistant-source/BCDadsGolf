@@ -8,11 +8,13 @@ import { supabaseVerifier } from '../http';
 import { anthropicProvider } from '../ai/anthropic';
 import { handleAi } from '../ai/http';
 import { notConfigured } from '../ai/provider';
+import { openAiTranscriber } from '../ai/audio';
 import { allowedOrigins, getPool, publishableKey, setting } from './pg';
 
 declare const Deno: { serve(h: (r: Request) => Response | Promise<Response>): void; env: { get(k: string): string | undefined } };
 
 const key = Deno.env.get('ANTHROPIC_API_KEY');
+const audioKey=Deno.env.get('OPENAI_API_KEY');
 // The service retries once itself (server/ai/service.ts) and keeps its own time limit per task.
 const provider = key ? anthropicProvider(new Anthropic({ apiKey: key, maxRetries: 0, timeout: 60_000 })) : notConfigured;
 
@@ -21,5 +23,6 @@ Deno.serve((req) => handleAi(req, {
   verifyToken: supabaseVerifier(setting('SUPABASE_URL'), publishableKey()),
   allowedOrigins: allowedOrigins(),
   provider,
+  ...(audioKey?{transcribe:openAiTranscriber(audioKey)}:{}),
   log: (line) => console.log(JSON.stringify(line)),
 }));

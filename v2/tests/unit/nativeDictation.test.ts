@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { hasNativeDictation, isOurs } from '../../src/components/NativeDictation';
+import { hasNativeLiveActivity } from '../../src/components/LiveRound';
 
 const g = globalThis as unknown as { window?: unknown };
 afterEach(() => { delete g.window; });
@@ -23,5 +24,13 @@ describe('native dictation bridge', () => {
     expect(isOurs({ type: 'dictation', id: 'a', event: 'explode' }, 'a')).toBe(false);
     expect(isOurs(null, 'a')).toBe(false);
     expect(isOurs('final', 'a')).toBe(false);
+  });
+
+  it('the lock-screen card is used only when the iPhone app says it supports it', () => {
+    const handlers = { pressNative: { postMessage() {} } };
+    g.window = { pressNative: { dictation: true }, webkit: { messageHandlers: handlers } };
+    expect(hasNativeLiveActivity()).toBe(false); // an older app build without the card
+    g.window = { pressNative: { dictation: true, liveActivity: true }, webkit: { messageHandlers: handlers } };
+    expect(hasNativeLiveActivity()).toBe(true);
   });
 });

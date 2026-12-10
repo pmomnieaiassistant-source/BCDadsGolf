@@ -390,3 +390,16 @@ they are heard, same 90-second limit. Everything after the words (saving the not
 unchanged. In any ordinary browser nothing changes. Files: `src/components/NativeDictation.ts` (`useVoiceRecorder`,
 `useNativeDictation`, `isOurs`), `src/components/JournalEntry.tsx`, `tests/unit/nativeDictation.test.ts`. No database,
 server or switch change.
+
+### iPhone app: live round card on the lock screen (2026-12-10, branch `live-activity`, waiting for Paul's yes to merge)
+
+Paul asked for a card on the lock screen and the Dynamic Island while a round is on (Apple's Live Activity), tap to
+open the current hole. Inside the iPhone app (`window.pressNative.liveActivity`), the page sends the round you are
+playing to the phone whenever it changes: course, hole now being played, holes in the round, holes you have scored,
+your score against par ("E", "+3"), your strokes, the first started game's own headline, and the hole's address. When
+the round is finished or abandoned, or no round is in progress, it tells the phone to end the card. With no signal it
+sends nothing, so the card stays as it was. Version 1 updates only while the app is open on that phone; updates from
+other golfers' phones need Apple push from the server (not built; would need Paul's approval). Files:
+`src/domain/round/liveStatus.ts` (pure, hand-worked tests in `tests/unit/liveStatus.test.ts`),
+`src/components/LiveRound.tsx`, `src/app/App.tsx`. No database, server or switch change. The iPhone side (Xcode
+project on Paul's Mac) adds the card itself.

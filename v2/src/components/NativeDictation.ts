@@ -6,7 +6,7 @@ import { MAX_RECORD_SECONDS, useAudioRecorder } from './AudioRecorder';
 
 type Phase = 'idle' | 'opening' | 'recording' | 'stopping' | 'ready' | 'sending' | 'complete';
 type Handler = { postMessage(message: unknown): void };
-interface NativeInfo { platform?: string; version?: number; dictation?: boolean }
+interface NativeInfo { platform?: string; version?: number; dictation?: boolean; liveActivity?: boolean }
 declare global {
   interface Window {
     pressNative?: NativeInfo;

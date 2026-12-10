@@ -85,6 +85,7 @@ export function App({ backend, compete, seasons, tournaments, admin }: { backend
   else if (top === 'compete') screen = <ComingLater title="Compete" text="Challenges, tournaments and the season are built and tested, and are switched off until the owner turns them on." />;
   else if (top === 'home') screen = <HomeScreen route={route.slice(1)} admin={admin} contextPeople={contextPeople} />;
   else if (route[1] === 'new' && route[2] === 'course' && route[3]) screen = <Setup key={'course:'+route[3]} initialCourseId={route[3]} />;
+  else if (route[1] === 'new' && route[2] === 'again' && route[3]) screen = <Setup key={'again:' + route[3]} againId={route[3]} />;
   else if (route[1] === 'new' && route[2] && schedule) screen = <PlanSetup schedule={schedule} keyOf={route.slice(2).join('/')} />;
   else if (route[1] === 'new') screen = <Setup />;
   else if (route[1] === 'import') screen = <ImportRound />;

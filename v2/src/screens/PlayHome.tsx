@@ -30,7 +30,7 @@ function when(d: string) {
 }
 
 export function PlayHome({ schedule }: { schedule?: Schedule } = {}) {
-  const { api } = useApi();
+  const { api, me } = useApi();
   const plans = useLoad(async () => (schedule ? schedule.load() : []), [schedule]);
   const [tick, setTick] = useState(0);
   const { data, error } = useLoad(() => api.rounds(), [tick]);
@@ -38,6 +38,9 @@ export function PlayHome({ schedule }: { schedule?: Schedule } = {}) {
   // A deleted round (stopped) leaves the lists: it never counts anywhere.
   const live = (data ?? []).filter((r) => r.status === 'in_progress');
   const past = (data ?? []).filter((r) => r.status === 'finished');
+  // Play again starts setup from your most recent finished round: same course, tees, golfers and games.
+  const last = [...past].sort((a, b) => b.playDate.localeCompare(a.playDate))[0];
+  const others = (last?.players ?? []).filter((n) => n !== me.name);
   return (
     <main>
       <Top />
@@ -51,7 +54,9 @@ export function PlayHome({ schedule }: { schedule?: Schedule } = {}) {
             <span className="chip">{p.game ? 'Play' : 'Score'}</span>
           </a></li>))}</ul>
       </>}
-      <div className="btns" style={{ margin: '12px 0' }}><a className="btn primary block" href="#/play/new">Start a round</a><a className="btn quiet block" href="#/play/import">Add a past round</a></div>
+      <div className="btns" style={{ margin: '12px 0' }}><a className="btn primary block" href="#/play/new">Start a round</a>
+        {last && <a className="btn quiet block play-again" href={`#/play/new/again/${last.id}`}>Play again: {last.courseName}{others.length ? ` with ${others.slice(0, 3).join(', ')}${others.length > 3 ? ' and others' : ''}` : ''}</a>}
+        <a className="btn quiet block" href="#/play/import">Add a past round</a></div>
       <div className="btns" style={{ marginBottom: 12 }}><a className="btn quiet" style={{ flex: 1 }} href="#/play/courses">Courses</a><a className="btn quiet" style={{ flex: 1 }} href="#/play/games">Games</a></div>
       {error && <p className="problem">{error}</p>}
       <h2>Recent rounds</h2>

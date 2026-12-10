@@ -380,7 +380,7 @@ Owner approved entering scores from Card mode without leaving the table. Tap a w
 ### Par-centered score slider (2026-12-08)
 Owner requested one box starting on par with left/right scrubbing instead of a button grid. Shared ScoreSlider previews one stroke per 32 CSS pixels; left lowers, right raises, clamped 1–99. Hole mode tap or release confirms; Card mode selects then Save/Save & next, with required putts preserved. Existing scores initialize at their actual value; a new default is explicitly unsaved and no mount writes. Arrow buttons/keyboard and numeric fallback retained. Slider gestures do not trigger Hole swipe navigation; vertical scrolling and pointer cancellation remain supported. Existing permissions and audited scoring commands unchanged. Added drag arithmetic and updated browser walk-through. Stacked on PR #97; no new migration or flags. Pending verification/release.
 
-### iPhone app: dictation on the phone (2026-12-10, branch `native-ios-dictation`, waiting for Paul's yes to merge)
+### iPhone app: dictation on the phone (2026-12-10, PR #108, merged with Paul's yes the same day)
 
 Paul has a native iPhone app (an Xcode project on his Mac, not in this repository) that runs this web app inside it. When
 the page sees that app (`window.pressNative.dictation` plus its `pressNative` message handler), the voice note recorder

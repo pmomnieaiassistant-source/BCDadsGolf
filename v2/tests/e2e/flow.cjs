@@ -88,8 +88,29 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   const bb=await gusSlider.boundingBox();
   const hit=await p.evaluate(({x,y})=>document.elementFromPoint(x,y)?.closest('[role="slider"]')?.closest('[role="group"]')?.getAttribute('aria-label'),{x:bb.x+bb.width/2,y:bb.y+bb.height/2});
   if(hit!=='Score for Gus')throw Error('Drag target obscured: '+hit);
+  // Delay the next round write's success callback to expose the release-to-save transition.
+  await p.evaluate(()=>{
+    const original=IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put=function(value,key){
+      const req=original.call(this,value,key);
+      if(typeof key==='string'&&key.startsWith('round:')){
+        IDBObjectStore.prototype.put=original;
+        const descriptor=Object.getOwnPropertyDescriptor(IDBRequest.prototype,'onsuccess');
+        if(!descriptor?.set)throw Error('Cannot delay IDB save');
+        Object.defineProperty(req,'onsuccess',{configurable:true,get(){return descriptor.get.call(this)},set(fn){descriptor.set.call(this,fn?function(event){setTimeout(()=>fn.call(this,event),1000)}:fn)}});
+      }
+      return req;
+    };
+  });
   await p.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2);
-  await p.mouse.down();await p.mouse.move(bb.x+bb.width/2-32,bb.y+bb.height/2,{steps:5});await p.mouse.up();
+  await p.mouse.down();await p.mouse.move(bb.x+bb.width/2-32,bb.y+bb.height/2,{steps:5});
+  if(await gusSlider.getAttribute('aria-valuenow')!=='5')throw Error('Drag preview did not select 5');
+  await p.mouse.up();
+  const pendingDial=gus.locator('.live-score-input[aria-busy=true]');
+  await pendingDial.waitFor();
+  if(await gusSlider.getAttribute('aria-valuenow')!=='5')throw Error('Score snapped back after release while saving');
+  await p.waitForTimeout(150);
+  if(await gusSlider.getAttribute('aria-valuenow')!=='5')throw Error('Pending score reverted before save finished');
   await waitSlider(gusSlider,5,true);
   if(!p.url().endsWith('/hole/1'))throw Error('Scrub navigated to another hole');
   const putts2=you.locator('xpath=..').getByRole('button',{name:'2',exact:true});

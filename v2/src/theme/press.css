@@ -269,3 +269,6 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
 .private-journal-row th{color:var(--green)}
 
 .voice-capture{display:grid;gap:8px;padding:10px;border:1px solid var(--rule);border-radius:var(--r);margin:8px 0}.voice-status{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700}.voice-dot{width:10px;height:10px;border-radius:50%;background:#b43f35}.voice-meter{display:flex;align-items:center;justify-content:center;gap:4px;min-height:42px}.voice-meter span{background:var(--green);width:5px;border-radius:4px;transition:opacity .1s}.voice-capture p{margin:0}
+
+/* Keep the pending score legible; disable interaction without dimming the chosen value. */
+.live-score-input[aria-busy=true] .score-slider-scrub[aria-disabled=true]{opacity:1}

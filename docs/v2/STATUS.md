@@ -354,6 +354,8 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
    - **Code:** the round screen is split into `v2/src/screens/round/` (Hole, Card, Games, Finish, shared), formatted,
      with no change to how scores are saved. Saving pars now reads the round twice per golfer instead of three times.
    - ChatGPT pull requests #80, #96, #97, #101, #102 and #104 were closed (all but #80 were already in `main`).
+   - Includes ChatGPT's #107 (the score box keeps the chosen number while it saves, instead of jumping back), with its
+     delayed-save check in the walk-through; #107 can be closed once this merges.
 Later, each separately: switch on `ghostExtraStrokes` (app flag only), `social` (once it has screens), `course_intel`.
 
 Waiting, one at a time:

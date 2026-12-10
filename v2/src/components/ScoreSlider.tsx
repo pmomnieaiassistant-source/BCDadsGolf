@@ -51,17 +51,19 @@ export function ScoreSlider({par,value,onSelect,disabled=false,saved=false,label
   </div>;
 }
 
-/** Live hole entry confirms on tap or release, never on mount. Prevent overlapping saves. */
+/** Live hole entry confirms on tap or release, never on mount. The chosen score stays in view while it saves (no jump
+ * back to the old number); only a failed save rolls back. No score yet shows a dash. */
 export function LiveScoreSlider({par,gross,onSave,disabled=false}:{par:number;gross:number|null;onSave:(n:number)=>Promise<boolean>;disabled?:boolean}){
-  const [busy,setBusy]=useState(false);
+  const [pendingScore,setPendingScore]=useState<number|null>(null);
   const saving=useRef(false);
   const save=async(n:number)=>{
     if(disabled||saving.current||n===gross)return;
-    saving.current=true;setBusy(true);
-    try{await onSave(n);}finally{saving.current=false;setBusy(false);}
+    saving.current=true;setPendingScore(n);
+    try{await onSave(n);}finally{saving.current=false;setPendingScore(null);}
   };
-  return <div className="live-score-input">
-    <ScoreSlider par={par} value={gross??par} label="Gross score" saved={gross!==null} unconfirmed={gross===null} blank={gross===null} disabled={busy||disabled} onSelect={n=>void save(n)}/>
+  const busy=pendingScore!==null;
+  return <div className="live-score-input" aria-busy={busy}>
+    <ScoreSlider par={par} value={pendingScore??gross??par} label="Gross score" saved={!busy&&gross!==null} unconfirmed={busy||gross===null} blank={!busy&&gross===null} disabled={busy||disabled} onSelect={n=>void save(n)}/>
     {busy&&<span className="live-score-status" role="status">Saving…</span>}
   </div>;
 }

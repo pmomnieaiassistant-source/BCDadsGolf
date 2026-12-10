@@ -391,7 +391,7 @@ unchanged. In any ordinary browser nothing changes. Files: `src/components/Nativ
 `useNativeDictation`, `isOurs`), `src/components/JournalEntry.tsx`, `tests/unit/nativeDictation.test.ts`. No database,
 server or switch change.
 
-### iPhone app: live round card on the lock screen (2026-12-10, branch `live-activity`, waiting for Paul's yes to merge)
+### iPhone app: live round card on the lock screen (2026-12-10, PR #109, merged with Paul's yes the same day; does nothing until the iPhone build with the card is installed)
 
 Paul asked for a card on the lock screen and the Dynamic Island while a round is on (Apple's Live Activity), tap to
 open the current hole. Inside the iPhone app (`window.pressNative.liveActivity`), the page sends the round you are

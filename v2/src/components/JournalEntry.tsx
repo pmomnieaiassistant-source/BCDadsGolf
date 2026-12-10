@@ -7,7 +7,8 @@ import { currentFields,describeJournalPatch,planJournal,unchanged,type JournalCh
 import type { HoleSpec } from '../domain/golf/types';
 import { canWrite,type Round } from '../domain/round/round';
 import { joinSaid } from './Speech';
-import { canRecord,useAudioRecorder,MAX_RECORD_SECONDS } from './AudioRecorder';
+import { canRecord,MAX_RECORD_SECONDS } from './AudioRecorder';
+import { hasNativeDictation,useVoiceRecorder } from './NativeDictation';
 import { Sheet } from './ui';
 
 export const JOURNAL_CHANGED='press:journal-changed';
@@ -29,7 +30,7 @@ export function useJournalEntry(){
  const [saved,setSaved]=useState<Saved[]>([]);
  const [noteSaved,setNoteSaved]=useState(false);
  const roundRef=useRef<string|null>(null);
- const recording=useAudioRecorder(async clip=>{if(!ai?.transcribe||!roundRef.current)throw Error('Transcription service is unavailable. Your recording is kept for retry.');return ai.transcribe(roundRef.current,clip);},t=>setText(s=>joinSaid(s,t)));
+ const recording=useVoiceRecorder(async clip=>{if(!ai?.transcribe||!roundRef.current)throw Error('Transcription service is unavailable. Your recording is kept for retry.');return ai.transcribe(roundRef.current,clip);},t=>setText(s=>joinSaid(s,t)));
  const audioPending=recording.active||!!recording.clip;
  const close=useCallback(()=>{if(lock.current)return;if(audioPending&&!window.confirm('Discard this unsaved recording?'))return;recording.clear();setTarget(null);roundRef.current=null;},[recording.clear,audioPending]);
  const open=(round:Round,hole:HoleSpec|null,listen=false)=>{
@@ -126,9 +127,10 @@ export function useJournalEntry(){
     {recording.phase==='recording'?<>
       <div className="voice-status" role="status"><span className="voice-dot"/> Recording · {Math.floor(recording.elapsed/60)}:{String(recording.elapsed%60).padStart(2,'0')}</div>
       <div className="voice-meter" aria-label={recording.level===null?'Sound meter unavailable':'Microphone sound level'}>{Array.from({length:18},(_,i)=><span key={i} style={{height:(10+((i*13)%25))+'px',opacity:recording.level!==null&&i<Math.ceil(recording.level*18)?1:.15}}/>)}</div>
+      {recording.live&&<p className="small" aria-live="polite">{recording.live}</p>}
       <button className="btn primary block" disabled={busy} onClick={()=>recording.stop(true)}>Done recording</button>
       <p className="small muted">Pauses are fine. Up to {MAX_RECORD_SECONDS} seconds per clip.</p>
-    </>:recording.phase==='opening'?<><p role="status">Opening microphone…</p><button className="btn quiet block" onClick={recording.clear}>Cancel microphone request</button></>:recording.phase==='stopping'?<p role="status">Finishing recording…</p>:recording.phase==='sending'?<p role="status">Transcribing your recording…</p>:recording.clip?<><p className="small">Recording kept on this screen. Listen before retrying.</p>{recording.url&&<audio controls src={recording.url} preload="metadata" style={{width:'100%'}}/>}<button className="btn primary block" onClick={recording.retry}>Transcribe / retry</button><button className="btn quiet block" onClick={()=>{if(window.confirm('Discard this recording?'))recording.clear();}}>Discard recording</button></>:<button type="button" className="btn primary block" disabled={busy||!canRecord()} onClick={recording.start}>{recording.phase==='complete'?'Record more':'Record voice note'}</button>}
+    </>:recording.phase==='opening'?<><p role="status">Opening microphone…</p><button className="btn quiet block" onClick={recording.clear}>Cancel microphone request</button></>:recording.phase==='stopping'?<p role="status">Finishing recording…</p>:recording.phase==='sending'?<p role="status">Transcribing your recording…</p>:recording.clip?<><p className="small">Recording kept on this screen. Listen before retrying.</p>{recording.url&&<audio controls src={recording.url} preload="metadata" style={{width:'100%'}}/>}<button className="btn primary block" onClick={recording.retry}>Transcribe / retry</button><button className="btn quiet block" onClick={()=>{if(window.confirm('Discard this recording?'))recording.clear();}}>Discard recording</button></>:<button type="button" className="btn primary block" disabled={busy||!(canRecord()||hasNativeDictation())} onClick={recording.start}>{recording.phase==='complete'?'Record more':'Record voice note'}</button>}
     {recording.error&&<p className="problem" role="alert">{recording.error}</p>}
     <p className="small muted">Audio is sent for transcription only when you finish or retry. You can edit the text before updating scores.</p>
    </div>

@@ -79,7 +79,8 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   const youSlider=you.getByRole('slider',{name:'Gross score'});
   const gusSlider=gus.getByRole('slider',{name:'Gross score'});
   if(await youSlider.getAttribute('aria-valuenow')!=='4')throw Error('Slider must default to par');
-  if(!(await youSlider.getAttribute('aria-valuetext')).includes('not saved'))throw Error('Par default must not save');
+  if(await youSlider.getAttribute('aria-valuetext')!=='No score yet, tap for par')throw Error('A blank score must read as blank');
+  if((await you.locator('.score-slider-center strong').innerText())!=='–')throw Error('A blank score must show a dash, not par');
   console.log('slider: tap par for You, hole 1');
   await youSlider.click();
   await waitSlider(youSlider,4,true);
@@ -88,8 +89,30 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   const bb=await gusSlider.boundingBox();
   const hit=await p.evaluate(({x,y})=>document.elementFromPoint(x,y)?.closest('[role="slider"]')?.closest('[role="group"]')?.getAttribute('aria-label'),{x:bb.x+bb.width/2,y:bb.y+bb.height/2});
   if(hit!=='Score for Gus')throw Error('Drag target obscured: '+hit);
+  // Delay the next round write's success callback to expose the release-to-save moment (from PR #107).
+  await p.evaluate(()=>{
+    const original=IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put=function(value,key){
+      const req=original.call(this,value,key);
+      if(typeof key==='string'&&key.startsWith('round:')){
+        IDBObjectStore.prototype.put=original;
+        const descriptor=Object.getOwnPropertyDescriptor(IDBRequest.prototype,'onsuccess');
+        if(!descriptor?.set)throw Error('Cannot delay IDB save');
+        Object.defineProperty(req,'onsuccess',{configurable:true,get(){return descriptor.get.call(this)},set(fn){descriptor.set.call(this,fn?function(event){setTimeout(()=>fn.call(this,event),1000)}:fn)}});
+      }
+      return req;
+    };
+  });
   await p.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2);
-  await p.mouse.down();await p.mouse.move(bb.x+bb.width/2-32,bb.y+bb.height/2,{steps:5});await p.mouse.up();
+  await p.mouse.down();await p.mouse.move(bb.x+bb.width/2-32,bb.y+bb.height/2,{steps:5});
+  if(await gusSlider.getAttribute('aria-valuenow')!=='5')throw Error('Drag preview did not select 5');
+  await p.mouse.up();
+  const pendingDial=gus.locator('.live-score-input[aria-busy=true]');
+  await pendingDial.waitFor();
+  if(await gusSlider.getAttribute('aria-valuenow')!=='5')throw Error('Score snapped back after release while saving');
+  if((await gus.locator('.score-slider-center strong').innerText())!=='5')throw Error('Saving score shows a dash, not 5');
+  await p.waitForTimeout(150);
+  if(await gusSlider.getAttribute('aria-valuenow')!=='5')throw Error('Pending score reverted before save finished');
   await waitSlider(gusSlider,5,true);
   if(!p.url().endsWith('/hole/1'))throw Error('Scrub navigated to another hole');
   const putts2=you.locator('xpath=..').getByRole('button',{name:'2',exact:true});
@@ -132,8 +155,8 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await journal.getByText('Gus · Hole 2: score 4',{exact:false}).waitFor();
   await journal.getByRole('button',{name:'Skip remaining'}).click();
   await journal.getByRole('button',{name:'Undo score changes',exact:true}).click();
-  for(let i=0;i<100&&!(await youSlider.getAttribute('aria-valuetext')).includes('not saved');i++)await p.waitForTimeout(50);
-  if(!(await youSlider.getAttribute('aria-valuetext')).includes('not saved'))throw Error('Journal undo did not clear score');
+  for(let i=0;i<100&&!(await youSlider.getAttribute('aria-valuetext')).startsWith('No score yet');i++)await p.waitForTimeout(50);
+  if(!(await youSlider.getAttribute('aria-valuetext')).startsWith('No score yet'))throw Error('Journal undo did not clear score');
   await journal.getByRole('button',{name:'Done',exact:true}).click();
   await journal.waitFor({state:'hidden'});
   console.log('slider: keyboard score for You, hole 2');
@@ -213,27 +236,69 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.getByRole('button',{name:/^Snake hole 6:/}).waitFor();
   await p.getByRole('link',{name:'Hole',exact:true}).click();
   await p.locator('.holeno[aria-label="Hole 7"]').waitFor();
+  // Next with blank scores asks first; staying changes nothing.
   await p.getByRole('button',{name:'Hole 8 ›',exact:true}).click();
+  const blanks=p.getByRole('dialog',{name:'No score yet on hole 7'});
+  await blanks.getByText('You and Gus have no score on this hole.').waitFor();
+  await blanks.getByRole('button',{name:'Stay and enter scores',exact:true}).click();
+  await blanks.waitFor({state:'hidden'});
+  if(!p.url().endsWith('/hole/7'))throw Error('Staying moved the hole');
+  await p.getByRole('button',{name:'Hole 8 ›',exact:true}).click();
+  await blanks.getByRole('button',{name:/^Save par \(3\) for them$/}).click();
   await p.waitForURL(/\/hole\/8$/);
   await p.getByRole('button',{name:'Undo pars',exact:true}).waitFor();
   await p.getByRole('button',{name:'Undo pars',exact:true}).click();
   await p.waitForURL(/\/hole\/7$/);
-  if(!(await youSlider.getAttribute('aria-valuetext')).includes('not saved')||!(await gusSlider.getAttribute('aria-valuetext')).includes('not saved'))throw Error('Undo did not clear default pars');
+  for(const s of [youSlider,gusSlider])for(let i=0;i<60&&await s.getAttribute('aria-valuetext')!=='No score yet, tap for par';i++)await p.waitForTimeout(50);
+  if(await youSlider.getAttribute('aria-valuetext')!=='No score yet, tap for par'||await gusSlider.getAttribute('aria-valuetext')!=='No score yet, tap for par')throw Error('Undo did not clear default pars');
   await p.getByRole('button',{name:'Hole 8 ›',exact:true}).click();
+  await blanks.getByRole('button',{name:/^Save par \(3\) for them$/}).click();
   await p.waitForURL(/\/hole\/8$/);
+  // Leaving a hole blank on purpose moves on and saves nothing.
+  await p.getByRole('button',{name:'Hole 9 ›',exact:true}).click();
+  await p.getByRole('dialog',{name:'No score yet on hole 8'}).getByRole('button',{name:'Leave blank and go on',exact:true}).click();
+  await p.waitForURL(/\/hole\/9$/);
+  await p.locator('.holeno[aria-label="Hole 9"]').waitFor();
+  await p.getByRole('button',{name:'Back to hole 8',exact:true}).click();
+  await p.waitForURL(/\/hole\/8$/);
+  if(await youSlider.getAttribute('aria-valuetext')!=='No score yet, tap for par')throw Error('Leaving blank saved a score');
+  // The bar stays in thumb reach, above the main tabs.
+  const bar=await p.locator('.hole-bar').boundingBox(), tabsBox=await p.locator('nav.tabs').boundingBox();
+  if(!bar||!tabsBox||bar.y+bar.height>tabsBox.y+1||bar.y<tabsBox.y-140)throw Error('Hole bar not above the tabs: '+JSON.stringify({bar,tabsBox}));
   await p.getByRole('link',{name:'Card',exact:true}).click();
   await p.getByRole('button',{name:/^Edit You, Hole 7: 3(?:\\b|$)/}).waitFor();
   await p.getByRole('button',{name:/^Edit Gus, Hole 7: 3(?:\\b|$)/}).waitFor();
-  await p.getByRole('link', { name: 'Standings' }).click();
+  // A nine fits the phone: no sideways scroll inside the card, the nine's total and to par in view.
+  const fits=await p.locator('.cardwrap').evaluate(el=>el.scrollWidth<=el.clientWidth+1);
+  if(!fits)throw Error('Front 9 card scrolls sideways');
+  await p.getByRole('columnheader',{name:'Out',exact:true}).waitFor();
+  if(await p.getByRole('link',{name:'Standings'}).count())throw Error('Standings should be inside Games');
+  await p.getByRole('link', { name: 'Games', exact: true }).click();
+  await p.getByRole('region',{name:'Leaderboard'}).waitFor();
+  await p.getByRole('button',{name:'Net',exact:true}).click();
   await p.screenshot({ path: `${S}/5-standings.png`, fullPage: true });
   await p.getByRole('link', { name: 'Finish' }).click();
-  await p.getByRole('button', { name: 'Finish round' }).click();
+  await p.getByRole('heading',{name:'Check before finishing'}).waitFor();
+  await p.getByRole('link',{name:'You: go to hole 8',exact:true}).click();
+  await p.waitForURL(/\/hole\/8$/);
+  await p.getByRole('link', { name: 'Finish' }).click();
+  await p.getByRole('heading',{name:'Check before finishing'}).waitFor();
+  await p.screenshot({ path: `${S}/5-finish-check.png`, fullPage: true });
+  await p.getByRole('button', { name: 'Finish with blanks' }).click();
   await p.waitForTimeout(200);
   console.log('finish:', (await p.locator('main').innerText()).slice(0, 300).replace(/\n/g, ' | '));
   await p.reload();
   await p.goto('' + (process.env.PRESS_URL || 'http://localhost:5181/') + '#/play');
   await p.waitForTimeout(300);
   console.log('play:', (await p.locator('main').innerText()).replace(/\n/g, ' | '));
+  // Play again: the same course, tees, golfers and games as the round just finished.
+  await p.getByRole('link',{name:/^Play again: Harbor Links with Gus/}).click();
+  await p.getByRole('button',{name:/^Course Harbor Links/}).waitFor();
+  await p.getByRole('button',{name:/^Tees White/}).waitFor();
+  await p.getByRole('button',{name:'Manage player Gus'}).waitFor();
+  for(const g of ['Match play','Skins','Snake'])await p.getByRole('button',{name:new RegExp('^'+g)}).waitFor();
+  await p.screenshot({ path: `${S}/7-play-again.png`, fullPage: true });
+  await p.getByRole('button',{name:'Discard',exact:true}).click();
   const w = await p.evaluate(() => document.documentElement.scrollWidth);
   console.log('scrollWidth', w, 'errors', errs);
   // An ordinary foursome should fit a phone without scrolling.
@@ -257,6 +322,7 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await four.getByRole('button',{name:'Tee off',exact:true}).click();
   await four.waitForURL(/hole/);
   await four.getByRole('group',{name:'Score for Bob'}).waitFor();
+  if(await four.getByText('Next records par',{exact:false}).count())throw Error('Next must ask before saving pars');
   const dimensions=await four.evaluate(()=>({w:document.documentElement.scrollWidth,h:document.documentElement.scrollHeight,vw:innerWidth,vh:innerHeight}));
   if(dimensions.w>dimensions.vw||dimensions.h>dimensions.vh+1)throw Error('Ordinary foursome needs scrolling: '+JSON.stringify(dimensions));
   await four.screenshot({path:`${S}/6-foursome.png`,fullPage:true});

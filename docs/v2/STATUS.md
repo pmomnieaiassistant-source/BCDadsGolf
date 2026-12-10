@@ -282,7 +282,7 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
        unrevealed ghost holes stay hidden by the server. The old check every 5 seconds stays as the safety net (every
        20 seconds while the live link is up). With no live link, or before step 1, nothing changes for anyone.
     There is no switch for this; it is part of scoring. Try it on a phone on mobile data with two phones in one round.
-11. **Leaving a round, one round at a time, games on the card (waiting: merge only, no database change).**
+11. **Leaving a round, one round at a time, games on the card (live 2026-12-06, owner's yes: merged as pull request #84, checks passed, live app checked; no database change).**
    - Back from a round you keep score for asks: pause it (it stays under Play), keep playing, or delete it.
    - Delete sets the round to stopped (the database status `abandoned`, through the audited status command): it
      leaves every list and never counts; its scores stay in the round's history, as every change does. The Finish
@@ -335,6 +335,27 @@ Waiting for the owner's yes (Phase 2 infrastructure, branch `claude/infra-phase-
    2026-12-06 already has both tasks). Each its own yes:
    1. Merge to `main`: the two cards are in the app, hidden until their switches are on.
    2. Switch on `ai_notes` and `ai_recap`.
+20. **Round screens upgrade (waiting: merge only, owner's yes for exactly this).** From the audit of the ChatGPT
+   build on 2026-12-10; the owner asked for all eight upgrades. App only: no database change, no deploy, no switch.
+   - **Blank means blank.** A golfer with no score shows a dash and "Tap for par", never a par that only looks saved.
+     Next asks first when scores are blank: save par for them, leave them blank, or stay. Undo pars stays.
+   - **Thumb reach.** One-line hole header (Hole 7 · Par · SI · Yds); a bar at the bottom with ‹ back, the note
+     pencil, the saving line and Next. After the last hole Next reads "Review and finish".
+   - **The card fits a phone.** Front 9 and Back 9 show all nine holes, Out/In and ± at phone width; All 18 still
+     scrolls with names held in place.
+   - **Four tabs:** Hole · Card · Games · Finish. The leaderboard (gross or net) is at the top of Games; old Standings
+     links open Games. Hole and Card share one game summary.
+   - **Notes:** written from the pencil in the hole bar; the card's Notes row (once there are notes) opens all of them.
+     The separate journal button on the card is gone.
+   - **Play again** on the Play page: setup with the course, tees, holes, golfers and games of your latest finished
+     round (ghosts left out; tested in `tests/unit/again.test.ts`).
+   - **Check before finishing:** blank holes and missing Snake putts are listed per golfer as holes to tap; the
+     button reads "Finish with blanks" when some are left.
+   - **Code:** the round screen is split into `v2/src/screens/round/` (Hole, Card, Games, Finish, shared), formatted,
+     with no change to how scores are saved. Saving pars now reads the round twice per golfer instead of three times.
+   - ChatGPT pull requests #80, #96, #97, #101, #102 and #104 were closed (all but #80 were already in `main`).
+   - Includes ChatGPT's #107 (the score box keeps the chosen number while it saves, instead of jumping back), with its
+     delayed-save check in the walk-through; #107 can be closed once this merges.
 Later, each separately: switch on `ghostExtraStrokes` (app flag only), `social` (once it has screens), `course_intel`.
 
 Waiting, one at a time:

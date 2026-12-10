@@ -3,12 +3,15 @@
 import {useRef,useState,type PointerEvent,type KeyboardEvent} from 'react';
 import {clampScore,scoreFromDrag,scoreLabel} from '../domain/golf/scoreSlider';
 
-export function ScoreSlider({par,value,onSelect,disabled=false,saved=false,label='Score',unconfirmed=false}:{
+export function ScoreSlider({par,value,onSelect,disabled=false,saved=false,label='Score',unconfirmed=false,blank=false}:{
   par:number;value:number;onSelect:(n:number)=>void;disabled?:boolean;saved?:boolean;label?:string;unconfirmed?:boolean;
+  /** No score yet: show a dash, not a number that only looks saved. A tap gives par; the arrows go from par. */
+  blank?:boolean;
 }){
   const [preview,setPreview]=useState<number|null>(null);
   const gesture=useRef<{id:number;x:number;y:number;start:number}|null>(null);
   const visible=preview??value;
+  const empty=blank&&preview===null;
   const stop=()=>{gesture.current=null;setPreview(null);};
   const pointerDown=(e:PointerEvent<HTMLDivElement>)=>{
     if(disabled||!e.isPrimary||e.button!==0)return;
@@ -36,27 +39,31 @@ export function ScoreSlider({par,value,onSelect,disabled=false,saved=false,label
   };
   return <div className={'score-slider'+(saved&&preview===null?' score-saved':'')} data-score-slider onTouchStart={e=>e.stopPropagation()} onTouchEnd={e=>e.stopPropagation()}>
     <button type="button" className="score-slider-step" aria-label="Decrease score" disabled={disabled||value<=1} onClick={()=>onSelect(clampScore(value-1))}>‹</button>
-    <div className="score-slider-scrub" role="slider" tabIndex={disabled?-1:0} aria-label={label} aria-valuemin={1} aria-valuemax={99} aria-valuenow={visible} aria-valuetext={visible+', '+scoreLabel(visible,par)+(unconfirmed&&preview===null?', not saved':'')} aria-disabled={disabled}
+    <div className="score-slider-scrub" role="slider" tabIndex={disabled?-1:0} aria-label={label} aria-valuemin={1} aria-valuemax={99} aria-valuenow={visible} aria-valuetext={empty?'No score yet, tap for par':visible+', '+scoreLabel(visible,par)+(unconfirmed&&preview===null?', not saved':'')} aria-disabled={disabled}
       onPointerDown={pointerDown} onPointerMove={move} onPointerUp={up} onPointerCancel={stop} onLostPointerCapture={stop} onKeyDown={key}>
-      <span className="score-slider-neighbor" aria-hidden="true">{visible>1?visible-1:'·'}</span>
-      <span className="score-slider-center"><strong>{visible}</strong><span>{scoreLabel(visible,par)}</span></span>
-      <span className="score-slider-neighbor" aria-hidden="true">{visible<99?visible+1:'·'}</span>
+      <span className="score-slider-neighbor" aria-hidden="true">{empty?'':visible>1?visible-1:'·'}</span>
+      {empty
+        ?<span className="score-slider-center score-blank"><strong>–</strong><span>Tap for par</span></span>
+        :<span className="score-slider-center"><strong>{visible}</strong><span>{scoreLabel(visible,par)}</span></span>}
+      <span className="score-slider-neighbor" aria-hidden="true">{empty?'':visible<99?visible+1:'·'}</span>
     </div>
     <button type="button" className="score-slider-step" aria-label="Increase score" disabled={disabled||value>=99} onClick={()=>onSelect(clampScore(value+1))}>›</button>
   </div>;
 }
 
-/** Live hole entry confirms on tap or release, never on mount. Prevent overlapping saves. */
+/** Live hole entry confirms on tap or release, never on mount. The chosen score stays in view while it saves (no jump
+ * back to the old number); only a failed save rolls back. No score yet shows a dash. */
 export function LiveScoreSlider({par,gross,onSave,disabled=false}:{par:number;gross:number|null;onSave:(n:number)=>Promise<boolean>;disabled?:boolean}){
-  const [busy,setBusy]=useState(false);
+  const [pendingScore,setPendingScore]=useState<number|null>(null);
   const saving=useRef(false);
   const save=async(n:number)=>{
     if(disabled||saving.current||n===gross)return;
-    saving.current=true;setBusy(true);
-    try{await onSave(n);}finally{saving.current=false;setBusy(false);}
+    saving.current=true;setPendingScore(n);
+    try{await onSave(n);}finally{saving.current=false;setPendingScore(null);}
   };
-  return <div className="live-score-input">
-    <ScoreSlider par={par} value={gross??par} label="Gross score" saved={gross!==null} unconfirmed={gross===null} disabled={busy||disabled} onSelect={n=>void save(n)}/>
-    <span className="live-score-status" role="status">{busy?'Saving…':gross===null?'Not saved':'Saved'}</span>
+  const busy=pendingScore!==null;
+  return <div className="live-score-input" aria-busy={busy}>
+    <ScoreSlider par={par} value={pendingScore??gross??par} label="Gross score" saved={!busy&&gross!==null} unconfirmed={busy||gross===null} blank={!busy&&gross===null} disabled={busy||disabled} onSelect={n=>void save(n)}/>
+    {busy&&<span className="live-score-status" role="status">Saving…</span>}
   </div>;
 }

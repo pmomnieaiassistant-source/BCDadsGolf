@@ -98,7 +98,7 @@ export function NoteFab({ r, hole }: { r: Round; hole: HoleSpec }) {
 }
 
 /** Only mount for the signed-in participant's own scorecard. No note contents on shared/follow/guest cards. */
-export function PrivateJournalRow({r,columns}:{r:Round;columns:(HoleSpec|null)[]}){
+export function PrivateJournalRow({r,columns,journalHref}:{r:Round;columns:(HoleSpec|null)[];journalHref?:string}){
   const {notes,err,save}=useJournal(r.id);
   const [selected,setSelected]=useState<string|null>(null);
   const [editing,setEditing]=useState<JournalNote|null>(null);
@@ -107,7 +107,7 @@ export function PrivateJournalRow({r,columns}:{r:Round;columns:(HoleSpec|null)[]
   const hole=r.holes.find(h=>h.id===selected);
   if(!notes?.length&&!err)return null;
   return <>
-    <tr className="sub private-journal-row"><th scope="row">Notes</th>{columns.map((h,i)=><td key={i}>{h&&notes?.some(n=>n.holeId===h.id)&&<button type="button" className="card-note-mark" aria-label={'Read private notes for hole '+h.number} onClick={()=>setSelected(h.id)}>✎</button>}</td>)}<td/></tr>
+    <tr className="sub private-journal-row"><th scope="row">{journalHref?<a href={journalHref} aria-label="All my notes on this round">Notes ›</a>:'Notes'}</th>{columns.map((h,i)=><td key={i}>{h&&notes?.some(n=>n.holeId===h.id)&&<button type="button" className="card-note-mark" aria-label={'Read private notes for hole '+h.number} onClick={()=>setSelected(h.id)}>✎</button>}</td>)}<td/></tr>
     {hole&&selected&&createPortal(<Sheet title={'Private notes · Hole '+hole.number} onClose={close}>
       {notes?.filter(n=>n.holeId===selected).map(n=><button className="note" key={n.id} onClick={()=>{setEditing(n);setSelected(null);}}>{n.text}</button>)}
       <button className="btn quiet" onClick={()=>{setSelected(null);entry.open(r,hole);}}>Add note</button>
@@ -132,7 +132,7 @@ export function PrivateRoundReview({r}:{r:Round}){
     <div className="label">Your private round review</div>
     <p className="small">{sum.played} of {sum.holes} holes scored · {sum.gross} strokes</p>
     <p className="small">Putts: {sum.putts.holes?sum.putts.total+' on '+sum.putts.holes+' holes':'Not recorded'} · Fairways: {sum.fairways.chances?sum.fairways.hit+'/'+sum.fairways.chances:'Not recorded'} · GIR: {sum.gir.known?sum.gir.hit+'/'+sum.gir.known:'Not recorded'}</p>
-    {notes?.length? <details><summary>{notes.length} private observations</summary>{notesByHole(notes,r.holes.map(h=>h.id)).map(g=><div key={g.holeId??'round'}><b>{g.holeId?'Hole '+r.holes.find(h=>h.id===g.holeId)?.number:'Round'}</b>{g.notes.map(n=><p key={n.id}>{n.text}</p>)}</div>)}</details>:<p className="small muted">No private observations loaded.</p>}
+    {notes?.length? <details><summary>{notes.length} private observation{notes.length===1?'':'s'}</summary>{notesByHole(notes,r.holes.map(h=>h.id)).map(g=><div key={g.holeId??'round'}><b>{g.holeId?'Hole '+r.holes.find(h=>h.id===g.holeId)?.number:'Round'}</b>{g.notes.map(n=><p key={n.id}>{n.text}</p>)}</div>)}</details>:<p className="small muted">No private observations loaded.</p>}
     {answer&&<div><h3>{answer.title}</h3>{answer.text.split(/\n{2,}/).map((x,i)=><p key={i} style={{whiteSpace:'pre-line'}}>{x}</p>)}</div>}
     {(err||error)&&<p className="problem" role="alert">{error||err}</p>}
     {ai&&<button className="btn primary block" disabled={busy} onClick={()=>void run()}>{busy?'Writing your private recap…':answer?'Regenerate personal recap':'Generate personal recap'}</button>}

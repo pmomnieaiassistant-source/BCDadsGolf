@@ -179,7 +179,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
                 <div role="group" aria-label={`Score for ${p.name}`}>
                   <LiveScoreSlider par={hole.par} gross={s?.gross??null} onSave={g=>score(p,{gross:g})} onMore={()=>setMore(p)}/>
                 </div>
-                {(guest ? p.id === guest : p.memberId === meId || r.createdBy === meId) && <Stats hole={hole} s={s} open={false} showPutts={guest ? true : p.memberId === meId} puttsRequired={requiresPutts(r, p.id, hole.id)} onPatch={(patch) => score(p, patch)} />}
+                <Stats hole={hole} s={s} open={false} puttsRequired={requiresPutts(r, p.id, hole.id)} onPatch={(patch) => score(p, patch)} />
               </>
             ) : <div className="num" style={{ fontSize: 22 }} aria-label={p.kind === 'ghost' && grossAt(r, p.id, hole.id) === null ? 'Shown after everyone scores this hole' : undefined}>{grossAt(r, p.id, hole.id) ?? '–'}</div>}
           </section>
@@ -201,15 +201,14 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
 
 const TROUBLE = ['bunker', 'ob', 'water'] as const;
 
-function Stats({ hole, s, open, showPutts = false, puttsRequired = false, onPatch }: { hole: HoleSpec; s: HoleScore | undefined; open: boolean; showPutts?: boolean; puttsRequired?: boolean; onPatch: (p: Partial<HoleScore>) => void }) {
+function Stats({ hole, s, open, puttsRequired = false, onPatch }: { hole: HoleSpec; s: HoleScore | undefined; open: boolean; puttsRequired?: boolean; onPatch: (p: Partial<HoleScore>) => void }) {
   const [show, setShow] = useState(open);
   const [exact, setExact] = useState(false);
-  if (!show && !puttsRequired && !showPutts) return <button className="link small" onClick={() => setShow(true)}>Add stats</button>;
   const chip = (on: boolean, label: string, f: () => void, aria?: string) => <button key={label} className={`chip${on ? ' on' : ''}`} aria-pressed={on} aria-label={aria} onClick={f}>{label}</button>;
   const putts = s?.putts ?? null;
   return (
     <div className="stats">
-      <div className="line"><span className={`label${puttsRequired && putts === null ? ' required-putts' : ''}`}>Putts{puttsRequired && putts === null ? ' *' : ''}</span>
+      <div className="line" role="group" aria-label="Putts"><span className={`label${puttsRequired && putts === null ? ' required-putts' : ''}`}>Putts{puttsRequired && putts === null ? ' *' : ''}</span>
         {[0, 1, 2, 3].map((v) => chip(putts === v, String(v), () => onPatch({ putts: putts === v ? null : v })))}
         {chip(putts !== null && putts >= 4, putts !== null && putts >= 4 ? String(putts) : '4+', () => setExact(true), 'Four or more putts')}
       </div>

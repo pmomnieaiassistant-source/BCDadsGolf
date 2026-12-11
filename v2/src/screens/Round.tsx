@@ -5,6 +5,7 @@ import { go } from '../app/router';
 import { GameSheet } from '../components/GameSheet';
 import { Empty, Sheet, Top } from '../components/ui';
 import type { RoundCommand } from '../data/backend';
+import { applyCommand } from '../data/local';
 import { gameCardRows, gameRowTotal, pointsLine } from '../domain/games/cardRow';
 import { cardCanEdit, firstCardEntry, nextCardEntry, type CardEntry } from '../domain/round/cardEntry';
 import { CardEntrySheet } from '../components/CardEntrySheet';
@@ -30,7 +31,8 @@ import { RoundMoney } from './Money';
 const grossAt = (r: Round, pid: string, holeId: string) => (r.ghosts?.[pid] ? ghostGross(r, pid, holeId) : r.scores[pid]?.[holeId]?.gross ?? null);
 const nameOf = (r: Round, p: Participant) => (r.ghosts?.[p.id] ? ghostLabel(r.ghosts[p.id]!) : p.name);
 
-type Send = (c: RoundCommand) => Promise<boolean>;
+type Send = (c: RoundCommand, quiet?: boolean) => Promise<boolean>;
+type ScoreEdit = Extract<RoundCommand,{type:'score'}>;
 /** Only golfers in the round keep a journal on it (a guest or ghost has no account). */
 const isPlayer = (r: Round, meId: string) => r.participants.some((p) => p.kind === 'member' && p.memberId === meId);
 /** Where this round's screens live (no leading #). The design lab mounts rounds under its own path. */
@@ -40,7 +42,9 @@ const GuestPid = createContext<string | null>(null);
 
 export function RoundScreen({ id, tab, arg, basePath, guestPid }: { id: string; tab: string; arg?: string; basePath?: string; guestPid?: string }) {
   const { api, me } = useApi();
-  const [r, setR] = useState<Round | null | undefined>(undefined);
+  const [confirmed, setR] = useState<Round | null | undefined>(undefined);
+  const [edits,setEdits]=useState<ScoreEdit[]>([]);
+  const chain=useRef<Promise<void>>(Promise.resolve());
   const [status, setStatus] = useState<{ text: string; bad?: boolean } | null>(null);
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {
@@ -56,11 +60,35 @@ export function RoundScreen({ id, tab, arg, basePath, guestPid }: { id: string; 
     return () => clearTimeout(t);
   }, [status]);
 
-  const send: Send = useCallback(async (c) => {
-    setStatus({ text: 'Saving…' });
-    try { setR(await api.command(id, c)); setStatus({ text: 'Saved' }); return true; }
-    catch (e) { setStatus({ text: (e as Error).message, bad: true }); return false; }
+  // Draw score taps immediately, then serialize writes through the existing audited backend.
+  // The backend owns durable offline storage and conflict resolution; the overlay is presentation only.
+  const send: Send = useCallback((c,quiet=false) => {
+    const instant=quiet&&c.type==='score';
+    if(instant)setEdits(prev=>[...prev,c]);
+    const task=chain.current.then(async()=>{
+      if(!quiet)setStatus({text:'Saving…'});
+      try{
+        setR(await api.command(id,c));
+        if(!quiet)setStatus({text:'Saved'});
+        return true;
+      }catch(e){setStatus({text:(e as Error).message,bad:true});return false;}
+      finally{if(instant)setEdits(prev=>prev.filter(e=>e.requestId!==c.requestId));}
+    });
+    chain.current=task.then(()=>undefined,()=>undefined);
+    return task;
   }, [api, id]);
+  const drain=useCallback(()=>chain.current,[api,id]);
+  const r=useMemo(()=>{
+    if(!confirmed)return confirmed;
+    let view=confirmed;
+    for(const edit of edits){
+      // A guest has a synthetic actor id; use the scorekeeper only for the preview, never the write.
+      if(guestPid&&edit.participantId!==guestPid)continue;
+      try{view=applyCommand(view,guestPid?view.createdBy:me.id,edit);}
+      catch{/* an invalid edit remains for the backend to reject visibly */}
+    }
+    return view;
+  },[confirmed,edits,guestPid,me.id]);
 
   const results = useMemo(() => (r ? r.games.map((g) => ({ g, res: safeResult(r, g) })) : []), [r]);
   const ledger = useLedger();
@@ -78,10 +106,10 @@ export function RoundScreen({ id, tab, arg, basePath, guestPid }: { id: string; 
     <main className={tab === 'hole' ? 'live-hole-main' : undefined}>
       <Top back={guest ? undefined : '#/play'} onBack={!guest && r.status === 'in_progress' && r.createdBy === me.id && !basePath ? () => setLeaving(true) : undefined} title="The Press" ctx={ctx} />
       {leaving && !guest && <LeaveSheet r={r} send={send} onClose={() => setLeaving(false)} />}
-      <SyncBar round={r} onChanged={() => void api.round(id).then((x) => x && setR(x))} />
+      <SyncBar round={confirmed??r} onChanged={() => void api.round(id).then((x) => x && setR(x))} />
       <nav className="rtabs" aria-label="Round">{tabs.map(([k, t]) => <a key={k} href={`${base}/${k}`} aria-current={tab === k ? 'page' : undefined}>{t}</a>)}</nav>
       {r.status !== 'in_progress' && tab !== 'finish' && <p className="small muted">This round is {r.status === 'finished' ? 'finished' : 'deleted'}. Scores are read-only.</p>}
-      {tab === 'hole' && <HoleTab r={r} meId={me.id} n={arg ? Number(arg) : null} send={send} results={results} />}
+      {tab === 'hole' && <HoleTab r={r} meId={me.id} n={arg ? Number(arg) : null} send={send} drain={drain} results={results} />}
       {tab === 'card' && <CardTab r={r} meId={me.id} send={send} />}
       {tab === 'card' && !guest && <ScanCard r={r} meId={me.id} send={send} />}
       {tab === 'card' && !guest && <GuestCards r={r} />}
@@ -106,7 +134,7 @@ const strokesOn = (r: Round, p: Participant) => (p.courseHandicap === null ? nul
 
 // ------------------------------------------------------------------ Hole
 
-function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: number | null; send: Send; results: Array<{ g: Round['games'][number]; res: GameResult }> }) {
+function HoleTab({ r, meId, n, send, drain, results }: { r: Round; meId: string; n: number | null; send: Send; drain:()=>Promise<void>; results: Array<{ g: Round['games'][number]; res: GameResult }> }) {
   const hole = (n && r.holes.find((h) => h.number === n)) || nextHole(r);
   const idx = r.holes.indexOf(hole);
   const strip = useRef<HTMLDivElement>(null);
@@ -118,8 +146,6 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
   const { api } = useApi();
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  const pending = useRef(0);
-  const [pendingCount,setPendingCount] = useState(0);
   const [advanceError,setAdvanceError] = useState('');
   const [undo,setUndo] = useState<{holeId:string; number:number; entries:{pid:string;revision:number;gross:number}[]}|null>(null);
   const [gameDetails,setGameDetails] = useState(false);
@@ -131,18 +157,17 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
 
   const score = async (p: Participant, patch: Partial<HoleScore>) => {
     if(busyRef.current)return false;
-    pending.current++;setPendingCount(pending.current);
-    try{return await send({ type: 'score', requestId: newId(), participantId: p.id, holeId: hole.id, patch, at: nowIso() });}
-    finally{pending.current--;setPendingCount(pending.current);}
+    return send({ type: 'score', requestId: newId(), participantId: p.id, holeId: hole.id, patch, at: nowIso() },true);
   };
   const advance = async () => {
-    if(busyRef.current||pending.current)return;
+    if(busyRef.current)return;
     const destination=r.holes[idx+1];
     if(!destination){go(`${base}/finish`);return;}
     if(!live){goHole(destination);return;}
     busyRef.current=true;setBusy(true);setAdvanceError('');
     const entries:{pid:string;revision:number;gross:number}[]=[];
     try{
+      await drain();
       let latest=await api.round(r.id);
       if(!latest||latest.status!=='in_progress')throw new Error('Round changed. Reopen it before advancing.');
       const plan=parDefaults(latest,meId,guest,hole.id);
@@ -167,9 +192,10 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
     finally{if(entries.length)setUndo(previous=>({holeId:hole.id,number:hole.number,entries:[...(previous?.holeId===hole.id?previous.entries:[]),...entries]}));busyRef.current=false;setBusy(false);}
   };
   const undoPars=async()=>{
-    if(!undo||busyRef.current||pending.current)return;
+    if(!undo||busyRef.current)return;
     busyRef.current=true;setBusy(true);setAdvanceError('');
     try{
+      await drain();
       const remaining=[...undo.entries];
       while(remaining.length){
         const entry=remaining[0]!;
@@ -188,7 +214,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
   const handicapGroups=holeStrokes(r,hole.id);
   const summaries=[...results].sort((a,b)=>Number(b.g.formatId==='nassau'||b.g.formatId==='team_nassau')-Number(a.g.formatId==='nassau'||a.g.formatId==='team_nassau'));
   const defaults=parDefaults(r,meId,guest,hole.id);
-  const locked=busy||pendingCount>0;
+  const locked=busy;
   const needs = results.filter(({ res }) => res.needs && res.needs.holeId === hole.id);
   const wolves = new Set(results.filter(({g}) => g.formatId === 'wolf').map(({g}) => wolfForHole(g.playerIds, g.holeIds, g.events, hole.id)));
   // The snake result reports the last confirmed holder; missing putts never create a guessed holder.
@@ -219,7 +245,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
       </div>
       <div className="holenav live-hole-nav">
         <button className="btn quiet" disabled={locked||idx===0} onClick={()=>goHole(r.holes[idx-1])}>‹ Hole {r.holes[idx-1]?.number??''}</button>
-        <button className="btn primary" disabled={locked} onClick={()=>void advance()}>{busy?'Saving…':idx<r.holes.length-1?`Hole ${r.holes[idx+1]!.number} ›`:'Finish'}</button>
+        <button className="btn primary" disabled={locked} onClick={()=>void advance()}>{idx<r.holes.length-1?`Hole ${r.holes[idx+1]!.number} ›`:'Finish'}</button>
       </div>
       {live&&idx<r.holes.length-1&&defaults.ids.length>0&&!defaults.blocked.length&&<div className="par-default-hint small muted">Next records par for {defaults.ids.length} blank score{defaults.ids.length===1?'':'s'}.</div>}
       {undo&&<div className="par-undo small" role="status"><span>Hole {undo.number}: {undo.entries.length} default par{undo.entries.length===1?'':'s'} saved.</span><button className="link" disabled={locked} onClick={()=>void undoPars()}>Undo pars</button></div>}
@@ -253,12 +279,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
               <span className="meta">{sum.played ? `${toParText(sum.toPar)} thru ${sum.played}` : ''}</span>
             </div>
             {mayWrite ? (
-              <>
-                <div className="live-score-tap-group" role="group" aria-label={`Score for ${p.name}`}>
-                  <TapScore par={hole.par} score={s} disabled={locked} onSave={g=>score(p,{gross:g})}/>
-                </div>
-                <Stats hole={hole} s={s} disabled={locked} extra={guest?true:p.memberId===meId} puttsRequired={requiresPutts(r,p.id,hole.id)} onPatch={patch=>score(p,patch)} />
-              </>
+              <LivePlayerEntry name={p.name} hole={hole} s={s} disabled={locked} puttsRequired={requiresPutts(r,p.id,hole.id)} onPatch={patch=>score(p,patch)}/>
             ) : <div className="num readonly-score" aria-label={p.kind === 'ghost' && grossAt(r,p.id,hole.id)===null?'Shown after everyone scores this hole':undefined}>{grossAt(r,p.id,hole.id)??'–'}{p.kind!=='ghost'&&<span className="small muted"> · Putts {s?.putts??'–'}</span>}</div>}
           </section>
         );
@@ -269,85 +290,95 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
   );
 }
 
-// Five common scorecard marks; the quiet Score label opens the full numeric picker.
-function TapScore({par,score,disabled,onSave}:{par:number;score?:HoleScore;disabled:boolean;onSave:(n:number)=>Promise<boolean>}){
+// All three entry points open one detailed scoring sheet; common scores stay one tap away.
+function LivePlayerEntry({name,hole,s,disabled,puttsRequired,onPatch}:{name:string;hole:HoleSpec;s?:HoleScore;disabled:boolean;puttsRequired:boolean;onPatch:(patch:Partial<HoleScore>)=>void}){
   const [open,setOpen]=useState(false);
-  const [saving,setSaving]=useState(false);
-  const inFlight=useRef(false);
-  const gross=score?.gross??null;
-  const min=Math.max(1,score?.putts??0,(score?.penalties??-1)+1);
-  const choices=Array.from({length:5},(_,i)=>par-1+i).filter(n=>n>=1&&n<=99);
-  const save=async(n:number)=>{
-    if(disabled||inFlight.current||n<min||n>99)return;
-    if(n===gross){setOpen(false);return;}
-    inFlight.current=true;setSaving(true);
-    try{if(await onSave(n))setOpen(false);}
-    finally{inFlight.current=false;setSaving(false);}
-  };
-  return <div className="tap-score" data-gross={gross??''} aria-busy={saving}>
-    <div className="tap-score-row">
-      <button type="button" className="tap-score-label" aria-label="Score, enter another number" aria-expanded={open} disabled={disabled||saving} onClick={()=>setOpen(true)}>Score</button>
-      <div className="tap-score-options">
-        {choices.map(n=><button key={n} type="button" className="tap-score-option" aria-label={`Score ${n}: ${n-par===3?'Triple bogey':scoreLabel(n,par)}`} aria-pressed={gross===n} disabled={disabled||saving||n<min} onClick={()=>void save(n)}>
-          <span className={`tap-score-mark relative-${n-par+1}`}>{n}</span>
-        </button>)}
+  const close=useCallback(()=>setOpen(false),[]);
+  const more=()=>setOpen(true);
+  const gross=s?.gross??null,putts=s?.putts??null;
+  const min=Math.max(1,putts??0,(s?.penalties??-1)+1);
+  const maxPutts=Math.min(20,gross??20);
+  const choices=Array.from({length:5},(_,i)=>hole.par-1+i).filter(n=>n>=1&&n<=99);
+  return <>
+    <div className="live-score-tap-group" role="group" aria-label={`Score for ${name}`}>
+      <div className="tap-score" data-gross={gross??''}>
+        <div className="tap-score-row">
+          <button type="button" className="tap-score-label" aria-label="Score, open detailed score" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={more}>{gross!==null&&!choices.includes(gross)?'Score '+gross:'Score'}</button>
+          <div className="tap-score-options">
+            {choices.map(n=><button key={n} type="button" className="tap-score-option" aria-label={`Score ${n}: ${n-hole.par===3?'Triple bogey':scoreLabel(n,hole.par)}`} aria-pressed={gross===n} disabled={disabled||n<min} onClick={()=>{if(n!==gross)onPatch({gross:n});}}>
+              <span className={`tap-score-mark relative-${n-hole.par+1}`}>{n}</span>
+            </button>)}
+          </div>
+        </div>
       </div>
     </div>
-    <span className="live-score-status" role="status">{saving?'Saving…':gross===null?'Not saved':choices.includes(gross)?'Saved':`${gross} · ${scoreLabel(gross,par)} · Saved`}</span>
-    {open&&<NumberSheet title="Score" min={min} max={99} value={gross} allowClear={false} disabled={disabled||saving} onClose={()=>{if(!inFlight.current)setOpen(false);}} onPick={n=>{if(n!==null)void save(n);}}/>}
+    <div className="stats">
+      <div className="line">
+        <button type="button" className={'tap-score-label'+(puttsRequired&&putts===null?' required-putts':'')} aria-label="Putts, open detailed score" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={more}>Putts{puttsRequired&&putts===null?' *':''}</button>
+        {[0,1,2,3].map(v=><button key={v} type="button" className="tap-putt" aria-pressed={putts===v} disabled={disabled||v>maxPutts} onClick={()=>onPatch({putts:putts===v?null:v})}><span>{v}</span></button>)}
+        <button type="button" className="tap-putt" aria-label="Four or more putts" aria-pressed={putts!==null&&putts>=4} disabled={disabled||maxPutts<4} onClick={more}><span>{putts!==null&&putts>=4?putts:'4+'}</span></button>
+        <button type="button" className="link small score-stats-toggle" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={more}>More</button>
+      </div>
+    </div>
+    {open&&<DetailedScore name={name} hole={hole} s={s} disabled={disabled} puttsRequired={puttsRequired} onPatch={onPatch} onClose={close}/>}
+  </>;
+}
+
+function DetailStepper({label,value,initial,min,max,disabled,onPick,onClear}:{label:string;value:number|null;initial:number;min:number;max:number;disabled:boolean;onPick:(n:number)=>void;onClear?:()=>void}){
+  const current=value??Math.min(max,Math.max(min,initial));
+  return <div className="detail-stepper" role="group" aria-label={label} data-value={current}>
+    <div className="detail-stepper-label">{label}{onClear&&value!==null&&<button type="button" className="link small" disabled={disabled} aria-label={`Clear ${label.toLowerCase()}`} onClick={onClear}>Clear</button>}</div>
+    <div className="detail-counter">
+      <button type="button" aria-label={`Decrease ${label.toLowerCase()}`} disabled={disabled||current<=min} onClick={()=>onPick(Math.max(min,current-1))}>−</button>
+      {value===null?<button type="button" className="detail-value suggested" aria-label={`Record ${label.toLowerCase()} ${current}`} disabled={disabled} onClick={()=>onPick(current)}><strong>{current}</strong><small>Tap to set</small></button>:<span className="detail-value"><strong>{value}</strong></span>}
+      <button type="button" aria-label={`Increase ${label.toLowerCase()}`} disabled={disabled||current>=max} onClick={()=>onPick(Math.min(max,current+1))}>+</button>
+    </div>
   </div>;
 }
 
-const TROUBLE = ['bunker', 'ob', 'water'] as const;
-
-function Stats({ hole, s, disabled, extra, puttsRequired = false, onPatch }: { hole: HoleSpec; s: HoleScore | undefined; disabled:boolean; extra:boolean; puttsRequired?: boolean; onPatch: (p: Partial<HoleScore>) => void }) {
-  const [show, setShow] = useState(false);
-  const [exact, setExact] = useState(false);
-  const chip = (on: boolean, label: string, f: () => void, aria?: string) => <button key={label} className={`chip${on ? ' on' : ''}`} aria-pressed={on} aria-label={aria} disabled={disabled} onClick={f}>{label}</button>;
-  const putts = s?.putts ?? null;
-  const maxPutts = Math.min(20,s?.gross??20);
-  const puttButton=(v:number,label=String(v),more=false)=><button key={label} type="button" className="tap-putt" aria-label={more?'Four or more putts':undefined} aria-pressed={more?putts!==null&&putts>=4:putts===v} disabled={disabled||v>maxPutts} onClick={()=>more?setExact(true):onPatch({putts:putts===v?null:v})}><span>{label}</span></button>;
-  return (
-    <div className="stats">
-      <div className="line"><span className={`label${puttsRequired && putts === null ? ' required-putts' : ''}`}>Putts{puttsRequired && putts === null ? ' *' : ''}</span>
-        {[0,1,2,3].map(v=>puttButton(v))}
-        {puttButton(4,putts!==null&&putts>=4?String(putts):'4+',true)}
-        {extra&&<button className="link small score-stats-toggle" disabled={disabled} onClick={()=>setShow(true)}>Add stats</button>}
+function DetailedScore({name,hole,s,disabled,puttsRequired,onPatch,onClose}:{name:string;hole:HoleSpec;s?:HoleScore;disabled:boolean;puttsRequired:boolean;onPatch:(patch:Partial<HoleScore>)=>void;onClose:()=>void}){
+  const gross=s?.gross??null,putts=s?.putts??null;
+  const min=Math.max(1,putts??0,(s?.penalties??-1)+1);
+  const maxPutts=Math.min(20,gross??20);
+  const chip=(label:string,on:boolean,action:()=>void)=><button key={label} type="button" className={`chip${on?' on':''}`} aria-pressed={on} disabled={disabled} onClick={action}>{label}</button>;
+  const direction=s?.teeDirection??'unknown',outcome=s?.teeOutcome??'unknown';
+  return <Sheet title="Detailed Score" onClose={onClose}>
+    <div className="detailed-score">
+      <p className="small muted detail-context">{name} · Hole {hole.number} · Par {hole.par}</p>
+      <div className="detail-score-grid">
+        <DetailStepper label="Score" value={gross} initial={hole.par} min={min} max={99} disabled={disabled} onPick={n=>onPatch({gross:n})}/>
+        <DetailStepper label="Putts" value={putts} initial={2} min={0} max={maxPutts} disabled={disabled} onPick={n=>onPatch({putts:n})} onClear={()=>onPatch({putts:null})}/>
       </div>
-      {show && <Sheet title="Additional statistics" onClose={()=>setShow(false)}>
-      {hole.par >= 4 && (
-        <div className="line"><span className="label">Tee</span>
-          {/* Fairway and a tee-shot trouble cannot both be true: picking one clears the other. */}
-          {([['left', 'Left'], ['center', 'Fairway'], ['right', 'Right']] as const).map(([v, t]) => chip(s?.teeDirection === v, t, () => onPatch({ teeDirection: s?.teeDirection === v ? 'unknown' : v, ...(v === 'center' && s?.teeDirection !== v && TROUBLE.includes(s?.teeOutcome as never) ? { teeOutcome: 'fairway' as const } : {}) })))}
+      {gross!==null&&<div className="small muted detail-score-caption">{gross-hole.par===3?'Triple bogey':scoreLabel(gross,hole.par)}</div>}
+      {puttsRequired&&putts===null&&<p className="small required-putts">Putts required for Snake.</p>}
+      <section className="detail-section" aria-label="Tee shot">
+        <div className="label">Tee shot</div>
+        {hole.par>=4&&<div className="detail-chips" role="group" aria-label="Tee direction">
+          {(['left','center','right'] as const).map(v=>chip(v==='left'?'Left':v==='center'?'Fairway':'Right',direction===v,()=>{
+            const next=direction===v?'unknown':v;
+            onPatch({teeDirection:next,...(next==='center'?{teeOutcome:'fairway' as const}:outcome==='fairway'?{teeOutcome:'unknown' as const}:{})});
+          }))}
+        </div>}
+        <div className="detail-chips" role="group" aria-label="Tee outcome">
+          {([['rough','Rough'],['bunker','Bunker'],['ob','OB'],['water','Hazard']] as const).filter(([v])=>hole.par>=4||v!=='rough').map(([v,label])=>chip(label,outcome===v,()=>onPatch({teeOutcome:outcome===v?'unknown':v,...(outcome!==v&&direction==='center'?{teeDirection:'unknown' as const}:{})})))}
         </div>
-      )}
-      <div className="line"><span className="label">{hole.par >= 4 ? 'Trouble' : 'Tee'}</span>
-        {([['bunker', 'Bunker'], ['ob', 'OB'], ['water', 'Hazard']] as const).map(([v, t]) => chip(s?.teeOutcome === v, t, () => onPatch(s?.teeOutcome === v ? { teeOutcome: 'unknown' } : { teeOutcome: v, ...(s?.teeDirection === 'center' ? { teeDirection: 'unknown' as const } : {}) }), `Tee shot: ${t === 'Hazard' ? 'penalty area or water' : t === 'OB' ? 'out of bounds' : 'bunker'}`))}
-      </div>
-      <div className="line"><span className="label">Green</span>
-        {chip(s?.gir.source === 'explicit' && s.gir.value === true, 'Hit', () => onPatch({ gir: { value: s?.gir.source === 'explicit' && s.gir.value === true ? null : true, source: 'explicit' } }), 'Green in regulation: yes')}
-        {chip(s?.gir.source === 'explicit' && s.gir.value === false, 'Missed', () => onPatch({ gir: { value: s?.gir.source === 'explicit' && s.gir.value === false ? null : false, source: 'explicit' } }), 'Green in regulation: no')}
-        {s?.gir.source === 'derived' && <span className="small muted">Worked out: {s.gir.value ? 'hit' : 'missed'}</span>}
-      </div>
-      </Sheet>}
-      {exact && maxPutts>=4 && <NumberSheet title="Putts" min={4} max={maxPutts} disabled={disabled} value={putts} onClose={() => setExact(false)} onPick={(v) => { onPatch({ putts: v }); setExact(false); }} />}
+      </section>
+      <section className="detail-section" aria-label="Approach">
+        <div className="label">Approach · Green in regulation</div>
+        <div className="detail-chips" role="group" aria-label="Green in regulation">
+          {([true,false] as const).map(v=>chip(v?'Hit':'Missed',s?.gir.source==='explicit'&&s.gir.value===v,()=>onPatch({gir:{value:s?.gir.source==='explicit'&&s.gir.value===v?null:v,source:'explicit'}})))}
+        </div>
+        {s?.gir.source==='derived'&&<div className="small muted">Calculated: {s.gir.value?'hit':'missed'}</div>}
+      </section>
+      <section className="detail-section" aria-label="Penalties and bunkers">
+        <div className="detail-score-grid">
+          <DetailStepper label="Penalties" value={s?.penalties??null} initial={0} min={0} max={Math.min(20,(gross??21)-1)} disabled={disabled} onPick={n=>onPatch({penalties:n})} onClear={()=>onPatch({penalties:null})}/>
+          <DetailStepper label="Bunker shots" value={s?.bunkerShots??null} initial={0} min={0} max={20} disabled={disabled} onPick={n=>onPatch({bunkerShots:n})} onClear={()=>onPatch({bunkerShots:null})}/>
+        </div>
+      </section>
+      <button type="button" className="btn primary block" onClick={onClose}>Done</button>
     </div>
-  );
-}
-
-function NumberSheet({ title, value, onPick, onClose, min = 1, max = 99, allowClear=true, disabled=false }: { title: string; value: number | null; onPick: (v: number | null) => void; onClose: () => void; min?: number; max?: number; allowClear?:boolean; disabled?:boolean }) {
-  const [typed, setTyped] = useState('');
-  const quick = Array.from({ length: Math.min(15, max - min + 1) }, (_, i) => min + i);
-  const t = Number(typed);
-  const ok = typed !== '' && Number.isInteger(t) && t >= min && t <= max;
-  return (
-    <Sheet title={title} onClose={onClose}>
-      <div className="numpad">{quick.map((v) => <button key={v} disabled={disabled} aria-pressed={value === v} onClick={() => onPick(v)}>{v}</button>)}</div>
-      <label className="field"><span>Or type a number ({min} to {max})</span><input inputMode="numeric" disabled={disabled} value={typed} onChange={(e) => setTyped(e.target.value.replace(/\D/g, ''))} /></label>
-      {typed !== '' && !ok && <p className="problem">Enter a whole number from {min} to {max}.</p>}
-      <div className="btns"><button className="btn primary" disabled={disabled||!ok} onClick={() => onPick(t)}>Use {ok ? t : ''}</button>{allowClear && value !== null && <button className="btn danger" disabled={disabled} onClick={() => onPick(null)}>Clear</button>}</div>
-    </Sheet>
-  );
+  </Sheet>;
 }
 
 function Decision({ r, g, res, meId, send }: { r: Round; g: Round['games'][number]; res: GameResult; meId: string; send: Send }) {

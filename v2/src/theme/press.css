@@ -289,3 +289,35 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
 .tap-putt>span{display:grid;place-items:center;min-width:29px;height:29px;border:1.5px solid transparent;border-radius:50%;padding:0 3px}
 .tap-putt[aria-pressed=true]>span{border-color:var(--green);color:var(--green)}
 @media(max-width:360px){.live-hole .stats>.line>.tap-putt{min-width:30px}.tap-score-row{grid-template-columns:38px minmax(0,1fr)}}
+
+/* Quiet scoring: no routine status line; keep the four-player card compact. */
+.live-hole .prow:has(.live-score-tap-group){row-gap:2px;padding:3px 0}
+.live-hole .stats>.line>.tap-putt{min-height:36px}
+.tap-score-label{line-height:1.2}
+
+/* One detailed score sheet, reachable from either label or More. */
+.live-hole .stats>.line>.tap-score-label{min-width:38px;min-height:36px;white-space:nowrap}
+.live-hole .stats>.line>.tap-score-label.required-putts{color:var(--rust)}
+.detailed-score{display:grid;gap:12px}
+.detail-context{margin:0}
+.detail-score-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.detail-stepper{min-width:0}
+.detail-stepper-label{display:flex;align-items:center;justify-content:space-between;gap:2px;font:600 11px var(--ui);letter-spacing:.5px;text-transform:uppercase;color:var(--muted);min-height:24px}
+.detail-stepper-label .link{min-height:24px;font-size:10px;letter-spacing:0;text-transform:none}
+.detail-counter{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:stretch;border:1px solid var(--rule);border-radius:var(--r);background:var(--card);min-height:52px}
+.detail-counter>button{border:0;background:none;color:var(--green);min-height:44px;font:500 23px var(--ui);padding:0;touch-action:manipulation}
+.detail-counter>button:disabled{opacity:.28}
+.detail-counter .detail-value{display:grid;place-content:center;text-align:center;line-height:1;color:var(--ink);min-width:0}
+.detail-value strong{font:600 26px/1 var(--display);font-variant-numeric:tabular-nums}
+.detail-value.suggested{color:var(--muted)}
+.detail-value small{font:9px var(--ui);white-space:nowrap;margin-top:3px}
+.detail-score-caption{text-align:left;margin-top:-8px}
+.detail-section{display:grid;gap:7px;border-top:1px solid var(--rule);padding-top:10px}
+.detail-chips{display:flex;flex-wrap:wrap;gap:6px}
+.detail-chips .chip{min-height:44px;padding:0 12px;touch-action:manipulation}
+.detail-chips .chip.on{background:var(--green);border-color:var(--green)}
+.detailed-score>.btn{min-height:48px}
+@media(max-width:360px){.detail-score-grid{gap:8px}.detail-counter{grid-template-columns:36px minmax(0,1fr) 36px}.live-hole .stats>.line>.tap-score-label{min-width:34px;letter-spacing:.5px}}
+
+/* Long press on the note pencil is a recording gesture, not a WebKit callout. */
+.note-hold{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}

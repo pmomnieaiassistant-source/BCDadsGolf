@@ -1,6 +1,6 @@
 // What has not reached the club yet, and what the club refused (spec §18.3: visible sync state, manual retry, explicit
 // conflict resolution). A conflict means another phone changed the same score first: the golfer chooses which to keep.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApi } from '../app/backend';
 import type { SyncState } from '../data/backend';
 import type { Round } from '../domain/round/round';
@@ -9,7 +9,17 @@ export function SyncBar({ round, onChanged }: { round: Round; onChanged?: () => 
   const { api } = useApi();
   const [st, setSt] = useState<SyncState | null>(null);
   const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => { if (api.syncState) setSt(await api.syncState()); }, [api]);
+  const pendingSince=useRef<number|null>(null);
+  const [showPending,setShowPending]=useState(false);
+  const load = useCallback(async () => {
+    if(!api.syncState)return;
+    const next=await api.syncState();
+    setSt(next);
+    if(!next.pending){pendingSince.current=null;setShowPending(false);return;}
+    pendingSince.current??=Date.now();
+    // Normal sync must not flash a banner. Offline or persistent pending changes still get a notice.
+    setShowPending(navigator.onLine===false||Date.now()-pendingSince.current>=4000);
+  }, [api]);
   useEffect(() => {
     void load();
     const t = setInterval(() => void load(), 4000);
@@ -17,13 +27,13 @@ export function SyncBar({ round, onChanged }: { round: Round; onChanged?: () => 
   }, [load, round.revision]);
   if (!api.syncState || !st) return null;
   const mine = st.rejected.filter((x) => x.roundId === round.id);
-  if (!st.pending && !mine.length) return null;
+  if ((!st.pending || !showPending) && !mine.length) return null;
   const who = (pid?: string) => round.participants.find((p) => p.id === pid)?.name ?? 'A player';
   const hole = (id?: string) => round.holes.find((h) => h.id === id)?.number;
   const act = async (f: () => Promise<unknown>) => { setBusy(true); try { await f(); } finally { setBusy(false); await load(); onChanged?.(); } };
   return (
     <div className="card" role="status" aria-live="polite" style={{ margin: '8px 0' }}>
-      {st.pending > 0 && (
+      {st.pending > 0 && showPending && (
         <div className="row" style={{ minHeight: 0, padding: 0 }}>
           <div className="grow small">{st.pending} change{st.pending === 1 ? '' : 's'} saved on this phone, waiting for signal.</div>
           <button className="link" disabled={busy} onClick={() => act(() => api.sync?.() ?? Promise.resolve())}>Send now</button>

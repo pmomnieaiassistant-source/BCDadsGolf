@@ -1,6 +1,6 @@
 // The private round journal: the green pencil (the one note button, spec §5) and the Notes tab. Notes are plain
 // text only the writer can read; they never change the scorecard. Writing one works with no signal.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { newId, nowIso, useApi } from '../app/backend';
 import { cleanNote, NOTE_MAX, notesByHole, type JournalNote } from '../domain/journal/journal';
@@ -12,6 +12,7 @@ import { joinSaid, SpeakButton } from './Speech';
 import { FLAGS } from '../app/flags';
 import { NotesReadingCard } from './AiReadings';
 import { JOURNAL_CHANGED,journalChanged,useJournalEntry } from './JournalEntry';
+import { isPlayHold } from './PlayDictation';
 
 export function useJournal(roundId: string) {
   const { api } = useApi();
@@ -87,9 +88,24 @@ export function NotesTab({ r }: { r: Round }) {
 /** The green pencil, bottom right, on the Hole screen of a round you are playing. */
 export function NoteFab({ r, hole }: { r: Round; hole: HoleSpec }) {
   const entry=useJournalEntry();
+  const held=useRef<{id:number;x:number;y:number;at:number;holeId:string}|null>(null);
+  const suppressClick=useRef(false);
+  const point=(e:PointerEvent<HTMLButtonElement>)=>({id:e.pointerId,x:e.clientX,y:e.clientY,at:performance.now()});
   return (
     <>
-      <button className="fab" aria-label={`Write a note for hole ${hole.number}`} onClick={() => entry.open(r,hole)}>
+      <button type="button" className="fab note-hold" aria-label={`Write a note for hole ${hole.number}`}
+        aria-description="Tap to write a note. Press and hold, then release to start recording."
+        onPointerDown={e=>{held.current=null;suppressClick.current=false;if(e.isPrimary&&e.button===0)held.current={...point(e),holeId:hole.id};}}
+        onPointerMove={e=>{const p=held.current;if(p&&p.id===e.pointerId&&Math.hypot(e.clientX-p.x,e.clientY-p.y)>10)held.current=null;}}
+        onPointerCancel={()=>{held.current=null;}}
+        onPointerLeave={()=>{held.current=null;}}
+        onContextMenu={e=>e.preventDefault()}
+        onPointerUp={e=>{
+          const p=held.current;held.current=null;
+          if(!p||p.holeId!==hole.id||!isPlayHold(p,point(e)))return;
+          suppressClick.current=true;e.preventDefault();entry.open(r,hole,true);
+        }}
+        onClick={e=>{if(suppressClick.current&&e.detail!==0){suppressClick.current=false;e.preventDefault();return;}suppressClick.current=false;entry.open(r,hole);}}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z M14 7l3 3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg>
       </button>
       {entry.sheet}

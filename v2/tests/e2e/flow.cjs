@@ -5,6 +5,12 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
 (async () => {
   const b = await chromium.launch({args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
   const p = await b.newPage({ viewport: { width: 402, height: 874 } });
+  // Simulate a native shell with WKWebView-style permission state. Opening Nearby must request location itself.
+  await p.addInitScript(()=>{
+    window.pressNative={platform:'ios'};
+    window.__nearbyRequests=0;
+    Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(success){window.__nearbyRequests++;success({coords:{latitude:41.685,longitude:-69.953}});}}});
+  });
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
@@ -13,11 +19,15 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.getByRole('button', {name:/^Course Choose course/}).click();
   await p.getByRole('dialog', {name:'Choose course'}).waitFor();
   await p.getByRole('button', {name:'Nearby',exact:true}).waitFor();
+  await p.waitForFunction(()=>window.__nearbyRequests>0);
+  if(await p.getByRole('link',{name:/Add a course/}).count())throw Error('Add course visible in Nearby');
   if(await p.getByRole('heading',{name:'Recently played',exact:true}).count()) throw Error('Recents should not be in Nearby');
   await p.getByRole('button', {name:'A–Z',exact:true}).click();
+  await p.getByRole('link',{name:/Add a course/}).waitFor();
   await p.getByRole('button', {name:'Jump to H',exact:true}).click();
   await p.getByRole('button', {name:'Favorite: Harbor Links',exact:true}).click();
   await p.getByRole('button', {name:'Favorites',exact:true}).click();
+  if(await p.getByRole('link',{name:/Add a course/}).count())throw Error('Add course visible in Favorites');
   await p.getByRole('button', {name:'Remove favorite: Harbor Links',exact:true}).waitFor();
   await p.getByLabel('Find a course').fill('Meadow');
   await p.getByRole('button', {name:/^Meadow Nine/}).waitFor();
@@ -79,7 +89,7 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   const waitTap=async(group,n)=>{
     const entry=group.locator('.tap-score');
     for(let i=0;i<100;i++){
-      if(await entry.getAttribute('data-gross')===String(n??'')&&await entry.getAttribute('aria-busy')==='false')return;
+      if(await entry.getAttribute('data-gross')===String(n??''))return;
       await p.waitForTimeout(50);
     }
     throw Error('Tap score did not save '+n+' at '+p.url());
@@ -88,39 +98,68 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
     const b=group.getByRole('button',{name:new RegExp('^Score '+n+':')});
     if(await b.count())await b.click();
     else {
-      await group.getByRole('button',{name:'Score, enter another number'}).click();
-      const d=p.getByRole('dialog',{name:'Score',exact:true});
-      const exact=d.getByRole('button',{name:String(n),exact:true});
-      if(await exact.count())await exact.click();
-      else {await d.getByRole('textbox').fill(String(n));await d.getByRole('button',{name:'Use '+n,exact:true}).click();}
+      await group.getByRole('button',{name:'Score, open detailed score'}).click();
+      const d=p.getByRole('dialog',{name:'Detailed Score',exact:true});
+      const counter=d.getByRole('group',{name:'Score',exact:true});
+      let current=Number(await counter.getAttribute('data-value'));
+      if(current===n&&await counter.getByRole('button',{name:'Record score '+n,exact:true}).count())await counter.getByRole('button',{name:'Record score '+n,exact:true}).click();
+      while(current!==n){
+        const direction=n>current?'Increase':'Decrease';
+        await counter.getByRole('button',{name:direction+' score',exact:true}).click();
+        current+=n>current?1:-1;
+        if(Number(await counter.getAttribute('data-value'))!==current)throw Error('Detailed score did not update immediately');
+      }
+      await d.getByRole('button',{name:'Done',exact:true}).click();
       await d.waitFor({state:'hidden'});
     }
     await waitTap(group,n);
   };
   await waitTap(you,null);
   if(await you.getByRole('button',{name:/^Score [0-9]+:/}).count()!==5)throw Error('Expected five quick scores');
-  await chooseTap(you,4);
+  await you.getByRole('button',{name:/^Score 5:/}).click();
+  if(await you.getByRole('button',{name:/^Score 4:/}).isDisabled())throw Error('Score locked during ordinary save');
+  await you.getByRole('button',{name:/^Score 4:/}).click();
+  await waitTap(you,4);
   await chooseTap(gus,5);
+  if(await you.getByText('Saving…',{exact:true}).count())throw Error('Routine score spinner visible');
   if(!p.url().endsWith('/hole/1'))throw Error('Score tap navigated to another hole');
   const putts2=you.locator('xpath=..').getByRole('button',{name:'2',exact:true});
   await putts2.click();
   for(let i=0;i<100&&(await putts2.getAttribute('aria-pressed'))!=='true';i++)await p.waitForTimeout(50);
   if(await putts2.getAttribute('aria-pressed')!=='true')throw Error('Hole 1 putts not saved');
-  const extra=p.getByRole('button',{name:'Add stats',exact:true});
-  await extra.click();
-  await p.getByRole('dialog',{name:'Additional statistics'}).waitFor();
-  await p.getByRole('dialog',{name:'Additional statistics'}).getByRole('button',{name:'Close',exact:true}).click();
-  await p.getByRole('dialog',{name:'Additional statistics'}).waitFor({state:'hidden'});
+  const player=you.locator('xpath=..');
+  const detail=p.getByRole('dialog',{name:'Detailed Score',exact:true});
+  for(const entry of ['More','Putts, open detailed score','Score, open detailed score']){
+    await player.getByRole('button',{name:entry,exact:true}).click();
+    await detail.waitFor();
+    for(const label of ['Score','Putts','Penalties','Bunker shots'])await detail.getByRole('group',{name:label,exact:true}).waitFor();
+    await detail.getByRole('button',{name:'Done',exact:true}).click();
+    await detail.waitFor({state:'hidden'});
+  }
+  await player.getByRole('button',{name:'More',exact:true}).click();
+  await detail.getByRole('button',{name:'Increase putts',exact:true}).click();
+  if(await detail.getByRole('group',{name:'Putts',exact:true}).getAttribute('data-value')!=='3')throw Error('Detailed putts did not update');
+  await detail.getByRole('button',{name:'Decrease putts',exact:true}).click();
+  await detail.getByRole('button',{name:'Increase penalties',exact:true}).click();
+  await detail.getByRole('button',{name:'Increase bunker shots',exact:true}).click();
+  await detail.getByRole('button',{name:'Clear penalties',exact:true}).click();
+  await detail.getByRole('button',{name:'Clear bunker shots',exact:true}).click();
+  await detail.getByRole('button',{name:'Done',exact:true}).click();
   if(await gus.locator('xpath=..').getByRole('button',{name:'2',exact:true}).count()!==1)throw Error('Guest putts not visible');
   await p.screenshot({ path: `${S}/2-hole1.png`, fullPage: true });
   await p.getByRole('button', { name: /Hole 2 ›/ }).click();
   await p.waitForURL(/\/hole\/2$/);
   await p.locator('.holeno[aria-label="Hole 2"]').waitFor();
   // The same note interface accepts text when microphone permissions or speech services are unavailable.
-  await p.getByRole('button',{name:'Write a note for hole 2'}).click();
+  const pencil=p.getByRole('button',{name:'Write a note for hole 2'});
+  await pencil.click();
   const journal=p.getByRole('dialog',{name:'Round note · Hole 2'});
-  // Actual Chromium MediaRecorder with a synthetic microphone, not speech-recognition stubs.
-  await journal.getByRole('button',{name:'Record voice note',exact:true}).click();
+  await journal.getByRole('button',{name:'Record voice note',exact:true}).waitFor();
+  if(await journal.getByRole('button',{name:'Done recording',exact:true}).count())throw Error('Short pencil tap started recording');
+  await journal.getByRole('button',{name:'Close',exact:true}).click();
+  await journal.waitFor({state:'hidden'});
+  // Actual Chromium MediaRecorder with a synthetic microphone: the long press itself starts the microphone.
+  await pencil.click({delay:650});
   await journal.getByRole('button',{name:'Done recording',exact:true}).waitFor();
   await p.waitForTimeout(1200);
   await journal.getByRole('button',{name:'Done recording',exact:true}).click();

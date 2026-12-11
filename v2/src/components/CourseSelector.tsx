@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { today, useApi, useLoad } from '../app/backend';
 import type { Course } from '../data/backend';
 import { favoriteSections, findCourses, groupCourses, closestCourses, preferredTee, type Point, type PlayedCourse } from '../domain/courses/selector';
@@ -25,23 +25,29 @@ export function CourseSelector({courses,history,loading,error,onSelect,mode:init
   const [locating,setLocating]=useState(false);
   const [locationError,setLocationError]=useState('');
   const uid=useId();
-  useEffect(()=>{setFavorites(readFavorites(me.id));setOrigin(null);setLocating(false);setLocationError('');},[me.id]);
+  const autoAttempted=useRef(false);
+  useEffect(()=>{autoAttempted.current=false;setFavorites(readFavorites(me.id));setOrigin(null);setLocating(false);setLocationError('');},[me.id]);
   const toggle=(id:string)=>{const next=favorites.includes(id)?favorites.filter(x=>x!==id):[...favorites,id];setFavorites(next);try{localStorage.setItem(storageKey(me.id),JSON.stringify(next));}catch{/* session only */}};
   const locate=useCallback(()=>{
     if(!navigator.geolocation){setLocationError('Location unavailable.');return;}
     setLocating(true);setLocationError('');
-    navigator.geolocation.getCurrentPosition(p=>{setOrigin({lat:p.coords.latitude,lon:p.coords.longitude});setLocating(false);},()=>{setLocating(false);setLocationError('Location unavailable.');},{enableHighAccuracy:false,timeout:8000,maximumAge:60000});
+    navigator.geolocation.getCurrentPosition(p=>{setOrigin({lat:p.coords.latitude,lon:p.coords.longitude});setLocating(false);},e=>{setLocating(false);setLocationError(e.code===1?'Location access is off.':'Location unavailable.');},{enableHighAccuracy:false,timeout:8000,maximumAge:60000});
   },[]);
-  // Only auto-locate if the browser reports an existing grant. Never prompt on page load.
-  // Safari versions without the Permissions API use the explicit button below.
+  // Opening Nearby inside the native app is the context for asking iOS for location.
+  // WKWebView may not expose an accurate Permissions API result; use geolocation directly.
+  // Ordinary browsers still only auto-locate after an existing grant.
   useEffect(()=>{
-    if(!navigator.permissions) return;
+    if(mode!=='nearby'||autoAttempted.current)return;
+    if(window.pressNative?.platform==='ios'){
+      autoAttempted.current=true;locate();return;
+    }
+    if(!navigator.permissions)return;
     let active=true;
     navigator.permissions.query({name:'geolocation'}).then(permission=>{
-      if(active && permission.state==='granted') locate();
-    }).catch(()=>{/* explicit location button remains available */});
+      if(active&&!autoAttempted.current&&permission.state==='granted'){autoAttempted.current=true;locate();}
+    }).catch(()=>{/* explicit retry remains available */});
     return ()=>{active=false;};
-  },[locate,me.id]);
+  },[locate,me.id,mode]);
   const all=courses.filter(c=>!selectableOnly||c.tees.length>0);
   const searched=findCourses(all,query);
   const {starred,recent}=favoriteSections(all,favorites,history,today());
@@ -55,7 +61,7 @@ export function CourseSelector({courses,history,loading,error,onSelect,mode:init
     <div className="course-select-tabs" role="group" aria-label="Course list">{([['nearby','Nearby'],['favorites','Favorites'],['all','A–Z']] as const).map(([v,label])=><button key={v} type="button" aria-pressed={mode===v&&!query.trim()} onClick={()=>{setMode(v);setQuery('');}}>{label}</button>)}</div>
     {error&&<p className="problem" role="alert">{error}</p>}
     {loading&&!courses.length&&<p className="small muted" role="status">Loading courses…</p>}
-    {browse?<>{query.trim()&&<p className="small muted" role="status">{searched.length} {searched.length===1?'course':'courses'}</p>}
+    {browse?<>{mode==='all'&&!query.trim()&&<a className="course-select-add link" href="#/play/courses/new">+ Add a course</a>}{query.trim()&&<p className="small muted" role="status">{searched.length} {searched.length===1?'course':'courses'}</p>}
       <div className="course-select-browse"><div className="course-select-groups">{groups.map(g=><section key={g.letter} id={uid+'-'+g.letter} className="course-select-section"><h3>{g.letter}</h3><ul className="list">{g.courses.map(c=>row(c,undefined,true))}</ul></section>)}</div>
         {!query.trim()&&groups.length>1&&<nav className="course-select-letters" aria-label="Jump to course letter">{groups.map(g=><button key={g.letter} type="button" onClick={()=>document.getElementById(uid+'-'+g.letter)?.scrollIntoView({block:'start'})} aria-label={'Jump to '+g.letter}>{g.letter}</button>)}</nav>}</div>
       {!loading&&!searched.length&&<p className="small muted">No matching courses. Try another name or town.</p>}</>:
@@ -69,6 +75,5 @@ export function CourseSelector({courses,history,loading,error,onSelect,mode:init
           origin?(nearby.length?<ul className="list">{nearby.map(({course,miles})=>row(course,miles<0.5?'<½ mi':Math.round(miles)+' mi'))}</ul>:<p className="small muted">No mapped courses nearby.</p>):
           <><button type="button" className="btn quiet block" onClick={locate}>Find near me</button>{locationError&&<p className="small muted" role="status">{locationError} Use Favorites or A–Z.</p>}</>}
       </section>}
-    {!loading&&<p className="small muted course-select-add"><a href="#/play/courses/new">Add a course</a></p>}
   </div>;
 }

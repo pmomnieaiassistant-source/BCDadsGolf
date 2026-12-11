@@ -1,7 +1,7 @@
 // Golf core. Every expected number is worked by hand in the comment beside it.
 import { describe, expect, it } from 'vitest';
 import { allocateStrokes, courseHandicap, indexLabel, playingHandicap, relativeStrokes, roundHalfUp, ratingFor } from '../../src/domain/golf/handicap';
-import { applyParChoices, selectScope, setupParChoices, parTotal, validateHoles, validateTee } from '../../src/domain/golf/layout';
+import { applyParChoices, selectScope, setupParChoices, eastwardTeeVariants, parTotal, validateHoles, validateTee } from '../../src/domain/golf/layout';
 import { emptyScore, girOf, markOf, quickScores, summarize, validateScorePatch } from '../../src/domain/golf/scores';
 import { dormie, progress } from '../../src/domain/golf/match';
 import { harborBlue, harborHoles, meadowGreen, meadowHoles } from '../../src/domain/fixtures/courses';
@@ -94,6 +94,10 @@ describe('layouts', () => {
     const key=holes[17]!.id;
     const defaults=setupParChoices(layout,holes,{});
     expect(defaults).toEqual({[key]:5});
+    expect(eastwardTeeVariants(layout,holes)).toEqual([{label:'Par 72',holeId:key,par:5},{label:'Par 71',holeId:key,par:4}]);
+    expect(eastwardTeeVariants(layout,selectScope(holes,'front'))).toEqual([]);
+    expect(eastwardTeeVariants({...layout,courseName:'Another club'},holes)).toEqual([]);
+    expect(ratingFor({...tee,long:undefined},applyParChoices(holes,defaults).holes)?.par).toBe(71);
     const long=applyParChoices(holes,defaults);
     expect(long.unresolved).toEqual([]);
     expect(parTotal(long.holes)).toBe(72);

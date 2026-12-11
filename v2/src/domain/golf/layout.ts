@@ -75,15 +75,22 @@ export function applyParChoices(holes: readonly HoleSpec[], choices: Readonly<Re
   return { holes: out, unresolved };
 }
 
-/** Round-setup defaults only. Eastward Ho!'s 18th normally plays as a par 5.
- * Explicit choices always win; do not change the published layout or other courses.
+/** Eastward Ho! exposes both configurations in the tee picker, not a separate par question.
+ * Scope matters: the front nine does not include the two-way 18th.
  */
+export function eastwardTeeVariants(layout: LayoutSnapshot | null, holes: readonly HoleSpec[]): Array<{label:string;holeId:string;par:number}> {
+  if (layout?.courseName.trim().toLowerCase().replace(/!$/, '') !== 'eastward ho') return [];
+  const h=holes.find(h=>h.number===18&&h.par===4&&h.altPar===5);
+  if(!h)return [];
+  const shortTotal=parTotal(layout.holes);
+  return [{label:'Par '+(shortTotal+1),holeId:h.id,par:5},{label:'Par '+shortTotal,holeId:h.id,par:4}];
+}
+
+/** Round-setup defaults only. Explicit choices always win. */
 export function setupParChoices(layout: LayoutSnapshot | null, holes: readonly HoleSpec[], choices: Readonly<Record<string, number>>): Record<string, number> {
   const result = { ...choices };
-  if (layout?.courseName.trim().toLowerCase().replace(/!$/, '') === 'eastward ho') {
-    const h = holes.find(h => h.number === 18 && h.par === 4 && h.altPar === 5);
-    if (h && result[h.id] == null) result[h.id] = 5;
-  }
+  const first=eastwardTeeVariants(layout,holes)[0];
+  if(first&&result[first.holeId]==null)result[first.holeId]=first.par;
   return result;
 }
 

@@ -79,7 +79,7 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   const waitTap=async(group,n)=>{
     const entry=group.locator('.tap-score');
     for(let i=0;i<100;i++){
-      if(await entry.getAttribute('data-gross')===String(n??'')&&await entry.getAttribute('aria-busy')==='false')return;
+      if(await entry.getAttribute('data-gross')===String(n??''))return;
       await p.waitForTimeout(50);
     }
     throw Error('Tap score did not save '+n+' at '+p.url());
@@ -99,8 +99,12 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   };
   await waitTap(you,null);
   if(await you.getByRole('button',{name:/^Score [0-9]+:/}).count()!==5)throw Error('Expected five quick scores');
-  await chooseTap(you,4);
+  await you.getByRole('button',{name:/^Score 5:/}).click();
+  if(await you.getByRole('button',{name:/^Score 4:/}).isDisabled())throw Error('Score locked during ordinary save');
+  await you.getByRole('button',{name:/^Score 4:/}).click();
+  await waitTap(you,4);
   await chooseTap(gus,5);
+  if(await you.getByText('Saving…',{exact:true}).count())throw Error('Routine score spinner visible');
   if(!p.url().endsWith('/hole/1'))throw Error('Score tap navigated to another hole');
   const putts2=you.locator('xpath=..').getByRole('button',{name:'2',exact:true});
   await putts2.click();

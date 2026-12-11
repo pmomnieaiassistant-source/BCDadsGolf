@@ -289,3 +289,8 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
 .tap-putt>span{display:grid;place-items:center;min-width:29px;height:29px;border:1.5px solid transparent;border-radius:50%;padding:0 3px}
 .tap-putt[aria-pressed=true]>span{border-color:var(--green);color:var(--green)}
 @media(max-width:360px){.live-hole .stats>.line>.tap-putt{min-width:30px}.tap-score-row{grid-template-columns:38px minmax(0,1fr)}}
+
+/* Quiet scoring: no routine status line; keep the four-player card compact. */
+.live-hole .prow:has(.live-score-tap-group){row-gap:2px;padding:3px 0}
+.live-hole .stats>.line>.tap-putt{min-height:36px}
+.tap-score-label{line-height:1.2}

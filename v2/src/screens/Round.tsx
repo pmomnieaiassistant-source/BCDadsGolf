@@ -5,6 +5,7 @@ import { go } from '../app/router';
 import { GameSheet } from '../components/GameSheet';
 import { Empty, Sheet, Top } from '../components/ui';
 import type { RoundCommand } from '../data/backend';
+import { applyCommand } from '../data/local';
 import { gameCardRows, gameRowTotal, pointsLine } from '../domain/games/cardRow';
 import { cardCanEdit, firstCardEntry, nextCardEntry, type CardEntry } from '../domain/round/cardEntry';
 import { CardEntrySheet } from '../components/CardEntrySheet';
@@ -30,7 +31,8 @@ import { RoundMoney } from './Money';
 const grossAt = (r: Round, pid: string, holeId: string) => (r.ghosts?.[pid] ? ghostGross(r, pid, holeId) : r.scores[pid]?.[holeId]?.gross ?? null);
 const nameOf = (r: Round, p: Participant) => (r.ghosts?.[p.id] ? ghostLabel(r.ghosts[p.id]!) : p.name);
 
-type Send = (c: RoundCommand) => Promise<boolean>;
+type Send = (c: RoundCommand, quiet?: boolean) => Promise<boolean>;
+type ScoreEdit = Extract<RoundCommand,{type:'score'}>;
 /** Only golfers in the round keep a journal on it (a guest or ghost has no account). */
 const isPlayer = (r: Round, meId: string) => r.participants.some((p) => p.kind === 'member' && p.memberId === meId);
 /** Where this round's screens live (no leading #). The design lab mounts rounds under its own path. */
@@ -40,7 +42,9 @@ const GuestPid = createContext<string | null>(null);
 
 export function RoundScreen({ id, tab, arg, basePath, guestPid }: { id: string; tab: string; arg?: string; basePath?: string; guestPid?: string }) {
   const { api, me } = useApi();
-  const [r, setR] = useState<Round | null | undefined>(undefined);
+  const [confirmed, setR] = useState<Round | null | undefined>(undefined);
+  const [edits,setEdits]=useState<ScoreEdit[]>([]);
+  const chain=useRef<Promise<void>>(Promise.resolve());
   const [status, setStatus] = useState<{ text: string; bad?: boolean } | null>(null);
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {
@@ -56,11 +60,35 @@ export function RoundScreen({ id, tab, arg, basePath, guestPid }: { id: string; 
     return () => clearTimeout(t);
   }, [status]);
 
-  const send: Send = useCallback(async (c) => {
-    setStatus({ text: 'Saving…' });
-    try { setR(await api.command(id, c)); setStatus({ text: 'Saved' }); return true; }
-    catch (e) { setStatus({ text: (e as Error).message, bad: true }); return false; }
+  // Draw score taps immediately, then serialize writes through the existing audited backend.
+  // The backend owns durable offline storage and conflict resolution; the overlay is presentation only.
+  const send: Send = useCallback((c,quiet=false) => {
+    const instant=quiet&&c.type==='score';
+    if(instant)setEdits(prev=>[...prev,c]);
+    const task=chain.current.then(async()=>{
+      if(!quiet)setStatus({text:'Saving…'});
+      try{
+        setR(await api.command(id,c));
+        if(!quiet)setStatus({text:'Saved'});
+        return true;
+      }catch(e){setStatus({text:(e as Error).message,bad:true});return false;}
+      finally{if(instant)setEdits(prev=>prev.filter(e=>e.requestId!==c.requestId));}
+    });
+    chain.current=task.then(()=>undefined,()=>undefined);
+    return task;
   }, [api, id]);
+  const drain=useCallback(()=>chain.current,[api,id]);
+  const r=useMemo(()=>{
+    if(!confirmed)return confirmed;
+    let view=confirmed;
+    for(const edit of edits){
+      // A guest has a synthetic actor id; use the scorekeeper only for the preview, never the write.
+      if(guestPid&&edit.participantId!==guestPid)continue;
+      try{view=applyCommand(view,guestPid?view.createdBy:me.id,edit);}
+      catch{/* an invalid edit remains for the backend to reject visibly */}
+    }
+    return view;
+  },[confirmed,edits,guestPid,me.id]);
 
   const results = useMemo(() => (r ? r.games.map((g) => ({ g, res: safeResult(r, g) })) : []), [r]);
   const ledger = useLedger();
@@ -78,10 +106,10 @@ export function RoundScreen({ id, tab, arg, basePath, guestPid }: { id: string; 
     <main className={tab === 'hole' ? 'live-hole-main' : undefined}>
       <Top back={guest ? undefined : '#/play'} onBack={!guest && r.status === 'in_progress' && r.createdBy === me.id && !basePath ? () => setLeaving(true) : undefined} title="The Press" ctx={ctx} />
       {leaving && !guest && <LeaveSheet r={r} send={send} onClose={() => setLeaving(false)} />}
-      <SyncBar round={r} onChanged={() => void api.round(id).then((x) => x && setR(x))} />
+      <SyncBar round={confirmed??r} onChanged={() => void api.round(id).then((x) => x && setR(x))} />
       <nav className="rtabs" aria-label="Round">{tabs.map(([k, t]) => <a key={k} href={`${base}/${k}`} aria-current={tab === k ? 'page' : undefined}>{t}</a>)}</nav>
       {r.status !== 'in_progress' && tab !== 'finish' && <p className="small muted">This round is {r.status === 'finished' ? 'finished' : 'deleted'}. Scores are read-only.</p>}
-      {tab === 'hole' && <HoleTab r={r} meId={me.id} n={arg ? Number(arg) : null} send={send} results={results} />}
+      {tab === 'hole' && <HoleTab r={r} meId={me.id} n={arg ? Number(arg) : null} send={send} drain={drain} results={results} />}
       {tab === 'card' && <CardTab r={r} meId={me.id} send={send} />}
       {tab === 'card' && !guest && <ScanCard r={r} meId={me.id} send={send} />}
       {tab === 'card' && !guest && <GuestCards r={r} />}
@@ -106,7 +134,7 @@ const strokesOn = (r: Round, p: Participant) => (p.courseHandicap === null ? nul
 
 // ------------------------------------------------------------------ Hole
 
-function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: number | null; send: Send; results: Array<{ g: Round['games'][number]; res: GameResult }> }) {
+function HoleTab({ r, meId, n, send, drain, results }: { r: Round; meId: string; n: number | null; send: Send; drain:()=>Promise<void>; results: Array<{ g: Round['games'][number]; res: GameResult }> }) {
   const hole = (n && r.holes.find((h) => h.number === n)) || nextHole(r);
   const idx = r.holes.indexOf(hole);
   const strip = useRef<HTMLDivElement>(null);
@@ -118,8 +146,6 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
   const { api } = useApi();
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  const pending = useRef(0);
-  const [pendingCount,setPendingCount] = useState(0);
   const [advanceError,setAdvanceError] = useState('');
   const [undo,setUndo] = useState<{holeId:string; number:number; entries:{pid:string;revision:number;gross:number}[]}|null>(null);
   const [gameDetails,setGameDetails] = useState(false);
@@ -131,18 +157,17 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
 
   const score = async (p: Participant, patch: Partial<HoleScore>) => {
     if(busyRef.current)return false;
-    pending.current++;setPendingCount(pending.current);
-    try{return await send({ type: 'score', requestId: newId(), participantId: p.id, holeId: hole.id, patch, at: nowIso() });}
-    finally{pending.current--;setPendingCount(pending.current);}
+    return send({ type: 'score', requestId: newId(), participantId: p.id, holeId: hole.id, patch, at: nowIso() },true);
   };
   const advance = async () => {
-    if(busyRef.current||pending.current)return;
+    if(busyRef.current)return;
     const destination=r.holes[idx+1];
     if(!destination){go(`${base}/finish`);return;}
     if(!live){goHole(destination);return;}
     busyRef.current=true;setBusy(true);setAdvanceError('');
     const entries:{pid:string;revision:number;gross:number}[]=[];
     try{
+      await drain();
       let latest=await api.round(r.id);
       if(!latest||latest.status!=='in_progress')throw new Error('Round changed. Reopen it before advancing.');
       const plan=parDefaults(latest,meId,guest,hole.id);
@@ -167,9 +192,10 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
     finally{if(entries.length)setUndo(previous=>({holeId:hole.id,number:hole.number,entries:[...(previous?.holeId===hole.id?previous.entries:[]),...entries]}));busyRef.current=false;setBusy(false);}
   };
   const undoPars=async()=>{
-    if(!undo||busyRef.current||pending.current)return;
+    if(!undo||busyRef.current)return;
     busyRef.current=true;setBusy(true);setAdvanceError('');
     try{
+      await drain();
       const remaining=[...undo.entries];
       while(remaining.length){
         const entry=remaining[0]!;
@@ -188,7 +214,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
   const handicapGroups=holeStrokes(r,hole.id);
   const summaries=[...results].sort((a,b)=>Number(b.g.formatId==='nassau'||b.g.formatId==='team_nassau')-Number(a.g.formatId==='nassau'||a.g.formatId==='team_nassau'));
   const defaults=parDefaults(r,meId,guest,hole.id);
-  const locked=busy||pendingCount>0;
+  const locked=busy;
   const needs = results.filter(({ res }) => res.needs && res.needs.holeId === hole.id);
   const wolves = new Set(results.filter(({g}) => g.formatId === 'wolf').map(({g}) => wolfForHole(g.playerIds, g.holeIds, g.events, hole.id)));
   // The snake result reports the last confirmed holder; missing putts never create a guessed holder.
@@ -219,7 +245,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
       </div>
       <div className="holenav live-hole-nav">
         <button className="btn quiet" disabled={locked||idx===0} onClick={()=>goHole(r.holes[idx-1])}>‹ Hole {r.holes[idx-1]?.number??''}</button>
-        <button className="btn primary" disabled={locked} onClick={()=>void advance()}>{busy?'Saving…':idx<r.holes.length-1?`Hole ${r.holes[idx+1]!.number} ›`:'Finish'}</button>
+        <button className="btn primary" disabled={locked} onClick={()=>void advance()}>{idx<r.holes.length-1?`Hole ${r.holes[idx+1]!.number} ›`:'Finish'}</button>
       </div>
       {live&&idx<r.holes.length-1&&defaults.ids.length>0&&!defaults.blocked.length&&<div className="par-default-hint small muted">Next records par for {defaults.ids.length} blank score{defaults.ids.length===1?'':'s'}.</div>}
       {undo&&<div className="par-undo small" role="status"><span>Hole {undo.number}: {undo.entries.length} default par{undo.entries.length===1?'':'s'} saved.</span><button className="link" disabled={locked} onClick={()=>void undoPars()}>Undo pars</button></div>}
@@ -272,29 +298,24 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
 // Five common scorecard marks; the quiet Score label opens the full numeric picker.
 function TapScore({par,score,disabled,onSave}:{par:number;score?:HoleScore;disabled:boolean;onSave:(n:number)=>Promise<boolean>}){
   const [open,setOpen]=useState(false);
-  const [saving,setSaving]=useState(false);
-  const inFlight=useRef(false);
   const gross=score?.gross??null;
   const min=Math.max(1,score?.putts??0,(score?.penalties??-1)+1);
   const choices=Array.from({length:5},(_,i)=>par-1+i).filter(n=>n>=1&&n<=99);
-  const save=async(n:number)=>{
-    if(disabled||inFlight.current||n<min||n>99)return;
-    if(n===gross){setOpen(false);return;}
-    inFlight.current=true;setSaving(true);
-    try{if(await onSave(n))setOpen(false);}
-    finally{inFlight.current=false;setSaving(false);}
+  const save=(n:number)=>{
+    if(disabled||n<min||n>99)return;
+    setOpen(false);
+    if(n!==gross)void onSave(n);
   };
-  return <div className="tap-score" data-gross={gross??''} aria-busy={saving}>
+  return <div className="tap-score" data-gross={gross??''}>
     <div className="tap-score-row">
-      <button type="button" className="tap-score-label" aria-label="Score, enter another number" aria-expanded={open} disabled={disabled||saving} onClick={()=>setOpen(true)}>Score</button>
+      <button type="button" className="tap-score-label" aria-label="Score, enter another number" aria-expanded={open} disabled={disabled} onClick={()=>setOpen(true)}>{gross!==null&&!choices.includes(gross)?'Score '+gross:'Score'}</button>
       <div className="tap-score-options">
-        {choices.map(n=><button key={n} type="button" className="tap-score-option" aria-label={`Score ${n}: ${n-par===3?'Triple bogey':scoreLabel(n,par)}`} aria-pressed={gross===n} disabled={disabled||saving||n<min} onClick={()=>void save(n)}>
+        {choices.map(n=><button key={n} type="button" className="tap-score-option" aria-label={`Score ${n}: ${n-par===3?'Triple bogey':scoreLabel(n,par)}`} aria-pressed={gross===n} disabled={disabled||n<min} onClick={()=>save(n)}>
           <span className={`tap-score-mark relative-${n-par+1}`}>{n}</span>
         </button>)}
       </div>
     </div>
-    <span className="live-score-status" role="status">{saving?'Saving…':gross===null?'Not saved':choices.includes(gross)?'Saved':`${gross} · ${scoreLabel(gross,par)} · Saved`}</span>
-    {open&&<NumberSheet title="Score" min={min} max={99} value={gross} allowClear={false} disabled={disabled||saving} onClose={()=>{if(!inFlight.current)setOpen(false);}} onPick={n=>{if(n!==null)void save(n);}}/>}
+    {open&&<NumberSheet title="Score" min={min} max={99} value={gross} allowClear={false} disabled={disabled} onClose={()=>setOpen(false)} onPick={n=>{if(n!==null)save(n);}}/>}
   </div>;
 }
 

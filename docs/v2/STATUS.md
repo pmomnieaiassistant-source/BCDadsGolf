@@ -409,3 +409,15 @@ project on Paul's Mac) adds the card itself.
 Agreed with Paul by voice: `docs/v2/NOTES_AGENT_COACH_PLAN.md` (note button on the live round bubble, notes saved
 per hole, instant parsing shown with a light AI ring and fixed by tapping the right number, end-of-round questions
 about notes and numbers that don't match, an agent pass with recap, and a background coaching log). Nothing built.
+
+### iPhone app: enter your score from the lock screen (2026-12-11, branch `lockscreen-scores`, Paul asked for it)
+
+The live round card gets strokes and putts steppers (starting at par and 2) and **Save hole**, plus a microphone that
+opens the app on that hole with the note recorder. Web side: `liveStatus` now also sends your place in the round, the
+hole's id and par, and your own card (hole, par, strokes, putts), so the phone can save a hole and move on with the app
+closed; `PlayDictation` opens a note when the card asks (`press-native` event `openNote`). Sign-in inside the iPhone
+app (`window.pressNative.auth`): the native side keeps a copy of the session and is the **only** one that renews it
+(`src/data/nativeAuth.ts`; `SupabaseAuth` takes `refresh` and `ready`), so a score saved from the lock screen while the
+app is closed cannot make the two sides renew the same session. The phone saves through the same `press.set_score`
+(with `p_before`, so a hole changed on another phone is refused, not overwritten), your own card only. In a browser
+nothing changes. No database, server or switch change. Tests: `tests/unit/liveStatus.test.ts`, `tests/unit/nativeAuth.test.ts`.

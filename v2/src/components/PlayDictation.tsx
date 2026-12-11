@@ -49,6 +49,20 @@ export function PlayDictation({ route, selected }: { route: string[]; selected: 
   const resume = round ? `#/play/round/${round.id}/hole` : '#/play';
   const eventPoint = (e: PointerEvent): Point => ({ id: e.pointerId, x: e.clientX, y: e.clientY, at: performance.now() });
   const open = () => { if(round&&hole&&!journal.active)journal.open(round,hole,true); };
+  // The iPhone app's lock-screen card has a microphone: it opens the app on that hole and asks for a note. The round
+  // may still be loading, so the request waits until the round and hole are known (and is dropped after 15 seconds).
+  const noteAsked = useRef(0);
+  const [, poke] = useState(0);
+  useEffect(() => {
+    const on = (e: Event) => { const d = (e as CustomEvent<unknown>).detail as { type?: string } | null; if (d?.type === 'openNote') { noteAsked.current = Date.now(); poke((n) => n + 1); } };
+    window.addEventListener('press-native', on);
+    return () => window.removeEventListener('press-native', on);
+  }, []);
+  useEffect(() => {
+    if (!noteAsked.current || Date.now() - noteAsked.current > 15000 || !round || !hole || journal.active) return;
+    noteAsked.current = 0;
+    journal.open(round, hole, true);
+  });
   return <>
     <a href={resume} aria-label="Play" aria-current={selected ? 'page' : undefined}
       aria-description={round ? 'Round active. Press and hold, then release to dictate a private note.' : undefined}

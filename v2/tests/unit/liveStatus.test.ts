@@ -29,6 +29,19 @@ describe('lock-screen card for a live round', () => {
     expect(liveStatus(r, 'me')).toMatchObject({ hole: 3, thru: 2, gross: 9, toPar: '+1', path: '/play/round/r1/hole/3' });
   });
 
+  it('gives the phone your own card, so it can enter a hole from the lock screen', () => {
+    let r = startRound(draft());
+    for (const c of [sc('p1', 'harbor-h1', 5), sc('p1', 'harbor-h2', 4)]) r = applyCommand(r, 'me', c);
+    const s = liveStatus(r, 'me')!;
+    // Gus has not scored, but the card follows your own next hole.
+    expect(s).toMatchObject({ me: 'p1', hole: 3, holeId: 'harbor-h3', thru: 2 });
+    expect(s.par).toBe(s.card[2]!.par);
+    expect(s.card).toHaveLength(18);
+    expect(s.card[0]).toMatchObject({ id: 'harbor-h1', n: 1, g: 5, p: null });
+    expect(s.card[1]).toMatchObject({ g: 4 });
+    expect(s.card[2]).toMatchObject({ g: null, p: null });
+  });
+
   it('a back nine starts on hole 10 and counts 9 holes', () => {
     expect(liveStatus(startRound(draft({ scope: 'back' })), 'me')).toMatchObject({ hole: 10, holes: 9, path: '/play/round/r1/hole/10' });
   });

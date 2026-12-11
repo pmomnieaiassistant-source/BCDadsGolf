@@ -77,7 +77,13 @@ export function sessionFromHash(hash: string, nowSec: number): { session: Sessio
   return { session: { access_token: at, refresh_token: rt, expires_at: exp }, kind, next: kind === 'recovery' ? '#/auth/new-password' : '#/play' };
 }
 
-export interface AuthConfig { url: string; publishableKey: string; store: SessionStore; rpc: Rpc; redirectTo: string; fetch?: typeof fetch; nowSec?: () => number }
+export interface AuthConfig {
+  url: string; publishableKey: string; store: SessionStore; rpc: Rpc; redirectTo: string; fetch?: typeof fetch; nowSec?: () => number;
+  /** Inside the iPhone app: the native side renews the session (null: signed out; 'keep': try again later). */
+  refresh?: (s: Session) => Promise<Session | null | 'keep'>;
+  /** Wait for this before the first token (the iPhone app agreeing on one session). */
+  ready?: Promise<void>;
+}
 
 export class SupabaseAuth implements AuthPort {
   private refreshing: Promise<string | null> | null = null;
@@ -104,9 +110,23 @@ export class SupabaseAuth implements AuthPort {
    * signal keeps the golfer signed in.
    */
   async token(fresh = false): Promise<string | null> {
+    if (this.cfg.ready) await this.cfg.ready;
     const s = this.cfg.store.get();
     if (!s) return null;
     if (!fresh && s.expires_at - 60 > this.now()) return s.access_token;
+    const native = this.cfg.refresh;
+    if (native) {
+      this.refreshing ??= (async () => {
+        try {
+          const got = await native(s);
+          if (got === 'keep') return s.access_token;
+          if (got === null) { this.cfg.store.set(null); return null; }
+          this.cfg.store.set(got);
+          return got.access_token;
+        } finally { this.refreshing = null; }
+      })();
+      return this.refreshing;
+    }
     this.refreshing ??= (async () => {
       try {
         const res = await this.post('token?grant_type=refresh_token', { refresh_token: s.refresh_token });

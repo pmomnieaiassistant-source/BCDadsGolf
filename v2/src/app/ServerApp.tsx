@@ -13,6 +13,7 @@ import { remoteSeasons } from '../data/seasons';
 import { remoteTournaments } from '../data/tournaments';
 import { ServerBackend } from '../data/server';
 import { localStore, sessionFromHash, SupabaseAuth } from '../data/supabaseAuth';
+import { hasNativeAuth, nativeRefresh, nativeStore } from '../data/nativeAuth';
 import { AcceptInvite, Forgot, LinkInvalid, NewPassword, SignIn, Suspended } from '../screens/Auth';
 import { App } from './App';
 import { AccountCtx, type AccountPort } from './backend';
@@ -39,7 +40,8 @@ export function takeLinkFromAddress(loc: Pick<Location, 'hash' | 'search' | 'pat
 }
 
 export function ServerApp({ cfg }: { cfg: ServerConfig }) {
-  const store = useMemo(() => localStore(), []);
+  // Inside the iPhone app the native side shares (and alone renews) the session; in a browser, the saved copy as before.
+  const { store, ready } = useMemo(() => hasNativeAuth() ? nativeStore(localStore(), cfg) : { store: localStore(), ready: undefined }, [cfg]);
   const [kv, setKv] = useState<KV | null>(null);
   const [signedIn, setSignedIn] = useState(() => store.get() !== null);
   const [subject, setSubject] = useState<string | null>(null);
@@ -49,7 +51,8 @@ export function ServerApp({ cfg }: { cfg: ServerConfig }) {
   const { auth, api, compete, seasons, tournaments, admin, ai, ledger } = useMemo(() => {
     let a: SupabaseAuth;
     const rpc = restRpc({ url: cfg.url, publishableKey: cfg.publishableKey, schema: 'press', token: (fresh) => a.token(fresh) });
-    a = new SupabaseAuth({ url: cfg.url, publishableKey: cfg.publishableKey, store, rpc, redirectTo: `${location.origin}${location.pathname}` });
+    a = new SupabaseAuth({ url: cfg.url, publishableKey: cfg.publishableKey, store, rpc, redirectTo: `${location.origin}${location.pathname}`,
+      ...(ready ? { refresh: nativeRefresh, ready } : {}) });
     const compete = remoteCompete({ url: cfg.url, publishableKey: cfg.publishableKey, token: () => a.token() });
     const seasons = remoteSeasons({ url: cfg.url, publishableKey: cfg.publishableKey, token: () => a.token() });
     const tournaments = remoteTournaments({ url: cfg.url, publishableKey: cfg.publishableKey, token: () => a.token() });
@@ -57,7 +60,7 @@ export function ServerApp({ cfg }: { cfg: ServerConfig }) {
     const ai = remoteAi({ url: cfg.url, publishableKey: cfg.publishableKey, token: () => a.token() });
     const ledger = remoteLedger({ url: cfg.url, publishableKey: cfg.publishableKey, token: () => a.token() });
     return { auth: a, api: kv ? new ServerBackend(rpc, kv, { live: liveRounds({ url: cfg.url, publishableKey: cfg.publishableKey, token: () => a.token() }) }) : null, compete, seasons, tournaments, admin, ai, ledger };
-  }, [cfg, store, kv]);
+  }, [cfg, store, ready, kv]);
 
   // Each sign-in account has its own database on this phone (spec §18.3): nothing saved for one member is ever read
   // while another is signed in. Opened once the account is known; closed on sign-out.

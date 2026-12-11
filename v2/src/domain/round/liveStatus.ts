@@ -1,5 +1,5 @@
 // What the iPhone's lock-screen card (Live Activity) shows for a round you are playing.
-import { gameResult, nextHole, participantSummary, type Round } from './round';
+import { gameResult, participantSummary, type Round } from './round';
 
 export interface LiveRoundStatus {
   roundId: string;
@@ -18,7 +18,15 @@ export interface LiveRoundStatus {
   match: string | null;
   /** Where tapping the card goes: the current hole. */
   path: string;
+  /** For entering your own score from the lock screen: your place in the round and this hole. */
+  me: string;
+  holeId: string;
+  par: number;
+  /** Your card, hole by hole, so the phone can move to the next hole and keep the totals without the app open. */
+  card: LiveHole[];
 }
+
+export interface LiveHole { id: string; n: number; par: number; g: number | null; p: number | null }
 
 export function toParText(n: number | null): string {
   if (n == null) return '–';
@@ -34,7 +42,9 @@ export function liveStatus(r: Round, memberId: string): LiveRoundStatus | null {
   const me = r.participants.find((p) => p.kind === 'member' && p.memberId === memberId);
   if (!me) return null;
   const sum = participantSummary(r, me.id);
-  const hole = nextHole(r);
+  const mine = r.scores[me.id] ?? {};
+  // The hole to enter next is your own first hole without a score (others may be behind or ahead of you).
+  const hole = r.holes.find((h) => mine[h.id]?.gross == null) ?? r.holes[r.holes.length - 1]!;
   let match: string | null = null;
   for (const g of r.games) {
     const res = gameResult(r, g);
@@ -50,5 +60,9 @@ export function liveStatus(r: Round, memberId: string): LiveRoundStatus | null {
     gross: sum.played ? sum.gross : null,
     match,
     path: `/play/round/${encodeURIComponent(r.id)}/hole/${hole.number}`,
+    me: me.id,
+    holeId: hole.id,
+    par: hole.par,
+    card: r.holes.map((h) => ({ id: h.id, n: h.number, par: h.par, g: mine[h.id]?.gross ?? null, p: mine[h.id]?.putts ?? null })),
   };
 }

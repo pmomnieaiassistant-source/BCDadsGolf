@@ -279,12 +279,7 @@ function HoleTab({ r, meId, n, send, drain, results }: { r: Round; meId: string;
               <span className="meta">{sum.played ? `${toParText(sum.toPar)} thru ${sum.played}` : ''}</span>
             </div>
             {mayWrite ? (
-              <>
-                <div className="live-score-tap-group" role="group" aria-label={`Score for ${p.name}`}>
-                  <TapScore par={hole.par} score={s} disabled={locked} onSave={g=>score(p,{gross:g})}/>
-                </div>
-                <Stats hole={hole} s={s} disabled={locked} extra={guest?true:p.memberId===meId} puttsRequired={requiresPutts(r,p.id,hole.id)} onPatch={patch=>score(p,patch)} />
-              </>
+              <LivePlayerEntry name={p.name} hole={hole} s={s} disabled={locked} puttsRequired={requiresPutts(r,p.id,hole.id)} onPatch={patch=>score(p,patch)}/>
             ) : <div className="num readonly-score" aria-label={p.kind === 'ghost' && grossAt(r,p.id,hole.id)===null?'Shown after everyone scores this hole':undefined}>{grossAt(r,p.id,hole.id)??'–'}{p.kind!=='ghost'&&<span className="small muted"> · Putts {s?.putts??'–'}</span>}</div>}
           </section>
         );
@@ -295,80 +290,95 @@ function HoleTab({ r, meId, n, send, drain, results }: { r: Round; meId: string;
   );
 }
 
-// Five common scorecard marks; the quiet Score label opens the full numeric picker.
-function TapScore({par,score,disabled,onSave}:{par:number;score?:HoleScore;disabled:boolean;onSave:(n:number)=>Promise<boolean>}){
+// All three entry points open one detailed scoring sheet; common scores stay one tap away.
+function LivePlayerEntry({name,hole,s,disabled,puttsRequired,onPatch}:{name:string;hole:HoleSpec;s?:HoleScore;disabled:boolean;puttsRequired:boolean;onPatch:(patch:Partial<HoleScore>)=>void}){
   const [open,setOpen]=useState(false);
-  const gross=score?.gross??null;
-  const min=Math.max(1,score?.putts??0,(score?.penalties??-1)+1);
-  const choices=Array.from({length:5},(_,i)=>par-1+i).filter(n=>n>=1&&n<=99);
-  const save=(n:number)=>{
-    if(disabled||n<min||n>99)return;
-    setOpen(false);
-    if(n!==gross)void onSave(n);
-  };
-  return <div className="tap-score" data-gross={gross??''}>
-    <div className="tap-score-row">
-      <button type="button" className="tap-score-label" aria-label="Score, enter another number" aria-expanded={open} disabled={disabled} onClick={()=>setOpen(true)}>{gross!==null&&!choices.includes(gross)?'Score '+gross:'Score'}</button>
-      <div className="tap-score-options">
-        {choices.map(n=><button key={n} type="button" className="tap-score-option" aria-label={`Score ${n}: ${n-par===3?'Triple bogey':scoreLabel(n,par)}`} aria-pressed={gross===n} disabled={disabled||n<min} onClick={()=>save(n)}>
-          <span className={`tap-score-mark relative-${n-par+1}`}>{n}</span>
-        </button>)}
+  const close=useCallback(()=>setOpen(false),[]);
+  const more=()=>setOpen(true);
+  const gross=s?.gross??null,putts=s?.putts??null;
+  const min=Math.max(1,putts??0,(s?.penalties??-1)+1);
+  const maxPutts=Math.min(20,gross??20);
+  const choices=Array.from({length:5},(_,i)=>hole.par-1+i).filter(n=>n>=1&&n<=99);
+  return <>
+    <div className="live-score-tap-group" role="group" aria-label={`Score for ${name}`}>
+      <div className="tap-score" data-gross={gross??''}>
+        <div className="tap-score-row">
+          <button type="button" className="tap-score-label" aria-label="Score, open detailed score" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={more}>{gross!==null&&!choices.includes(gross)?'Score '+gross:'Score'}</button>
+          <div className="tap-score-options">
+            {choices.map(n=><button key={n} type="button" className="tap-score-option" aria-label={`Score ${n}: ${n-hole.par===3?'Triple bogey':scoreLabel(n,hole.par)}`} aria-pressed={gross===n} disabled={disabled||n<min} onClick={()=>{if(n!==gross)onPatch({gross:n});}}>
+              <span className={`tap-score-mark relative-${n-hole.par+1}`}>{n}</span>
+            </button>)}
+          </div>
+        </div>
       </div>
     </div>
-    {open&&<NumberSheet title="Score" min={min} max={99} value={gross} allowClear={false} disabled={disabled} onClose={()=>setOpen(false)} onPick={n=>{if(n!==null)save(n);}}/>}
+    <div className="stats">
+      <div className="line">
+        <button type="button" className={'tap-score-label'+(puttsRequired&&putts===null?' required-putts':'')} aria-label="Putts, open detailed score" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={more}>Putts{puttsRequired&&putts===null?' *':''}</button>
+        {[0,1,2,3].map(v=><button key={v} type="button" className="tap-putt" aria-pressed={putts===v} disabled={disabled||v>maxPutts} onClick={()=>onPatch({putts:putts===v?null:v})}><span>{v}</span></button>)}
+        <button type="button" className="tap-putt" aria-label="Four or more putts" aria-pressed={putts!==null&&putts>=4} disabled={disabled||maxPutts<4} onClick={more}><span>{putts!==null&&putts>=4?putts:'4+'}</span></button>
+        <button type="button" className="link small score-stats-toggle" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={more}>More</button>
+      </div>
+    </div>
+    {open&&<DetailedScore name={name} hole={hole} s={s} disabled={disabled} puttsRequired={puttsRequired} onPatch={onPatch} onClose={close}/>}
+  </>;
+}
+
+function DetailStepper({label,value,initial,min,max,disabled,onPick,onClear}:{label:string;value:number|null;initial:number;min:number;max:number;disabled:boolean;onPick:(n:number)=>void;onClear?:()=>void}){
+  const current=value??Math.min(max,Math.max(min,initial));
+  return <div className="detail-stepper" role="group" aria-label={label} data-value={current}>
+    <div className="detail-stepper-label">{label}{onClear&&value!==null&&<button type="button" className="link small" disabled={disabled} aria-label={`Clear ${label.toLowerCase()}`} onClick={onClear}>Clear</button>}</div>
+    <div className="detail-counter">
+      <button type="button" aria-label={`Decrease ${label.toLowerCase()}`} disabled={disabled||current<=min} onClick={()=>onPick(Math.max(min,current-1))}>−</button>
+      {value===null?<button type="button" className="detail-value suggested" aria-label={`Record ${label.toLowerCase()} ${current}`} disabled={disabled} onClick={()=>onPick(current)}><strong>{current}</strong><small>Tap to set</small></button>:<span className="detail-value"><strong>{value}</strong></span>}
+      <button type="button" aria-label={`Increase ${label.toLowerCase()}`} disabled={disabled||current>=max} onClick={()=>onPick(Math.min(max,current+1))}>+</button>
+    </div>
   </div>;
 }
 
-const TROUBLE = ['bunker', 'ob', 'water'] as const;
-
-function Stats({ hole, s, disabled, extra, puttsRequired = false, onPatch }: { hole: HoleSpec; s: HoleScore | undefined; disabled:boolean; extra:boolean; puttsRequired?: boolean; onPatch: (p: Partial<HoleScore>) => void }) {
-  const [show, setShow] = useState(false);
-  const [exact, setExact] = useState(false);
-  const chip = (on: boolean, label: string, f: () => void, aria?: string) => <button key={label} className={`chip${on ? ' on' : ''}`} aria-pressed={on} aria-label={aria} disabled={disabled} onClick={f}>{label}</button>;
-  const putts = s?.putts ?? null;
-  const maxPutts = Math.min(20,s?.gross??20);
-  const puttButton=(v:number,label=String(v),more=false)=><button key={label} type="button" className="tap-putt" aria-label={more?'Four or more putts':undefined} aria-pressed={more?putts!==null&&putts>=4:putts===v} disabled={disabled||v>maxPutts} onClick={()=>more?setExact(true):onPatch({putts:putts===v?null:v})}><span>{label}</span></button>;
-  return (
-    <div className="stats">
-      <div className="line"><span className={`label${puttsRequired && putts === null ? ' required-putts' : ''}`}>Putts{puttsRequired && putts === null ? ' *' : ''}</span>
-        {[0,1,2,3].map(v=>puttButton(v))}
-        {puttButton(4,putts!==null&&putts>=4?String(putts):'4+',true)}
-        {extra&&<button className="link small score-stats-toggle" disabled={disabled} onClick={()=>setShow(true)}>Add stats</button>}
+function DetailedScore({name,hole,s,disabled,puttsRequired,onPatch,onClose}:{name:string;hole:HoleSpec;s?:HoleScore;disabled:boolean;puttsRequired:boolean;onPatch:(patch:Partial<HoleScore>)=>void;onClose:()=>void}){
+  const gross=s?.gross??null,putts=s?.putts??null;
+  const min=Math.max(1,putts??0,(s?.penalties??-1)+1);
+  const maxPutts=Math.min(20,gross??20);
+  const chip=(label:string,on:boolean,action:()=>void)=><button key={label} type="button" className={`chip${on?' on':''}`} aria-pressed={on} disabled={disabled} onClick={action}>{label}</button>;
+  const direction=s?.teeDirection??'unknown',outcome=s?.teeOutcome??'unknown';
+  return <Sheet title="Detailed Score" onClose={onClose}>
+    <div className="detailed-score">
+      <p className="small muted detail-context">{name} · Hole {hole.number} · Par {hole.par}</p>
+      <div className="detail-score-grid">
+        <DetailStepper label="Score" value={gross} initial={hole.par} min={min} max={99} disabled={disabled} onPick={n=>onPatch({gross:n})}/>
+        <DetailStepper label="Putts" value={putts} initial={2} min={0} max={maxPutts} disabled={disabled} onPick={n=>onPatch({putts:n})} onClear={()=>onPatch({putts:null})}/>
       </div>
-      {show && <Sheet title="Additional statistics" onClose={()=>setShow(false)}>
-      {hole.par >= 4 && (
-        <div className="line"><span className="label">Tee</span>
-          {/* Fairway and a tee-shot trouble cannot both be true: picking one clears the other. */}
-          {([['left', 'Left'], ['center', 'Fairway'], ['right', 'Right']] as const).map(([v, t]) => chip(s?.teeDirection === v, t, () => onPatch({ teeDirection: s?.teeDirection === v ? 'unknown' : v, ...(v === 'center' && s?.teeDirection !== v && TROUBLE.includes(s?.teeOutcome as never) ? { teeOutcome: 'fairway' as const } : {}) })))}
+      {gross!==null&&<div className="small muted detail-score-caption">{gross-hole.par===3?'Triple bogey':scoreLabel(gross,hole.par)}</div>}
+      {puttsRequired&&putts===null&&<p className="small required-putts">Putts required for Snake.</p>}
+      <section className="detail-section" aria-label="Tee shot">
+        <div className="label">Tee shot</div>
+        {hole.par>=4&&<div className="detail-chips" role="group" aria-label="Tee direction">
+          {(['left','center','right'] as const).map(v=>chip(v==='left'?'Left':v==='center'?'Fairway':'Right',direction===v,()=>{
+            const next=direction===v?'unknown':v;
+            onPatch({teeDirection:next,...(next==='center'?{teeOutcome:'fairway' as const}:outcome==='fairway'?{teeOutcome:'unknown' as const}:{})});
+          }))}
+        </div>}
+        <div className="detail-chips" role="group" aria-label="Tee outcome">
+          {([['rough','Rough'],['bunker','Bunker'],['ob','OB'],['water','Hazard']] as const).filter(([v])=>hole.par>=4||v!=='rough').map(([v,label])=>chip(label,outcome===v,()=>onPatch({teeOutcome:outcome===v?'unknown':v,...(outcome!==v&&direction==='center'?{teeDirection:'unknown' as const}:{})})))}
         </div>
-      )}
-      <div className="line"><span className="label">{hole.par >= 4 ? 'Trouble' : 'Tee'}</span>
-        {([['bunker', 'Bunker'], ['ob', 'OB'], ['water', 'Hazard']] as const).map(([v, t]) => chip(s?.teeOutcome === v, t, () => onPatch(s?.teeOutcome === v ? { teeOutcome: 'unknown' } : { teeOutcome: v, ...(s?.teeDirection === 'center' ? { teeDirection: 'unknown' as const } : {}) }), `Tee shot: ${t === 'Hazard' ? 'penalty area or water' : t === 'OB' ? 'out of bounds' : 'bunker'}`))}
-      </div>
-      <div className="line"><span className="label">Green</span>
-        {chip(s?.gir.source === 'explicit' && s.gir.value === true, 'Hit', () => onPatch({ gir: { value: s?.gir.source === 'explicit' && s.gir.value === true ? null : true, source: 'explicit' } }), 'Green in regulation: yes')}
-        {chip(s?.gir.source === 'explicit' && s.gir.value === false, 'Missed', () => onPatch({ gir: { value: s?.gir.source === 'explicit' && s.gir.value === false ? null : false, source: 'explicit' } }), 'Green in regulation: no')}
-        {s?.gir.source === 'derived' && <span className="small muted">Worked out: {s.gir.value ? 'hit' : 'missed'}</span>}
-      </div>
-      </Sheet>}
-      {exact && maxPutts>=4 && <NumberSheet title="Putts" min={4} max={maxPutts} disabled={disabled} value={putts} onClose={() => setExact(false)} onPick={(v) => { onPatch({ putts: v }); setExact(false); }} />}
+      </section>
+      <section className="detail-section" aria-label="Approach">
+        <div className="label">Approach · Green in regulation</div>
+        <div className="detail-chips" role="group" aria-label="Green in regulation">
+          {([true,false] as const).map(v=>chip(v?'Hit':'Missed',s?.gir.source==='explicit'&&s.gir.value===v,()=>onPatch({gir:{value:s?.gir.source==='explicit'&&s.gir.value===v?null:v,source:'explicit'}})))}
+        </div>
+        {s?.gir.source==='derived'&&<div className="small muted">Calculated: {s.gir.value?'hit':'missed'}</div>}
+      </section>
+      <section className="detail-section" aria-label="Penalties and bunkers">
+        <div className="detail-score-grid">
+          <DetailStepper label="Penalties" value={s?.penalties??null} initial={0} min={0} max={Math.min(20,(gross??21)-1)} disabled={disabled} onPick={n=>onPatch({penalties:n})} onClear={()=>onPatch({penalties:null})}/>
+          <DetailStepper label="Bunker shots" value={s?.bunkerShots??null} initial={0} min={0} max={20} disabled={disabled} onPick={n=>onPatch({bunkerShots:n})} onClear={()=>onPatch({bunkerShots:null})}/>
+        </div>
+      </section>
+      <button type="button" className="btn primary block" onClick={onClose}>Done</button>
     </div>
-  );
-}
-
-function NumberSheet({ title, value, onPick, onClose, min = 1, max = 99, allowClear=true, disabled=false }: { title: string; value: number | null; onPick: (v: number | null) => void; onClose: () => void; min?: number; max?: number; allowClear?:boolean; disabled?:boolean }) {
-  const [typed, setTyped] = useState('');
-  const quick = Array.from({ length: Math.min(15, max - min + 1) }, (_, i) => min + i);
-  const t = Number(typed);
-  const ok = typed !== '' && Number.isInteger(t) && t >= min && t <= max;
-  return (
-    <Sheet title={title} onClose={onClose}>
-      <div className="numpad">{quick.map((v) => <button key={v} disabled={disabled} aria-pressed={value === v} onClick={() => onPick(v)}>{v}</button>)}</div>
-      <label className="field"><span>Or type a number ({min} to {max})</span><input inputMode="numeric" disabled={disabled} value={typed} onChange={(e) => setTyped(e.target.value.replace(/\D/g, ''))} /></label>
-      {typed !== '' && !ok && <p className="problem">Enter a whole number from {min} to {max}.</p>}
-      <div className="btns"><button className="btn primary" disabled={disabled||!ok} onClick={() => onPick(t)}>Use {ok ? t : ''}</button>{allowClear && value !== null && <button className="btn danger" disabled={disabled} onClick={() => onPick(null)}>Clear</button>}</div>
-    </Sheet>
-  );
+  </Sheet>;
 }
 
 function Decision({ r, g, res, meId, send }: { r: Round; g: Round['games'][number]; res: GameResult; meId: string; send: Send }) {

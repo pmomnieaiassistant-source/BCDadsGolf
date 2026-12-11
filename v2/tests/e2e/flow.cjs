@@ -88,11 +88,18 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
     const b=group.getByRole('button',{name:new RegExp('^Score '+n+':')});
     if(await b.count())await b.click();
     else {
-      await group.getByRole('button',{name:'Score, enter another number'}).click();
-      const d=p.getByRole('dialog',{name:'Score',exact:true});
-      const exact=d.getByRole('button',{name:String(n),exact:true});
-      if(await exact.count())await exact.click();
-      else {await d.getByRole('textbox').fill(String(n));await d.getByRole('button',{name:'Use '+n,exact:true}).click();}
+      await group.getByRole('button',{name:'Score, open detailed score'}).click();
+      const d=p.getByRole('dialog',{name:'Detailed Score',exact:true});
+      const counter=d.getByRole('group',{name:'Score',exact:true});
+      let current=Number(await counter.getAttribute('data-value'));
+      if(current===n&&await counter.getByRole('button',{name:'Record score '+n,exact:true}).count())await counter.getByRole('button',{name:'Record score '+n,exact:true}).click();
+      while(current!==n){
+        const direction=n>current?'Increase':'Decrease';
+        await counter.getByRole('button',{name:direction+' score',exact:true}).click();
+        current+=n>current?1:-1;
+        if(Number(await counter.getAttribute('data-value'))!==current)throw Error('Detailed score did not update immediately');
+      }
+      await d.getByRole('button',{name:'Done',exact:true}).click();
       await d.waitFor({state:'hidden'});
     }
     await waitTap(group,n);
@@ -110,11 +117,24 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await putts2.click();
   for(let i=0;i<100&&(await putts2.getAttribute('aria-pressed'))!=='true';i++)await p.waitForTimeout(50);
   if(await putts2.getAttribute('aria-pressed')!=='true')throw Error('Hole 1 putts not saved');
-  const extra=p.getByRole('button',{name:'Add stats',exact:true});
-  await extra.click();
-  await p.getByRole('dialog',{name:'Additional statistics'}).waitFor();
-  await p.getByRole('dialog',{name:'Additional statistics'}).getByRole('button',{name:'Close',exact:true}).click();
-  await p.getByRole('dialog',{name:'Additional statistics'}).waitFor({state:'hidden'});
+  const player=you.locator('xpath=..');
+  const detail=p.getByRole('dialog',{name:'Detailed Score',exact:true});
+  for(const entry of ['More','Putts, open detailed score','Score, open detailed score']){
+    await player.getByRole('button',{name:entry,exact:true}).click();
+    await detail.waitFor();
+    for(const label of ['Score','Putts','Penalties','Bunker shots'])await detail.getByRole('group',{name:label,exact:true}).waitFor();
+    await detail.getByRole('button',{name:'Done',exact:true}).click();
+    await detail.waitFor({state:'hidden'});
+  }
+  await player.getByRole('button',{name:'More',exact:true}).click();
+  await detail.getByRole('button',{name:'Increase putts',exact:true}).click();
+  if(await detail.getByRole('group',{name:'Putts',exact:true}).getAttribute('data-value')!=='3')throw Error('Detailed putts did not update');
+  await detail.getByRole('button',{name:'Decrease putts',exact:true}).click();
+  await detail.getByRole('button',{name:'Increase penalties',exact:true}).click();
+  await detail.getByRole('button',{name:'Increase bunker shots',exact:true}).click();
+  await detail.getByRole('button',{name:'Clear penalties',exact:true}).click();
+  await detail.getByRole('button',{name:'Clear bunker shots',exact:true}).click();
+  await detail.getByRole('button',{name:'Done',exact:true}).click();
   if(await gus.locator('xpath=..').getByRole('button',{name:'2',exact:true}).count()!==1)throw Error('Guest putts not visible');
   await p.screenshot({ path: `${S}/2-hole1.png`, fullPage: true });
   await p.getByRole('button', { name: /Hole 2 ›/ }).click();

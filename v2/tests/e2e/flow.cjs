@@ -151,10 +151,15 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.waitForURL(/\/hole\/2$/);
   await p.locator('.holeno[aria-label="Hole 2"]').waitFor();
   // The same note interface accepts text when microphone permissions or speech services are unavailable.
-  await p.getByRole('button',{name:'Write a note for hole 2'}).click();
+  const pencil=p.getByRole('button',{name:'Write a note for hole 2'});
+  await pencil.click();
   const journal=p.getByRole('dialog',{name:'Round note · Hole 2'});
-  // Actual Chromium MediaRecorder with a synthetic microphone, not speech-recognition stubs.
-  await journal.getByRole('button',{name:'Record voice note',exact:true}).click();
+  await journal.getByRole('button',{name:'Record voice note',exact:true}).waitFor();
+  if(await journal.getByRole('button',{name:'Done recording',exact:true}).count())throw Error('Short pencil tap started recording');
+  await journal.getByRole('button',{name:'Close',exact:true}).click();
+  await journal.waitFor({state:'hidden'});
+  // Actual Chromium MediaRecorder with a synthetic microphone: the long press itself starts the microphone.
+  await pencil.click({delay:650});
   await journal.getByRole('button',{name:'Done recording',exact:true}).waitFor();
   await p.waitForTimeout(1200);
   await journal.getByRole('button',{name:'Done recording',exact:true}).click();

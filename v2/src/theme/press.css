@@ -318,3 +318,6 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
 .detail-chips .chip.on{background:var(--green);border-color:var(--green)}
 .detailed-score>.btn{min-height:48px}
 @media(max-width:360px){.detail-score-grid{gap:8px}.detail-counter{grid-template-columns:36px minmax(0,1fr) 36px}.live-hole .stats>.line>.tap-score-label{min-width:34px;letter-spacing:.5px}}
+
+/* Long press on the note pencil is a recording gesture, not a WebKit callout. */
+.note-hold{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}

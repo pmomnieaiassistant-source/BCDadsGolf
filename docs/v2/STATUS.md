@@ -403,3 +403,9 @@ other golfers' phones need Apple push from the server (not built; would need Pau
 `src/domain/round/liveStatus.ts` (pure, hand-worked tests in `tests/unit/liveStatus.test.ts`),
 `src/components/LiveRound.tsx`, `src/app/App.tsx`. No database, server or switch change. The iPhone side (Xcode
 project on Paul's Mac) adds the card itself.
+
+### Plan: in-round notes, agent and coach (2026-12-10, plan only)
+
+Agreed with Paul by voice: `docs/v2/NOTES_AGENT_COACH_PLAN.md` (note button on the live round bubble, notes saved
+per hole, instant parsing shown with a light AI ring and fixed by tapping the right number, end-of-round questions
+about notes and numbers that don't match, an agent pass with recap, and a background coaching log). Nothing built.

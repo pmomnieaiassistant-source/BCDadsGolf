@@ -13,18 +13,18 @@ export interface GuestLinkPort {
 }
 
 /** The round's guests: one link each, to their own card in this round. */
-export function GuestCards({ r }: { r: Round }) {
+export function GuestCards({ r,only,explicit=false }: { r: Round;only?:string[];explicit?:boolean }) {
   const { api, me } = useApi();
-  const guests = r.participants.filter((p) => p.kind === 'guest').map((p) => ({ id: p.id, name: p.name }));
+  const guests = r.participants.filter((p) => p.kind === 'guest'&&(!only||only.includes(p.id))).map((p) => ({ id: p.id, name: p.name }));
   const may = r.createdBy === me.id || r.participants.some((p) => p.kind === 'member' && p.memberId === me.id);
   if (!api.guestLinks || !api.makeGuestLink || !api.stopGuestLink || !guests.length || !may) return null;
   const port: GuestLinkPort = { list: () => api.guestLinks!(r.id), make: (g) => api.makeGuestLink!(r.id, g), stop: (g) => api.stopGuestLink!(r.id, g) };
-  return <GuestLinkList key={r.id} port={port} guests={guests} canStopAll={r.createdBy === me.id} url={guestUrl} what={`your scorecard for ${r.layout.courseName}. Enter your scores and follow the games`}
+  return <GuestLinkList key={r.id} port={port} guests={guests} canStopAll={r.createdBy === me.id} url={guestUrl} explicit={explicit} what={`your scorecard for ${r.layout.courseName}. Enter your scores and follow the games`}
     about="A guest sees everyone's card and the games, and enters only their own scores. No sign-in. Links stop working 30 days after the round is finished." />;
 }
 
-export function GuestLinkList({ port, guests, canStopAll, url, what, about, title = "Guests' scorecards" }: {
-  port: GuestLinkPort; guests: Array<{ id: string; name: string }>; canStopAll: boolean; url: (token: string) => string; what: string; about: string; title?: string;
+export function GuestLinkList({ port, guests, canStopAll, url, what, about, title = "Guests' scorecards",explicit=false }: {
+  port: GuestLinkPort; guests: Array<{ id: string; name: string }>; canStopAll: boolean; url: (token: string) => string; what: string; about: string; title?: string; explicit?:boolean;
 }) {
   const [tick, setTick] = useState(0);
   const [made, setMade] = useState<{ id: string; url: string; copied?: boolean } | null>(null);
@@ -32,7 +32,7 @@ export function GuestLinkList({ port, guests, canStopAll, url, what, about, titl
   const [err, setErr] = useState<string | null>(null);
   // Loads once per list (callers key the list by round or tournament) and again after each change.
   const st = useLoad(() => port.list(), [tick]);
-  if (!st.data) return null;
+  if (!st.data) return explicit?<div className="small" role="status">{st.error?'Guest links are unavailable right now. You can try again from the Card tab.':'Preparing guest scorecards…'}</div>:null;
   const links = st.data.links;
 
   const act = async (f: () => Promise<unknown>) => {

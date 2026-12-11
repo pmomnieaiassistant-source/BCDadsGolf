@@ -26,3 +26,5 @@
 .round-setup .setup-par-choice {margin:12px 0}
 .round-setup .setup-par-choice .label {margin-bottom:6px}
 .round-setup .setup-add-players {display:grid;gap:8px;margin-top:14px}
+
+.round-setup .setup-share-check{display:flex;align-items:flex-start;gap:12px;padding:10px 0 14px;font:14px/1.4 var(--ui);cursor:pointer}.setup-share-check input{width:20px;height:20px;flex:none;accent-color:var(--green);margin:2px 0 0}.setup-share-check .small{display:block;margin-top:3px}.setup-share-note{color:var(--green);margin-top:3px}

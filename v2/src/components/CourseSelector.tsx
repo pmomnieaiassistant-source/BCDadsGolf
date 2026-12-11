@@ -33,20 +33,12 @@ export function CourseSelector({courses,history,loading,error,onSelect,mode:init
     setLocating(true);setLocationError('');
     navigator.geolocation.getCurrentPosition(p=>{setOrigin({lat:p.coords.latitude,lon:p.coords.longitude});setLocating(false);},e=>{setLocating(false);setLocationError(e.code===1?'Location access is off.':'Location unavailable.');},{enableHighAccuracy:false,timeout:8000,maximumAge:60000});
   },[]);
-  // Opening Nearby inside the native app is the context for asking iOS for location.
-  // WKWebView may not expose an accurate Permissions API result; use geolocation directly.
-  // Ordinary browsers still only auto-locate after an existing grant.
+  // Opening the Nearby picker itself requests location: no user-agent or Permissions API gate.
+  // Consent is still controlled by iOS/the browser. Only retry explicitly if that request fails.
   useEffect(()=>{
     if(mode!=='nearby'||autoAttempted.current)return;
-    if(window.pressNative?.platform==='ios'){
-      autoAttempted.current=true;locate();return;
-    }
-    if(!navigator.permissions)return;
-    let active=true;
-    navigator.permissions.query({name:'geolocation'}).then(permission=>{
-      if(active&&!autoAttempted.current&&permission.state==='granted'){autoAttempted.current=true;locate();}
-    }).catch(()=>{/* explicit retry remains available */});
-    return ()=>{active=false;};
+    autoAttempted.current=true;
+    locate();
   },[locate,me.id,mode]);
   const all=courses.filter(c=>!selectableOnly||c.tees.length>0);
   const searched=findCourses(all,query);
@@ -71,9 +63,9 @@ export function CourseSelector({courses,history,loading,error,onSelect,mode:init
         {section('Recently played',recent)}
       </>:
       <section className="course-select-section" aria-label="Nearby courses">
-        {locating?<p className="small muted" role="status">Finding nearby courses…</p>:
+        {(locating||(!origin&&!locationError))?<p className="small muted" role="status">Finding nearby courses…</p>:
           origin?(nearby.length?<ul className="list">{nearby.map(({course,miles})=>row(course,miles<0.5?'<½ mi':Math.round(miles)+' mi'))}</ul>:<p className="small muted">No mapped courses nearby.</p>):
-          <><button type="button" className="btn quiet block" onClick={locate}>Find near me</button>{locationError&&<p className="small muted" role="status">{locationError} Use Favorites or A–Z.</p>}</>}
+          <><button type="button" className="btn quiet block" onClick={locate}>Try location again</button>{locationError&&<p className="small muted" role="status">{locationError} Use Favorites or A–Z.</p>}</>}
       </section>}
   </div>;
 }

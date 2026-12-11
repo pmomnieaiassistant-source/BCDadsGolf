@@ -5,9 +5,9 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
 (async () => {
   const b = await chromium.launch({args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
   const p = await b.newPage({ viewport: { width: 402, height: 874 } });
-  // Simulate a native shell with WKWebView-style permission state. Opening Nearby must request location itself.
+  // Opening Nearby must request location directly, even without a native shell flag or permission grant.
   await p.addInitScript(()=>{
-    window.pressNative={platform:'ios'};
+    Object.defineProperty(navigator,'permissions',{configurable:true,value:{query:async()=>({state:'prompt'})}});
     window.__nearbyRequests=0;
     Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(success){window.__nearbyRequests++;success({coords:{latitude:41.685,longitude:-69.953}});}}});
   });

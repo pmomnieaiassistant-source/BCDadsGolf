@@ -75,6 +75,25 @@ export function applyParChoices(holes: readonly HoleSpec[], choices: Readonly<Re
   return { holes: out, unresolved };
 }
 
+/** Eastward Ho! exposes both configurations in the tee picker, not a separate par question.
+ * Scope matters: the front nine does not include the two-way 18th.
+ */
+export function eastwardTeeVariants(layout: LayoutSnapshot | null, holes: readonly HoleSpec[]): Array<{label:string;holeId:string;par:number}> {
+  if (layout?.courseName.trim().toLowerCase().replace(/!$/, '') !== 'eastward ho') return [];
+  const h=holes.find(h=>h.number===18&&h.par===4&&h.altPar===5);
+  if(!h)return [];
+  const shortTotal=parTotal(layout.holes);
+  return [{label:'Par '+(shortTotal+1),holeId:h.id,par:5},{label:'Par '+shortTotal,holeId:h.id,par:4}];
+}
+
+/** Round-setup defaults only. Explicit choices always win. */
+export function setupParChoices(layout: LayoutSnapshot | null, holes: readonly HoleSpec[], choices: Readonly<Record<string, number>>): Record<string, number> {
+  const result = { ...choices };
+  const first=eastwardTeeVariants(layout,holes)[0];
+  if(first&&result[first.holeId]==null)result[first.holeId]=first.par;
+  return result;
+}
+
 /** Make a snapshot (deep-frozen copy). Competitions keep this, never a live reference to the course. */
 export function snapshot(s: LayoutSnapshot): Readonly<LayoutSnapshot> {
   const copy: LayoutSnapshot = JSON.parse(JSON.stringify(s));

@@ -75,6 +75,18 @@ export function applyParChoices(holes: readonly HoleSpec[], choices: Readonly<Re
   return { holes: out, unresolved };
 }
 
+/** Round-setup defaults only. Eastward Ho!'s 18th normally plays as a par 5.
+ * Explicit choices always win; do not change the published layout or other courses.
+ */
+export function setupParChoices(layout: LayoutSnapshot | null, holes: readonly HoleSpec[], choices: Readonly<Record<string, number>>): Record<string, number> {
+  const result = { ...choices };
+  if (layout?.courseName.trim().toLowerCase().replace(/!$/, '') === 'eastward ho') {
+    const h = holes.find(h => h.number === 18 && h.par === 4 && h.altPar === 5);
+    if (h && result[h.id] == null) result[h.id] = 5;
+  }
+  return result;
+}
+
 /** Make a snapshot (deep-frozen copy). Competitions keep this, never a live reference to the course. */
 export function snapshot(s: LayoutSnapshot): Readonly<LayoutSnapshot> {
   const copy: LayoutSnapshot = JSON.parse(JSON.stringify(s));

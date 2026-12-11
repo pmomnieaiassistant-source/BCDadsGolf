@@ -13,7 +13,7 @@ import type { Course, RoundListItem } from '../data/backend';
 import { RoundMenu } from './PlayHome';
 import { formatById } from '../domain/games/registry';
 import { courseHandicap, indexLabel, isIndex, ratingFor } from '../domain/golf/handicap';
-import { applyParChoices, selectScope, type Scope } from '../domain/golf/layout';
+import { applyParChoices, selectScope, setupParChoices, type Scope } from '../domain/golf/layout';
 import type { LayoutSnapshot } from '../domain/golf/types';
 import { checkDraft, type RoundDraft, type Round } from '../domain/round/round';
 import { ghostCourseHandicap, ghostLabel, type GhostSource, type LiveCard } from '../domain/ghost/ghost';
@@ -140,9 +140,10 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
   const layout = course && selectedTee ? layoutOf(course, selectedTee.tee.teeId) : null;
   const holes = layout ? selectScope(layout.holes, layout.holes.length === 9 ? 'all' : d.scope) : [];
   const slash = holes.filter((h) => h.altPar);
-  const played = (() => { try { return applyParChoices(holes, d.parChoices).holes; } catch { return holes; } })();
+  const parChoices = setupParChoices(layout, holes, d.parChoices);
+  const played = (() => { try { return applyParChoices(holes, parChoices).holes; } catch { return holes; } })();
   const rated = ratingFor(layout?.tee ?? null, played); // a tee rated both ways follows the par of its two-way hole
-  const twoWayOpen = !!layout?.tee?.long && slash.some((h) => d.parChoices[h.id] == null);
+  const twoWayOpen = !!layout?.tee?.long && slash.some((h) => parChoices[h.id] == null);
   // Loaded each time the sheet opens, and cleared when it closes, so the sheet never opens on an old or empty list.
   const ghostPool = useLoad(async () => (ghosting && api.ghostPool ? api.ghostPool() : null), [ghosting]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -160,7 +161,7 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
 
   const roundDraft: RoundDraft | null = layout && {
     id: d.id, createdBy: me.id, createdAt: nowIso(), playDate: d.playDate, timeZone: localZone(), layout,
-    scope: layout.holes.length === 9 ? 'all' : d.scope, parChoices: d.parChoices,
+    scope: layout.holes.length === 9 ? 'all' : d.scope, parChoices,
     players: d.players.map((p) => ({ id: p.id, kind: p.kind, name: p.name, memberId: p.memberId, index: p.index, ...(p.ghost ? { ghost: p.ghost } : {}) })),
     games: [...(planGame ? [planGame] : []), ...d.games].map((g) => ({ id: g.id, formatId: g.formatId, settings: g.settings, playerIds: g.playerIds, holeIds: g.holeIds })),
   };
@@ -264,7 +265,7 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
         <SetupRow label="Tees" value={selectedTee?.tee.name ?? '—'} onClick={course && !fixedLayout ? () => setEditor('tees') : undefined} />
         <SetupRow label="Holes" value={scopeLabel} onClick={layout?.holes.length === 18 ? () => setEditor('holes') : undefined} />
         <SetupRow label="Date" value={dateLabel(d.playDate)} onClick={() => setEditor('date')} />
-        {slash.length > 0 && <SetupRow label="Alternate par" value={twoWayOpen ? 'Choose par' : slash.map(h => `Hole ${h.number}: ${d.parChoices[h.id] ?? 'Not set'}`).join(' · ')} onClick={() => setEditor('par')} />}
+        {slash.length > 0 && <SetupRow label="Alternate par" value={twoWayOpen ? 'Choose par' : slash.map(h => `Hole ${h.number}: ${parChoices[h.id] == null ? 'Not set' : 'Par '+parChoices[h.id]}`).join(' · ')} onClick={() => setEditor('par')} />}
         {layout && !rated && <p className="small muted setup-note">No course rating — handicaps will not apply.</p>}
         {probs('course').filter(p => course || p.message !== 'Pick a course.').map(p => <p key={p.message} className="problem">{p.message}</p>)}
       </section>
@@ -286,13 +287,13 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
 
       {editor === 'course' && <Sheet title="Choose course" onClose={closeEditor}><CourseSelector key={me.id} courses={courses.data ?? []} history={courseHistory.data ?? []} loading={courses.loading} error={courses.error} selectableOnly onSelect={chooseCourse} /></Sheet>}
       {editor === 'tees' && course && <Sheet title="Choose tees" onClose={closeEditor}>
-        <ul className="list">{course.tees.map(t => <li key={t.tee.teeId}><button type="button" className="setup-choice" aria-pressed={selectedTee?.tee.teeId === t.tee.teeId} onClick={() => { up({ teeId: t.tee.teeId, parChoices: {} }); closeEditor(); }}><span className="grow"><b>{t.tee.name}</b><span className="small muted">{t.unrated ? 'Unrated' : `Rating ${t.tee.rating.toFixed(1)} · slope ${t.tee.slope} · par ${t.tee.par}`}</span></span>{selectedTee?.tee.teeId === t.tee.teeId && <span aria-hidden="true">✓</span>}</button></li>)}</ul>
+        <ul className="list">{course.tees.map(t => <li key={t.tee.teeId}><button type="button" className="setup-choice" aria-pressed={selectedTee?.tee.teeId === t.tee.teeId} onClick={() => { up({ teeId: t.tee.teeId, parChoices: Object.fromEntries(t.holes.filter(h=>h.altPar!=null&&(d.parChoices[h.id]===h.par||d.parChoices[h.id]===h.altPar)).map(h=>[h.id,d.parChoices[h.id]!])) }); closeEditor(); }}><span className="grow"><b>{t.tee.name}</b><span className="small muted">{t.unrated ? 'Unrated' : `Rating ${t.tee.rating.toFixed(1)} · slope ${t.tee.slope} · par ${t.tee.par}`}</span></span>{selectedTee?.tee.teeId === t.tee.teeId && <span aria-hidden="true">✓</span>}</button></li>)}</ul>
         {twoWayOpen && <p className="small muted">Set the alternate par to confirm the rating.</p>}
       </Sheet>}
-      {editor === 'holes' && <Sheet title="Choose holes" onClose={closeEditor}><Seg label="Holes" value={d.scope} onChange={v => { up({ scope: v, parChoices: {} }); closeEditor(); }} options={[['all', 'All 18'], ['front', 'Front 9'], ['back', 'Back 9']]} /></Sheet>}
+      {editor === 'holes' && <Sheet title="Choose holes" onClose={closeEditor}><Seg label="Holes" value={d.scope} onChange={v => { up({ scope: v }); closeEditor(); }} options={[['all', 'All 18'], ['front', 'Front 9'], ['back', 'Back 9']]} /></Sheet>}
       {editor === 'date' && <Sheet title="Round date" onClose={closeEditor}><label className="field"><span>Date</span><input type="date" value={d.playDate} onChange={e => { if(e.target.value) up({ playDate: e.target.value }); }} /></label><button type="button" className="btn primary block" onClick={closeEditor}>Done</button></Sheet>}
       {editor === 'par' && <Sheet title="Alternate par" onClose={closeEditor}>
-        {slash.map(h => <div key={h.id} className="setup-par-choice"><div className="label">Hole {h.number} plays as</div><Seg label={`Hole ${h.number} par`} value={String(d.parChoices[h.id] ?? 'unknown')} onChange={v => { const pc = { ...d.parChoices }; if(v === 'unknown') delete pc[h.id]; else pc[h.id] = Number(v); up({ parChoices: pc }); }} options={layout?.tee?.long ? [[String(h.par), `Par ${h.par}`], [String(h.altPar), `Par ${h.altPar}`]] : [[String(h.par), `Par ${h.par}`], [String(h.altPar), `Par ${h.altPar}`], ['unknown', 'Don’t know']]} /></div>)}
+        {slash.map(h => <div key={h.id} className="setup-par-choice"><div className="label">Hole {h.number} plays as</div><Seg label={`Hole ${h.number} par`} value={String(parChoices[h.id] ?? 'unknown')} onChange={v => { const pc = { ...parChoices }; if(v === 'unknown') delete pc[h.id]; else pc[h.id] = Number(v); up({ parChoices: pc }); }} options={layout?.tee?.long || setupParChoices(layout,[h],{})[h.id]!=null ? [[String(h.par), `Par ${h.par}`], [String(h.altPar), `Par ${h.altPar}`]] : [[String(h.par), `Par ${h.par}`], [String(h.altPar), `Par ${h.altPar}`], ['unknown', 'Don’t know']]} /></div>)}
         {layout?.tee?.long && <p className="small muted">Check the course sign. This changes the rating and handicap strokes.</p>}
         {rated && <p className="small muted">Rating {rated.rating.toFixed(1)} · slope {rated.slope} · par {rated.par}</p>}
         <button type="button" className="btn primary block" onClick={closeEditor}>Done</button>

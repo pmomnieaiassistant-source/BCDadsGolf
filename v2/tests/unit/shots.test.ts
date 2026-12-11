@@ -25,8 +25,11 @@ describe('shot records (contract only)', () => {
     expect(source.match(/getCurrentPosition\s*\(/g)).toHaveLength(1);
     expect(source).not.toMatch(/watchPosition/);
     expect(source).toContain('onClick={locate}');
-    expect(source).toContain("permission.state==='granted'");
-    expect(source).toContain("navigator.permissions.query({name:'geolocation'})");
+    // Owner requested automatic one-shot lookup when opening Nearby; OS consent still applies.
+    expect(source).toContain("if(mode!=='nearby'||autoAttempted.current)return;");
+    expect(source).toContain('autoAttempted.current=true;');
+    expect(source).not.toContain('navigator.permissions.query');
+    expect(source).not.toMatch(/localStorage\.setItem\([^\n]*(origin|latitude|longitude)/);
   });
 
   it('unknown stays unknown: a shot with nothing recorded is valid, and its distance is not guessed', () => {

@@ -1,7 +1,7 @@
 // Golf core. Every expected number is worked by hand in the comment beside it.
 import { describe, expect, it } from 'vitest';
-import { allocateStrokes, courseHandicap, indexLabel, playingHandicap, relativeStrokes, roundHalfUp } from '../../src/domain/golf/handicap';
-import { applyParChoices, selectScope, validateHoles, validateTee } from '../../src/domain/golf/layout';
+import { allocateStrokes, courseHandicap, indexLabel, playingHandicap, relativeStrokes, roundHalfUp, ratingFor } from '../../src/domain/golf/handicap';
+import { applyParChoices, selectScope, setupParChoices, parTotal, validateHoles, validateTee } from '../../src/domain/golf/layout';
 import { emptyScore, girOf, markOf, quickScores, summarize, validateScorePatch } from '../../src/domain/golf/scores';
 import { dormie, progress } from '../../src/domain/golf/match';
 import { harborBlue, harborHoles, meadowGreen, meadowHoles } from '../../src/domain/fixtures/courses';
@@ -85,6 +85,25 @@ describe('layouts', () => {
     expect(selectScope(harborHoles, 'front').map((h) => h.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(selectScope(harborHoles, 'back')[0]!.number).toBe(10);
     expect(() => selectScope(meadowHoles, 'back')).toThrow();
+  });
+  it('Eastward Ho setup defaults to the longer 18th and rating; explicit par 4 wins', () => {
+    // Synthetic 71/72 layout, not actual club rating numbers.
+    const holes=harborHoles.map(h=>h.number===18?{...h,par:4,altPar:5}:h);
+    const tee={...harborBlue,par:71,long:{par:72,rating:72.1,slope:132}};
+    const layout={layoutId:'test-eastward',version:1,courseName:'Eastward Ho!',holes,tee};
+    const key=holes[17]!.id;
+    const defaults=setupParChoices(layout,holes,{});
+    expect(defaults).toEqual({[key]:5});
+    const long=applyParChoices(holes,defaults);
+    expect(long.unresolved).toEqual([]);
+    expect(parTotal(long.holes)).toBe(72);
+    expect(ratingFor(tee,long.holes)).toMatchObject(tee.long);
+    const short=applyParChoices(holes,setupParChoices(layout,holes,{[key]:4}));
+    expect(parTotal(short.holes)).toBe(71);
+    expect(ratingFor(tee,short.holes)?.par).toBe(71);
+    expect(setupParChoices(layout,selectScope(holes,'front'),{})).toEqual({});
+    expect(setupParChoices({...layout,courseName:'Another club'},holes,{})).toEqual({});
+    expect(holes[17]!.par).toBe(4);
   });
   it('two-way holes: a choice applies, no choice is unresolved, a wrong choice is refused', () => {
     const holes = harborHoles.map((h) => (h.number === 18 ? { ...h, par: 4, altPar: 5 } : h));

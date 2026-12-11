@@ -421,3 +421,10 @@ app (`window.pressNative.auth`): the native side keeps a copy of the session and
 app is closed cannot make the two sides renew the same session. The phone saves through the same `press.set_score`
 (with `p_before`, so a hole changed on another phone is refused, not overwritten), your own card only. In a browser
 nothing changes. No database, server or switch change. Tests: `tests/unit/liveStatus.test.ts`, `tests/unit/nativeAuth.test.ts`.
+
+## Version line on Home (2026-12-11, branch version-line, Paul asked for it)
+
+The bottom of Home shows when the web app was last updated and its commit ("Web app updated Dec 11, 11:52 AM
+(a1b2c3d)"), and inside the iPhone app also its version and TestFlight build ("iPhone app 1.0 build 9"). The web
+part comes from the build (`__PRESS_BUILD__` in `vite.config.ts`); the iPhone part from `pressNative.appVersion` /
+`appBuild`, sent by builds from 2026-12-11 on. Display only: no database change, no flag.

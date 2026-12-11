@@ -8,7 +8,7 @@ import type { RoundCommand } from '../data/backend';
 import { gameCardRows, gameRowTotal, pointsLine } from '../domain/games/cardRow';
 import { cardCanEdit, firstCardEntry, nextCardEntry, type CardEntry } from '../domain/round/cardEntry';
 import { CardEntrySheet } from '../components/CardEntrySheet';
-import { LiveScoreSlider } from '../components/ScoreSlider';
+import { scoreLabel } from '../domain/golf/scoreSlider';
 import { holeStrokes, parDefaults, writableHolePlayer } from '../domain/round/liveHole';
 import { formatById } from '../domain/games/registry';
 import { wolfForHole } from '../domain/games/formats';
@@ -254,10 +254,10 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
             </div>
             {mayWrite ? (
               <>
-                <div role="group" aria-label={`Score for ${p.name}`}>
-                  <LiveScoreSlider par={hole.par} gross={s?.gross??null} disabled={busy} onSave={g=>score(p,{gross:g})}/>
+                <div className="live-score-tap-group" role="group" aria-label={`Score for ${p.name}`}>
+                  <TapScore par={hole.par} score={s} disabled={locked} onSave={g=>score(p,{gross:g})}/>
                 </div>
-                <Stats hole={hole} s={s} disabled={busy} extra={guest?true:p.memberId===meId} puttsRequired={requiresPutts(r,p.id,hole.id)} onPatch={patch=>score(p,patch)} />
+                <Stats hole={hole} s={s} disabled={locked} extra={guest?true:p.memberId===meId} puttsRequired={requiresPutts(r,p.id,hole.id)} onPatch={patch=>score(p,patch)} />
               </>
             ) : <div className="num readonly-score" aria-label={p.kind === 'ghost' && grossAt(r,p.id,hole.id)===null?'Shown after everyone scores this hole':undefined}>{grossAt(r,p.id,hole.id)??'–'}{p.kind!=='ghost'&&<span className="small muted"> · Putts {s?.putts??'–'}</span>}</div>}
           </section>
@@ -269,6 +269,35 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
   );
 }
 
+// Five common scorecard marks; the quiet Score label opens the full numeric picker.
+function TapScore({par,score,disabled,onSave}:{par:number;score?:HoleScore;disabled:boolean;onSave:(n:number)=>Promise<boolean>}){
+  const [open,setOpen]=useState(false);
+  const [saving,setSaving]=useState(false);
+  const inFlight=useRef(false);
+  const gross=score?.gross??null;
+  const min=Math.max(1,score?.putts??0,(score?.penalties??-1)+1);
+  const choices=Array.from({length:5},(_,i)=>par-1+i).filter(n=>n>=1&&n<=99);
+  const save=async(n:number)=>{
+    if(disabled||inFlight.current||n<min||n>99)return;
+    if(n===gross){setOpen(false);return;}
+    inFlight.current=true;setSaving(true);
+    try{if(await onSave(n))setOpen(false);}
+    finally{inFlight.current=false;setSaving(false);}
+  };
+  return <div className="tap-score" data-gross={gross??''} aria-busy={saving}>
+    <div className="tap-score-row">
+      <button type="button" className="tap-score-label" aria-label="Score, enter another number" aria-expanded={open} disabled={disabled||saving} onClick={()=>setOpen(true)}>Score</button>
+      <div className="tap-score-options">
+        {choices.map(n=><button key={n} type="button" className="tap-score-option" aria-label={`Score ${n}: ${n-par===3?'Triple bogey':scoreLabel(n,par)}`} aria-pressed={gross===n} disabled={disabled||saving||n<min} onClick={()=>void save(n)}>
+          <span className={`tap-score-mark relative-${n-par+1}`}>{n}</span>
+        </button>)}
+      </div>
+    </div>
+    <span className="live-score-status" role="status">{saving?'Saving…':gross===null?'Not saved':choices.includes(gross)?'Saved':`${gross} · ${scoreLabel(gross,par)} · Saved`}</span>
+    {open&&<NumberSheet title="Score" min={min} max={99} value={gross} allowClear={false} disabled={disabled||saving} onClose={()=>{if(!inFlight.current)setOpen(false);}} onPick={n=>{if(n!==null)void save(n);}}/>}
+  </div>;
+}
+
 const TROUBLE = ['bunker', 'ob', 'water'] as const;
 
 function Stats({ hole, s, disabled, extra, puttsRequired = false, onPatch }: { hole: HoleSpec; s: HoleScore | undefined; disabled:boolean; extra:boolean; puttsRequired?: boolean; onPatch: (p: Partial<HoleScore>) => void }) {
@@ -276,11 +305,13 @@ function Stats({ hole, s, disabled, extra, puttsRequired = false, onPatch }: { h
   const [exact, setExact] = useState(false);
   const chip = (on: boolean, label: string, f: () => void, aria?: string) => <button key={label} className={`chip${on ? ' on' : ''}`} aria-pressed={on} aria-label={aria} disabled={disabled} onClick={f}>{label}</button>;
   const putts = s?.putts ?? null;
+  const maxPutts = Math.min(20,s?.gross??20);
+  const puttButton=(v:number,label=String(v),more=false)=><button key={label} type="button" className="tap-putt" aria-label={more?'Four or more putts':undefined} aria-pressed={more?putts!==null&&putts>=4:putts===v} disabled={disabled||v>maxPutts} onClick={()=>more?setExact(true):onPatch({putts:putts===v?null:v})}><span>{label}</span></button>;
   return (
     <div className="stats">
       <div className="line"><span className={`label${puttsRequired && putts === null ? ' required-putts' : ''}`}>Putts{puttsRequired && putts === null ? ' *' : ''}</span>
-        {[0, 1, 2, 3].map((v) => chip(putts === v, String(v), () => onPatch({ putts: putts === v ? null : v })))}
-        {chip(putts !== null && putts >= 4, putts !== null && putts >= 4 ? String(putts) : '4+', () => setExact(true), 'Four or more putts')}
+        {[0,1,2,3].map(v=>puttButton(v))}
+        {puttButton(4,putts!==null&&putts>=4?String(putts):'4+',true)}
         {extra&&<button className="link small score-stats-toggle" disabled={disabled} onClick={()=>setShow(true)}>Add stats</button>}
       </div>
       {show && <Sheet title="Additional statistics" onClose={()=>setShow(false)}>
@@ -299,22 +330,22 @@ function Stats({ hole, s, disabled, extra, puttsRequired = false, onPatch }: { h
         {s?.gir.source === 'derived' && <span className="small muted">Worked out: {s.gir.value ? 'hit' : 'missed'}</span>}
       </div>
       </Sheet>}
-      {exact && <NumberSheet title="Putts" min={4} max={20} value={putts} onClose={() => setExact(false)} onPick={(v) => { onPatch({ putts: v }); setExact(false); }} />}
+      {exact && maxPutts>=4 && <NumberSheet title="Putts" min={4} max={maxPutts} disabled={disabled} value={putts} onClose={() => setExact(false)} onPick={(v) => { onPatch({ putts: v }); setExact(false); }} />}
     </div>
   );
 }
 
-function NumberSheet({ title, value, onPick, onClose, min = 1, max = 99 }: { title: string; value: number | null; onPick: (v: number | null) => void; onClose: () => void; min?: number; max?: number }) {
+function NumberSheet({ title, value, onPick, onClose, min = 1, max = 99, allowClear=true, disabled=false }: { title: string; value: number | null; onPick: (v: number | null) => void; onClose: () => void; min?: number; max?: number; allowClear?:boolean; disabled?:boolean }) {
   const [typed, setTyped] = useState('');
   const quick = Array.from({ length: Math.min(15, max - min + 1) }, (_, i) => min + i);
   const t = Number(typed);
   const ok = typed !== '' && Number.isInteger(t) && t >= min && t <= max;
   return (
     <Sheet title={title} onClose={onClose}>
-      <div className="numpad">{quick.map((v) => <button key={v} aria-pressed={value === v} onClick={() => onPick(v)}>{v}</button>)}</div>
-      <label className="field"><span>Or type a number ({min} to {max})</span><input inputMode="numeric" value={typed} onChange={(e) => setTyped(e.target.value.replace(/\D/g, ''))} /></label>
+      <div className="numpad">{quick.map((v) => <button key={v} disabled={disabled} aria-pressed={value === v} onClick={() => onPick(v)}>{v}</button>)}</div>
+      <label className="field"><span>Or type a number ({min} to {max})</span><input inputMode="numeric" disabled={disabled} value={typed} onChange={(e) => setTyped(e.target.value.replace(/\D/g, ''))} /></label>
       {typed !== '' && !ok && <p className="problem">Enter a whole number from {min} to {max}.</p>}
-      <div className="btns"><button className="btn primary" disabled={!ok} onClick={() => onPick(t)}>Use {ok ? t : ''}</button>{value !== null && <button className="btn danger" onClick={() => onPick(null)}>Clear</button>}</div>
+      <div className="btns"><button className="btn primary" disabled={disabled||!ok} onClick={() => onPick(t)}>Use {ok ? t : ''}</button>{allowClear && value !== null && <button className="btn danger" disabled={disabled} onClick={() => onPick(null)}>Clear</button>}</div>
     </Sheet>
   );
 }

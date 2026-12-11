@@ -76,22 +76,32 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
       await waitSlider(locator,current+(i+1)*Math.sign(delta),live);
     }
   };
-  const youSlider=you.getByRole('slider',{name:'Gross score'});
-  const gusSlider=gus.getByRole('slider',{name:'Gross score'});
-  if(await youSlider.getAttribute('aria-valuenow')!=='4')throw Error('Slider must default to par');
-  if(!(await youSlider.getAttribute('aria-valuetext')).includes('not saved'))throw Error('Par default must not save');
-  console.log('slider: tap par for You, hole 1');
-  await youSlider.click();
-  await waitSlider(youSlider,4,true);
-  await gusSlider.scrollIntoViewIfNeeded();
-  console.log('slider: drag Gus to five, hole 1');
-  const bb=await gusSlider.boundingBox();
-  const hit=await p.evaluate(({x,y})=>document.elementFromPoint(x,y)?.closest('[role="slider"]')?.closest('[role="group"]')?.getAttribute('aria-label'),{x:bb.x+bb.width/2,y:bb.y+bb.height/2});
-  if(hit!=='Score for Gus')throw Error('Drag target obscured: '+hit);
-  await p.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2);
-  await p.mouse.down();await p.mouse.move(bb.x+bb.width/2-32,bb.y+bb.height/2,{steps:5});await p.mouse.up();
-  await waitSlider(gusSlider,5,true);
-  if(!p.url().endsWith('/hole/1'))throw Error('Scrub navigated to another hole');
+  const waitTap=async(group,n)=>{
+    const entry=group.locator('.tap-score');
+    for(let i=0;i<100;i++){
+      if(await entry.getAttribute('data-gross')===String(n??'')&&await entry.getAttribute('aria-busy')==='false')return;
+      await p.waitForTimeout(50);
+    }
+    throw Error('Tap score did not save '+n+' at '+p.url());
+  };
+  const chooseTap=async(group,n)=>{
+    const b=group.getByRole('button',{name:new RegExp('^Score '+n+':')});
+    if(await b.count())await b.click();
+    else {
+      await group.getByRole('button',{name:'Score, enter another number'}).click();
+      const d=p.getByRole('dialog',{name:'Score',exact:true});
+      const exact=d.getByRole('button',{name:String(n),exact:true});
+      if(await exact.count())await exact.click();
+      else {await d.getByRole('textbox').fill(String(n));await d.getByRole('button',{name:'Use '+n,exact:true}).click();}
+      await d.waitFor({state:'hidden'});
+    }
+    await waitTap(group,n);
+  };
+  await waitTap(you,null);
+  if(await you.getByRole('button',{name:/^Score [0-9]+:/}).count()!==5)throw Error('Expected five quick scores');
+  await chooseTap(you,4);
+  await chooseTap(gus,5);
+  if(!p.url().endsWith('/hole/1'))throw Error('Score tap navigated to another hole');
   const putts2=you.locator('xpath=..').getByRole('button',{name:'2',exact:true});
   await putts2.click();
   for(let i=0;i<100&&(await putts2.getAttribute('aria-pressed'))!=='true';i++)await p.waitForTimeout(50);
@@ -128,19 +138,16 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await journal.getByLabel('Transcript').fill('I made a five with two putts. Gus made par. I missed the fairway left. I hit my approach into the bunker.');
   await journal.getByRole('button',{name:'Save note & update scores',exact:true}).click();
   await journal.getByRole('button',{name:'Undo score changes',exact:true}).waitFor();
-  await waitSlider(youSlider,5,true);
+  await waitTap(you,5);
   await journal.getByText('Gus · Hole 2: score 4',{exact:false}).waitFor();
   await journal.getByRole('button',{name:'Skip remaining'}).click();
   await journal.getByRole('button',{name:'Undo score changes',exact:true}).click();
-  for(let i=0;i<100&&!(await youSlider.getAttribute('aria-valuetext')).includes('not saved');i++)await p.waitForTimeout(50);
-  if(!(await youSlider.getAttribute('aria-valuetext')).includes('not saved'))throw Error('Journal undo did not clear score');
+  await waitTap(you,null);
   await journal.getByRole('button',{name:'Done',exact:true}).click();
   await journal.waitFor({state:'hidden'});
-  console.log('slider: keyboard score for You, hole 2');
-  await setSlider(you.getByRole('slider',{name:'Gross score'}),3,true);
-  if(await gus.getByRole('button', { name: 'More', exact:true }).count())throw Error('More button still on live score');
-  await setSlider(gusSlider,11,true);
-  await waitSlider(gusSlider,11,true);
+  await chooseTap(you,3);
+  if(!await you.locator('xpath=..').getByRole('button',{name:'Four or more putts',exact:true}).isDisabled())throw Error('Impossible putts enabled');
+  await chooseTap(gus,11);
   await p.screenshot({ path: `${S}/3-hole2.png`, fullPage: true });
   await p.getByRole('link', { name: 'Card' }).click(); await p.locator('table.sc').waitFor();
   await p.locator('table.scorecard tr.game').first().waitFor();
@@ -218,7 +225,7 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.getByRole('button',{name:'Undo pars',exact:true}).waitFor();
   await p.getByRole('button',{name:'Undo pars',exact:true}).click();
   await p.waitForURL(/\/hole\/7$/);
-  if(!(await youSlider.getAttribute('aria-valuetext')).includes('not saved')||!(await gusSlider.getAttribute('aria-valuetext')).includes('not saved'))throw Error('Undo did not clear default pars');
+  await waitTap(you,null);await waitTap(gus,null);
   await p.getByRole('button',{name:'Hole 8 ›',exact:true}).click();
   await p.waitForURL(/\/hole\/8$/);
   await p.getByRole('link',{name:'Card',exact:true}).click();

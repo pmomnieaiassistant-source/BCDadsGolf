@@ -421,3 +421,6 @@ app (`window.pressNative.auth`): the native side keeps a copy of the session and
 app is closed cannot make the two sides renew the same session. The phone saves through the same `press.set_score`
 (with `p_before`, so a hole changed on another phone is refused, not overwritten), your own card only. In a browser
 nothing changes. No database, server or switch change. Tests: `tests/unit/liveStatus.test.ts`, `tests/unit/nativeAuth.test.ts`.
+
+### One-tap live scorecard entry (2026-12-11, owner requested)
+Replaces the live Hole slider with five par-relative taps (birdie through triple), traditional circle/square marks and a green selected state. The quiet Score label opens the complete 1–99 numeric picker (bounded by recorded putts/penalties); uncommon saved scores remain visible in the status. Putts are plain numbers with a selection circle; choices above gross are disabled, and the exact-putts sheet respects the same limit. Score corrections that conflict with recorded putts are disabled until the putts are cleared or corrected, rather than silently overwriting stats. Existing audited commands, guest permissions, advance behavior and Card-mode editor remain intact. Browser walk-through updated; branch pending verification and deployment approval. No database changes or flags.

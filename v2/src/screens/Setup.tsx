@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { localZone, newId, nowIso, today, useApi, useLoad } from '../app/backend';
 import { go } from '../app/router';
 import { GameSheet, type NewGame } from '../components/GameSheet';
+import { GuestCards } from '../components/GuestCards';
 import { Seg, Sheet, Top } from '../components/ui';
 import { CourseSelector, useCourseHistory } from '../components/CourseSelector';
 import { preferredTee } from '../domain/courses/selector';
@@ -14,7 +15,7 @@ import { formatById } from '../domain/games/registry';
 import { courseHandicap, indexLabel, isIndex, ratingFor } from '../domain/golf/handicap';
 import { applyParChoices, selectScope, type Scope } from '../domain/golf/layout';
 import type { LayoutSnapshot } from '../domain/golf/types';
-import { checkDraft, type RoundDraft } from '../domain/round/round';
+import { checkDraft, type RoundDraft, type Round } from '../domain/round/round';
 import { ghostCourseHandicap, ghostLabel, type GhostSource, type LiveCard } from '../domain/ghost/ghost';
 import { GhostSheet } from '../components/GhostSheet';
 import { FLAGS } from '../app/flags';
@@ -32,7 +33,7 @@ const dateLabel = (value: string) => {
   return Number.isNaN(date.getTime()) ? value || 'Choose date' : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 };
 
-interface DraftPlayer { id: string; kind: 'member' | 'guest' | 'ghost'; name: string; memberId: string | null; index: number | null; ghost?: GhostSource; /** a golfer from a scheduled match */ ref?: string }
+interface DraftPlayer { id: string; kind: 'member' | 'guest' | 'ghost'; name: string; memberId: string | null; index: number | null; ghost?: GhostSource; shareScorecard?: boolean; /** a golfer from a scheduled match */ ref?: string }
 interface Draft { id: string; courseId: string | null; teeId: string | null; scope: Scope; playDate: string; players: DraftPlayer[]; games: Array<NewGame & { id: string }>; parChoices: Record<string, number>; /** the scheduled match's own game */ planGameId?: string }
 
 /** The setup in progress is kept per member, so a second account on this phone never sees it. Cleared on sign-out. */
@@ -80,7 +81,10 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
     if (c) setD(x => ({ ...x, courseId: c.id, teeId: x.courseId === c.id && c.tees.some(t => t.tee.teeId === x.teeId) ? x.teeId : preferredTee(c, courseHistory.data ?? [], today()), parChoices: x.courseId === c.id ? x.parChoices : {} }));
     setPrefilled(true);
   }, [initialCourseId, plan, prefilled, courses.data, courseHistory.loading, courseHistory.data]);
-  const [guest, setGuest] = useState<{ name: string; index: string } | null>(null);
+  const [guest, setGuest] = useState<{ name: string; index: string; shareScorecard?: boolean } | null>(null);
+  const canShareGuests=!!(api.guestLinks&&api.makeGuestLink&&api.stopGuestLink);
+  const [shareRound,setShareRound]=useState<{round:Round;ids:string[]}|null>(null);
+  const closeShare=useCallback(()=>{if(shareRound)go(`/play/round/${shareRound.round.id}/hole`,true);},[shareRound]);
   const [ghosting, setGhosting] = useState(false);
   const [guestErr, setGuestErr] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -199,8 +203,8 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
       if (!isIndex(n)) { setGuestErr('A handicap index is a number like 12.4, or +1.5 for a plus handicap.'); return; }
       index = Math.round(n * 10) / 10;
     }
-    if (editGuest) up({ players: d.players.map((p) => (p.id === editGuest ? { ...p, name: p.ref ? p.name : name.slice(0, 40), index } : p)) });
-    else up({ players: [...d.players, { id: newId(), kind: 'guest', name: name.slice(0, 40), memberId: null, index }] });
+    if (editGuest) up({ players: d.players.map((p) => (p.id === editGuest ? { ...p, name: p.ref ? p.name : name.slice(0, 40), index, shareScorecard:canShareGuests&&!!guest.shareScorecard } : p)) });
+    else up({ players: [...d.players, { id: newId(), kind: 'guest', name: name.slice(0, 40), memberId: null, index, shareScorecard:canShareGuests&&!!guest.shareScorecard }] });
     setGuest(null); setGuestErr(null); setEditGuest(null);
   };
 
@@ -217,6 +221,8 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
         try { await schedule.started(plan, r.id, Object.fromEntries(d.players.filter((p) => p.ref).map((p) => [p.ref!, p.id]))); }
         catch (e) { setStarted({ id: r.id, problem: (e as Error).message }); setBusy(false); return; }
       }
+      const ids=canShareGuests?d.players.filter(p=>p.kind==='guest'&&p.shareScorecard).map(p=>p.id):[];
+      if(ids.length){setShareRound({round:r,ids});return;}
       go(`/play/round/${r.id}/hole`, true);
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   };
@@ -224,7 +230,12 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
 
   return (
     <main className="round-setup">
-      <Top back="#/play" title={plan ? 'Play your match' : 'New round'} ctx={plan?.title} right={<button className="link" onClick={() => { save(me.id, null, pk); go('/play'); }}>Discard</button>} />
+      {shareRound&&<Sheet title="Share scorecards" onClose={closeShare}>
+        <p className="small muted">Your round is ready. Send each guest their own scorecard link, or do it later from Card.</p>
+        <GuestCards r={shareRound.round} only={shareRound.ids} explicit/>
+        <button type="button" className="btn primary block" style={{marginTop:12}} onClick={closeShare}>Go to the round</button>
+      </Sheet>}
+      <Top back="#/play" title={plan ? 'Play your match' : 'New round'} ctx={plan?.title} right={<button className="link" disabled={busy} onClick={() => { save(me.id, null, pk); go('/play'); }}>Discard</button>} />
       {plan && <div className="card"><div className="label">{plan.source.kind === 'tour' ? 'Tournament match' : 'Challenge, played together'}</div><div className="title">{plan.detail}</div>
         <p className="small muted" style={{ marginBottom: 0 }}>{plan.layoutId ? 'The course and tees are set by the terms. ' : 'Pick the course and tees. '}When you tee off, this round {plan.source.kind === 'tour' ? 'scores the match: the result goes to the tournament when it is decided' : 'counts for the challenge for both of you'}.</p></div>}
       {started && <div className="card" role="alert" style={{ borderColor: 'var(--rust)' }}><div className="label">The round has started</div>
@@ -289,8 +300,8 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
       {editor === 'players' && <Sheet title="Players" onClose={closeEditor}>
         <ul className="list">
           {d.players.map(p => <li key={p.id} className="row">
-            <div className="grow"><div className="title">{p.name}</div><div className="small muted num">{p.kind === 'guest' ? 'Guest · ' : p.kind === 'ghost' ? (p.ghost?.sim ? 'Made-up golfer · ' : 'Ghost · ') : ''}{p.ghost?.course ? `${p.ghost.course} · ` : ''}{p.index === null ? 'No handicap' : `Index ${indexLabel(p.index)}`}{layout && chOf(p) !== null ? ` · plays off ${chOf(p)}` : ''}</div></div>
-            {p.kind === 'guest' && <button className="link" onClick={() => { closeEditor(); setEditGuest(p.id); setGuestErr(null); setGuest({ name: p.name, index: p.index === null ? '' : p.index < 0 ? `+${-p.index}` : String(p.index) }); }}>Change</button>}
+            <div className="grow"><div className="title">{p.name}</div><div className="small muted num">{p.kind === 'guest' ? 'Guest · ' : p.kind === 'ghost' ? (p.ghost?.sim ? 'Made-up golfer · ' : 'Ghost · ') : ''}{p.ghost?.course ? `${p.ghost.course} · ` : ''}{p.index === null ? 'No handicap' : `Index ${indexLabel(p.index)}`}{layout && chOf(p) !== null ? ` · plays off ${chOf(p)}` : ''}</div>{p.kind==='guest'&&p.shareScorecard&&canShareGuests&&<div className="small setup-share-note">Share scorecard at tee off</div>}</div>
+            {p.kind === 'guest' && <button className="link" onClick={() => { closeEditor(); setEditGuest(p.id); setGuestErr(null); setGuest({ name: p.name, index: p.index === null ? '' : p.index < 0 ? `+${-p.index}` : String(p.index), shareScorecard:p.shareScorecard }); }}>Change</button>}
             {p.memberId !== me.id && !p.ref && <button className="link" onClick={() => up({ players: d.players.filter(x => x.id !== p.id), games: d.games.filter(g => !g.playerIds.includes(p.id)) })}>Remove</button>}
           </li>)}
         </ul>
@@ -304,6 +315,7 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
       {guest && <Sheet title={editGuest ? 'Edit guest' : 'Add a guest'} onClose={closeGuest}>
           <label className="field"><span>Guest’s name</span><input value={guest.name} disabled={!!d.players.find(p => p.id === editGuest)?.ref} onChange={e => setGuest({ ...guest, name: e.target.value })} maxLength={40} /></label>
           <label className="field"><span>Handicap index (optional)</span><input value={guest.index} inputMode="decimal" placeholder="e.g. 12.4" onChange={e => setGuest({ ...guest, index: e.target.value })} /></label>
+          {canShareGuests&&<label className="setup-share-check"><input type="checkbox" checked={!!guest.shareScorecard} onChange={e=>setGuest({...guest,shareScorecard:e.target.checked})}/><span><b>Share a scorecard</b><span className="small muted">Send their personal link when you tee off. No app or account needed.</span></span></label>}
           {guestErr && <p className="problem">{guestErr}</p>}
           <button className="btn primary block" onClick={addGuest}>{editGuest ? 'Save' : 'Add guest'}</button>
           <p className="small muted">A guest is only on this round. No email, no account.</p>

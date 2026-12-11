@@ -15,6 +15,7 @@ import type { Round } from '../domain/round/round';
 import type { AdminPort } from '../data/admin';
 import { ClubAdmin } from './Club';
 import { AccountCard } from '../components/Account';
+import { VersionLine } from '../components/VersionLine';
 
 async function loadHistory(api: PressBackend, meId: string) {
   const list = await api.rounds();
@@ -81,6 +82,7 @@ function HomeMain({ admin }: { admin?: AdminPort }) {
       {admin && (me.role === 'owner' || me.role === 'admin') && <p><a className="btn quiet block" href="#/home/club">Club: members and invitations</a></p>}
       <AccountCard />
       {FLAGS.designLab && <a className="link" href="#/design-lab">Design lab</a>}
+      <VersionLine />
     </main>
   );
 }

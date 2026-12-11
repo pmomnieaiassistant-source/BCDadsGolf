@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { execSync } from 'node:child_process';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { swSource } from './src/pwa/swSource.ts';
@@ -20,7 +21,15 @@ function serviceWorker(): Plugin {
 
 // Static build. BASE is configurable so the app can live under a GitHub Pages subpath
 // (for example /BCDadsGolf/v2/) or at a domain root. Routing uses the URL hash, so deep links survive reloads.
+/** Which web build this is: the commit it came from and when it was built (shown at the bottom of Home). */
+function commitId(): string {
+  const v = process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GITHUB_SHA;
+  if (v) return v.slice(0, 7);
+  try { return execSync('git rev-parse --short=7 HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'local'; }
+}
+
 export default defineConfig({
+  define: { __PRESS_BUILD__: JSON.stringify({ commit: commitId(), at: new Date().toISOString() }) },
   base: process.env.PRESS_BASE ?? './',
   plugins: [react(), serviceWorker()],
   build: { outDir: 'dist', sourcemap: true, target: 'es2022' },

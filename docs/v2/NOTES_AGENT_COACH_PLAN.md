@@ -30,6 +30,9 @@ Paul's yes, one change at a time.
 - Pure checks first (golf math in `src/domain`, hand-worked tests: strokes can't be fewer than shots described,
   putts can't exceed strokes, GIR needs strokes-to-green ≤ par − 2, and so on). The AI only adds questions for
   things the rules can't see, and builds on the "questions worth checking" that Read my notes already produces.
+- **Cross-check other golfers' cards:** if a note says "Gus made a four on 7" but Gus (or his scorekeeper) entered 5,
+  flag it to the golfer who said it, for a friendly check before the round is finished. Only scores that golfer may
+  already see are compared, so sealed opponents stay sealed; the flag never changes anyone's card on its own.
 - Nothing changes without the golfer's tap.
 
 ## 5. Agent pass at the turn and after the round

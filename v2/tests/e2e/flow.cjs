@@ -5,6 +5,12 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
 (async () => {
   const b = await chromium.launch({args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
   const p = await b.newPage({ viewport: { width: 402, height: 874 } });
+  // Simulate a native shell with WKWebView-style permission state. Opening Nearby must request location itself.
+  await p.addInitScript(()=>{
+    window.pressNative={platform:'ios'};
+    window.__nearbyRequests=0;
+    Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(success){window.__nearbyRequests++;success({coords:{latitude:41.685,longitude:-69.953}});}}});
+  });
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
@@ -13,11 +19,15 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.getByRole('button', {name:/^Course Choose course/}).click();
   await p.getByRole('dialog', {name:'Choose course'}).waitFor();
   await p.getByRole('button', {name:'Nearby',exact:true}).waitFor();
+  await p.waitForFunction(()=>window.__nearbyRequests>0);
+  if(await p.getByRole('link',{name:/Add a course/}).count())throw Error('Add course visible in Nearby');
   if(await p.getByRole('heading',{name:'Recently played',exact:true}).count()) throw Error('Recents should not be in Nearby');
   await p.getByRole('button', {name:'A–Z',exact:true}).click();
+  await p.getByRole('link',{name:/Add a course/}).waitFor();
   await p.getByRole('button', {name:'Jump to H',exact:true}).click();
   await p.getByRole('button', {name:'Favorite: Harbor Links',exact:true}).click();
   await p.getByRole('button', {name:'Favorites',exact:true}).click();
+  if(await p.getByRole('link',{name:/Add a course/}).count())throw Error('Add course visible in Favorites');
   await p.getByRole('button', {name:'Remove favorite: Harbor Links',exact:true}).waitFor();
   await p.getByLabel('Find a course').fill('Meadow');
   await p.getByRole('button', {name:/^Meadow Nine/}).waitFor();

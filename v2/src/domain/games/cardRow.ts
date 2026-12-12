@@ -36,8 +36,8 @@ export function cardRow(formatId: string, res: GameResult, playerIds: readonly s
   const pair = formatId === 'fourball' ? [initials(d.teams![0]), initials(d.teams![1])] : null;
   const [ta, tb] = pair ? (pair[0] && pair[1] && pair[0] !== pair[1] ? pair as [string, string] : ['A', 'B']) : sideTags(sides[0], sides[1]);
   const marks: Record<string, string> = {};
-  for (const s of d.state.steps) marks[s.key] = s.lead === 0 ? 'AS' : `${s.lead > 0 ? ta : tb}${Math.abs(s.lead)}`;
-  return { marks, key: `${ta} = ${sides[0]}, ${tb} = ${sides[1]}` };
+  for (const s of d.state.steps) marks[s.key] = s.lead === 0 ? 'AS' : `${formatId==='match'?(s.lead>0?'↑':'↓'):(s.lead>0?ta:tb)}${Math.abs(s.lead)}`;
+  return { marks, key: formatId==='match'?`↑ ${sides[0]}, ↓ ${sides[1]}; AS = all square`:`${ta} = ${sides[0]}, ${tb} = ${sides[1]}` };
 }
 
 /** The points line under the card ("Ann 3 · Bob 1"), or null when every player still has none. */

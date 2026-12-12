@@ -321,3 +321,31 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
 
 /* Long press on the note pencil is a recording gesture, not a WebKit callout. */
 .note-hold{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+
+/* Pencil annotations on the paper scorecard, separate from the handicap dot above. */
+.card-entry-tools{justify-content:flex-end}
+.card-score-readonly{display:inline-flex;position:relative;min-height:30px;align-items:center;justify-content:center}
+.card-pencil-putts{position:absolute;right:-2px;bottom:-3px;z-index:1;font:italic 600 10px/1 Georgia,serif;color:var(--muted);transform:rotate(-9deg);background:var(--card);padding:0 1px;pointer-events:none}
+.scorecard td.cur .card-pencil-putts{background:var(--green-soft)}
+.card-game-cell.match-down{color:var(--rust)}
+.card-legend{margin:8px 0 12px}
+
+/* Keep the established Hole screen; give only the hole number some breathing room.
+   Players scroll if needed. Short lists and the pencil remain in their original flow. */
+.app:has(>main.live-hole-main){height:100dvh;min-height:0;max-height:100dvh}
+.app:has(>main.live-hole-main)>nav.tabs{flex:0 0 auto}
+.live-hole-main{display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow:hidden;padding-bottom:8px}
+.live-hole-main>.top,.live-hole-main>.rtabs,.live-hole-main>.status-line{flex:0 0 auto}
+.live-hole{display:flex;flex:1 1 0;min-height:0;flex-direction:column}
+.live-hole-overview{flex:0 0 auto;padding-bottom:5px;border-bottom:1px solid var(--rule)}
+.live-hole .holehead{margin:9px 0 10px;gap:14px}
+.live-hole .holeno{font-size:48px}
+.live-player-scroll{flex:0 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;scrollbar-width:thin}
+.live-player-scroll:focus-visible{outline:1px solid var(--green);outline-offset:-2px}
+.live-player-scroll>.prow:first-child{border-top:0}
+.live-hole .live-tools{flex:0 0 auto}
+@media(max-height:460px){
+  .app:has(>main.live-hole-main){height:auto;min-height:100dvh;max-height:none}
+  .live-hole-main{overflow:visible;flex:1 0 auto}
+  .live-hole,.live-player-scroll{flex:1 0 auto;overflow:visible}
+}

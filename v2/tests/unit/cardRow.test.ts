@@ -20,11 +20,16 @@ describe('scorecard game rows', () => {
     const res = matchPlay.compute({ ctx: c, settings: matchPlay.validateSettings({ net: false }, c), events: [],
       gross: { a: card((p, i) => (i === 0 || i === 2 ? p - 1 : i < 3 ? p : null)), b: card((p, i) => (i === 1 ? p - 1 : i < 3 ? p : null)) } });
     const row = cardRow('match', res, ['a', 'b'], name)!;
-    expect(row.marks).toEqual({ [h(1)]: 'A1', [h(2)]: 'AS', [h(3)]: 'A1' });
-    expect(row.key).toBe('A = Ann, B = Bob');
+    expect(row.marks).toEqual({ [h(1)]: '↑1', [h(2)]: 'AS', [h(3)]: '↑1' });
+    expect(row.key).toBe('↑ Ann, ↓ Bob; AS = all square');
     expect(pointsLine(res, ['a', 'b'], name)).toBeNull(); // nobody has a point until the match is decided
   });
 
+  it('match play points down when the second player leads',()=>{
+    const c=ctx(['a','b']);
+    const res=matchPlay.compute({ctx:c,settings:matchPlay.validateSettings({net:false},c),events:[],gross:{a:card((p,i)=>i<2?p:null),b:card((p,i)=>i<2?p-1:null)}});
+    expect(cardRow('match',res,['a','b'],name)?.marks).toEqual({[h(1)]:'↓1',[h(2)]:'↓2'});
+  });
   it('four-ball: the leading pair by initials', () => {
     const c = ctx(['a', 'b', 'c', 'd']);
     const pars = card((p) => p);

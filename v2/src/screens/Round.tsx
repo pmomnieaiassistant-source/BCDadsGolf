@@ -137,6 +137,8 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
   const hole = (n && r.holes.find((h) => h.number === n)) || nextHole(r);
   const idx = r.holes.indexOf(hole);
   const strip = useRef<HTMLDivElement>(null);
+  const playersScroll = useRef<HTMLDivElement>(null);
+  useEffect(()=>{if(playersScroll.current)playersScroll.current.scrollTop=0;},[hole.id]);
   const base = useContext(Base);
   const guest = useContext(GuestPid);
   useEffect(() => { strip.current?.querySelector('[aria-current=step]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, [hole.id]);
@@ -146,7 +148,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
   const closeDetails=useCallback(()=>setGameDetails(false),[]);
   const live = r.status === 'in_progress';
   const unresolved = r.unresolved.includes(hole.id);
-  const touch = useRef<number | null>(null);
+  const touch = useRef<{x:number;y:number} | null>(null);
   const goHole = (h: HoleSpec | undefined) => h && go(`${base}/hole/${h.number}`, true);
 
   const score = async (p: Participant, patch: Partial<HoleScore>) => {
@@ -168,12 +170,17 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
 
 
   return (
-    <div className="live-hole" onTouchStart={(e) => { touch.current = locked || (e.target as Element).closest('[data-score-slider],button,a,[role=dialog],.strip') ? null : e.touches[0]!.clientX; }} onTouchCancel={() => { touch.current=null; }} onTouchEnd={(e) => {
-      const x0 = touch.current; touch.current = null;
-      if (x0 === null) return;
-      const dx = e.changedTouches[0]!.clientX - x0;
-      if (!locked && Math.abs(dx) > 70) goHole(r.holes[idx + (dx < 0 ? 1 : -1)]);
-    }}>
+    <div className="live-hole">
+      <div className="live-hole-overview" onTouchStart={(e) => {
+        const t=e.touches[0];
+        touch.current=locked||!t||(e.target as Element).closest('[data-score-slider],button,a,[role=dialog],.strip')?null:{x:t.clientX,y:t.clientY};
+      }} onTouchCancel={()=>{touch.current=null;}} onTouchEnd={e=>{
+        const origin=touch.current;touch.current=null;
+        const t=e.changedTouches[0];
+        if(!origin||!t)return;
+        const dx=t.clientX-origin.x,dy=t.clientY-origin.y;
+        if(!locked&&Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.5)goHole(r.holes[idx+(dx<0?1:-1)]);
+      }}>
       <div className="strip" ref={strip} role="list" aria-label="Holes">
         {r.holes.map((h) => {
           const done = r.participants.filter((p) => p.canScore).every((p) => r.scores[p.id]?.[h.id]?.gross != null && (!requiresPutts(r, p.id, h.id) || r.scores[p.id]?.[h.id]?.putts != null));
@@ -203,8 +210,9 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
         {(results.length>2||results.some(({g,res})=>(g.formatId==='nassau'||g.formatId==='team_nassau')&&res.lines.length>3))&&<button className="link small" onClick={()=>setGameDetails(true)}>All game standings</button>}
         {gameDetails&&<Sheet title="Game standings" onClose={closeDetails}>{results.map(({g,res})=><section className="card" key={g.id}><b>{formatById(g.formatId)?.name}</b><p>{res.headline}</p>{res.lines.map((l,i)=><p className="small" key={i}>{l.text}</p>)}</section>)}</Sheet>}
       </div>}
+      </div>
+      <div className="live-player-scroll" ref={playersScroll} role="region" aria-label="Player scores" tabIndex={0}>
       {needs.map(({ g, res }) => <Decision key={g.id} r={r} g={g} res={res} meId={meId} send={send} />)}
-
       {r.participants.map((p) => {
         const s = r.scores[p.id]?.[hole.id];
         const sum = participantSummary(r, p.id);
@@ -227,7 +235,8 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
         );
       })}
       {live && missingPuttsHere.length > 0 && <p className="small muted" role="status">🐍 Putts needed: {missingPuttsHere.map(p => p.name).join(', ')}</p>}
-      <div className="live-tools">{live && isPlayer(r, meId) && <div className="live-note"><NoteFab r={r} hole={hole} /></div>}</div>
+      </div>
+      {live&&isPlayer(r,meId)&&<div className="live-tools"><div className="live-note"><NoteFab r={r} hole={hole} /></div></div>}
     </div>
   );
 }

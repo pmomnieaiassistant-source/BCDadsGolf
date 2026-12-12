@@ -279,7 +279,7 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   console.log('play:', (await p.locator('main').innerText()).replace(/\n/g, ' | '));
   const w = await p.evaluate(() => document.documentElement.scrollWidth);
   console.log('scrollWidth', w, 'errors', errs);
-  // An ordinary foursome should fit a phone without scrolling.
+  // The overview stays stationary; a foursome scrolls only inside the player region.
   const four=await b.newPage({viewport:{width:390,height:844}});
   four.on('pageerror',e=>errs.push(e.message));
   four.on('console',m=>{if(m.type()==='error')errs.push(m.text());});
@@ -301,8 +301,23 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await four.waitForURL(/hole/);
   await four.getByRole('group',{name:'Score for Bob'}).waitFor();
   const dimensions=await four.evaluate(()=>({w:document.documentElement.scrollWidth,h:document.documentElement.scrollHeight,vw:innerWidth,vh:innerHeight}));
-  if(dimensions.w>dimensions.vw||dimensions.h>dimensions.vh+1)throw Error('Ordinary foursome needs scrolling: '+JSON.stringify(dimensions));
+  if(dimensions.w>dimensions.vw||dimensions.h>dimensions.vh+1)throw Error('Hole page itself must not scroll: '+JSON.stringify(dimensions));
+  const scoreRegion=four.getByRole('region',{name:'Player scores'});
+  const overview=four.locator('.live-hole-overview');
+  const before=await overview.boundingBox();
+  const nav=four.getByRole('button',{name:'Hole 2 ›',exact:true});
+  await nav.waitFor();
+  const sizes=await scoreRegion.evaluate(el=>({full:el.scrollHeight,visible:el.clientHeight}));
+  if(sizes.full<=sizes.visible)throw Error('Foursome must scroll within player region');
+  await scoreRegion.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  await four.getByRole('group',{name:'Score for Bob'}).getByRole('button',{name:/^Score 4:/}).click();
+  const after=await overview.boundingBox();
+  if(!before||!after||Math.abs(before.y-after.y)>1)throw Error('Overview moved while scrolling players');
+  if(await scoreRegion.evaluate(el=>el.scrollTop)<=0)throw Error('Player region did not scroll');
   await four.screenshot({path:`${S}/6-foursome.png`,fullPage:true});
+  await nav.click();
+  await four.waitForURL(/hole\/2$/);
+  if(await scoreRegion.evaluate(el=>el.scrollTop)!==0)throw Error('New hole should reset player scroll');
   await b.close();
   if (errs.length || w > 402) { console.error('FAIL', errs.length ? 'console errors' : 'sideways scroll'); process.exit(1); }
 })().catch((e) => { console.error('FAIL', e.stack || e.message); process.exit(1); });

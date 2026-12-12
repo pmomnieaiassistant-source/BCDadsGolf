@@ -321,3 +321,11 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
 
 /* Long press on the note pencil is a recording gesture, not a WebKit callout. */
 .note-hold{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+
+/* Pencil annotations on the paper scorecard, separate from the handicap dot above. */
+.card-entry-tools{justify-content:flex-end}
+.card-score-readonly{display:inline-flex;position:relative;min-height:30px;align-items:center;justify-content:center}
+.card-pencil-putts{position:absolute;right:-2px;bottom:-3px;z-index:1;font:italic 600 10px/1 Georgia,serif;color:var(--muted);transform:rotate(-9deg);background:var(--card);padding:0 1px;pointer-events:none}
+.scorecard td.cur .card-pencil-putts{background:var(--green-soft)}
+.card-game-cell.match-down{color:var(--rust)}
+.card-legend{margin:8px 0 12px}

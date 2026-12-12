@@ -42,6 +42,13 @@ describe('lock-screen card for a live round', () => {
     expect(s.card[2]).toMatchObject({ g: null, p: null });
   });
 
+  it('includes every golfer and only allows the current actor to edit their authorized cards',()=>{
+    const r=startRound(draft({players:[{id:'p1',kind:'member',name:'Ann',memberId:'me',index:14},{id:'p2',kind:'member',name:'Bob',memberId:'bob',index:12},{id:'p3',kind:'guest',name:'Gus',index:null}]}));
+    expect(liveStatus(r,'me')!.players.map(p=>[p.id,p.writable])).toEqual([['p1',true],['p2',true],['p3',true]]);
+    const other=liveStatus(r,'bob')!;
+    expect(other.players.map(p=>[p.id,p.writable])).toEqual([['p1',false],['p2',true],['p3',false]]);
+    expect(other.players[2]!.card[0]).toMatchObject({g:null,p:null});
+  });
   it('a back nine starts on hole 10 and counts 9 holes', () => {
     expect(liveStatus(startRound(draft({ scope: 'back' })), 'me')).toMatchObject({ hole: 10, holes: 9, path: '/play/round/r1/hole/10' });
   });

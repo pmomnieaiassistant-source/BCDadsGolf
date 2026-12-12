@@ -10,7 +10,7 @@ import { gameCardRows, gameRowTotal, pointsLine } from '../domain/games/cardRow'
 import { cardCanEdit, firstCardEntry, nextCardEntry, type CardEntry } from '../domain/round/cardEntry';
 import { CardEntrySheet } from '../components/CardEntrySheet';
 import { scoreLabel } from '../domain/golf/scoreSlider';
-import { holeStrokes, parDefaults, writableHolePlayer } from '../domain/round/liveHole';
+import { holeStrokes, writableHolePlayer } from '../domain/round/liveHole';
 import { formatById } from '../domain/games/registry';
 import { wolfForHole } from '../domain/games/formats';
 import { nextHoleIndex } from '../domain/games/scope';
@@ -77,7 +77,6 @@ export function RoundScreen({ id, tab, arg, basePath, guestPid }: { id: string; 
     chain.current=task.then(()=>undefined,()=>undefined);
     return task;
   }, [api, id]);
-  const drain=useCallback(()=>chain.current,[api,id]);
   const r=useMemo(()=>{
     if(!confirmed)return confirmed;
     let view=confirmed;
@@ -109,7 +108,7 @@ export function RoundScreen({ id, tab, arg, basePath, guestPid }: { id: string; 
       <SyncBar round={confirmed??r} onChanged={() => void api.round(id).then((x) => x && setR(x))} />
       <nav className="rtabs" aria-label="Round">{tabs.map(([k, t]) => <a key={k} href={`${base}/${k}`} aria-current={tab === k ? 'page' : undefined}>{t}</a>)}</nav>
       {r.status !== 'in_progress' && tab !== 'finish' && <p className="small muted">This round is {r.status === 'finished' ? 'finished' : 'deleted'}. Scores are read-only.</p>}
-      {tab === 'hole' && <HoleTab r={r} meId={me.id} n={arg ? Number(arg) : null} send={send} drain={drain} results={results} />}
+      {tab === 'hole' && <HoleTab r={r} meId={me.id} n={arg ? Number(arg) : null} send={send} results={results} />}
       {tab === 'card' && <CardTab r={r} meId={me.id} send={send} />}
       {tab === 'card' && !guest && <ScanCard r={r} meId={me.id} send={send} />}
       {tab === 'card' && !guest && <GuestCards r={r} />}
@@ -134,7 +133,7 @@ const strokesOn = (r: Round, p: Participant) => (p.courseHandicap === null ? nul
 
 // ------------------------------------------------------------------ Hole
 
-function HoleTab({ r, meId, n, send, drain, results }: { r: Round; meId: string; n: number | null; send: Send; drain:()=>Promise<void>; results: Array<{ g: Round['games'][number]; res: GameResult }> }) {
+function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: number | null; send: Send; results: Array<{ g: Round['games'][number]; res: GameResult }> }) {
   const hole = (n && r.holes.find((h) => h.number === n)) || nextHole(r);
   const idx = r.holes.indexOf(hole);
   const strip = useRef<HTMLDivElement>(null);
@@ -143,11 +142,6 @@ function HoleTab({ r, meId, n, send, drain, results }: { r: Round; meId: string;
   useEffect(() => { strip.current?.querySelector('[aria-current=step]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, [hole.id]);
   // Pin the hole in the address so scoring the last player never moves the screen to the next hole by itself.
   useEffect(() => { if (!n) go(`${base}/hole/${hole.number}`, true); }, [n, base, hole.number]);
-  const { api } = useApi();
-  const [busy, setBusy] = useState(false);
-  const busyRef = useRef(false);
-  const [advanceError,setAdvanceError] = useState('');
-  const [undo,setUndo] = useState<{holeId:string; number:number; entries:{pid:string;revision:number;gross:number}[]}|null>(null);
   const [gameDetails,setGameDetails] = useState(false);
   const closeDetails=useCallback(()=>setGameDetails(false),[]);
   const live = r.status === 'in_progress';
@@ -156,65 +150,16 @@ function HoleTab({ r, meId, n, send, drain, results }: { r: Round; meId: string;
   const goHole = (h: HoleSpec | undefined) => h && go(`${base}/hole/${h.number}`, true);
 
   const score = async (p: Participant, patch: Partial<HoleScore>) => {
-    if(busyRef.current)return false;
     return send({ type: 'score', requestId: newId(), participantId: p.id, holeId: hole.id, patch, at: nowIso() },true);
   };
-  const advance = async () => {
-    if(busyRef.current)return;
+  // Navigating is not scoring: only explicit score/putt taps write anything.
+  const advance = () => {
     const destination=r.holes[idx+1];
-    if(!destination){go(`${base}/finish`);return;}
-    if(!live){goHole(destination);return;}
-    busyRef.current=true;setBusy(true);setAdvanceError('');
-    const entries:{pid:string;revision:number;gross:number}[]=[];
-    try{
-      await drain();
-      let latest=await api.round(r.id);
-      if(!latest||latest.status!=='in_progress')throw new Error('Round changed. Reopen it before advancing.');
-      const plan=parDefaults(latest,meId,guest,hole.id);
-      if(plan.blocked.length)throw new Error(plan.blocked.join(' · '));
-      for(const pid of plan.ids){
-        const fresh=await api.round(r.id);
-        if(!fresh)throw new Error('Round is unavailable.');
-        const next=parDefaults(fresh,meId,guest,hole.id);
-        if(next.blocked.length)throw new Error(next.blocked.join(' · '));
-        if(!next.ids.includes(pid))continue;
-        const h=fresh.holes.find(h=>h.id===hole.id)!;
-        if(!await send({type:'score',requestId:newId(),expectedRevision:fresh.revision,participantId:pid,holeId:hole.id,patch:{gross:h.par},at:nowIso()}))throw new Error('A score could not be saved. Check the card and retry.');
-        const saved=await api.round(r.id);
-        const value=saved?.scores[pid]?.[hole.id];
-        if(!value||value.gross!==h.par)throw new Error('A default score was not confirmed. Check the card.');
-        entries.push({pid,revision:value.revision,gross:h.par});
-      }
-      latest=await api.round(r.id);
-      if(!latest||parDefaults(latest,meId,guest,hole.id).blocked.length||parDefaults(latest,meId,guest,hole.id).ids.length)throw new Error('Some scores or required putts are still missing. Check this hole.');
-      if(destination)goHole(destination);else go(`${base}/finish`);
-    }catch(e){setAdvanceError((e as Error).message);}
-    finally{if(entries.length)setUndo(previous=>({holeId:hole.id,number:hole.number,entries:[...(previous?.holeId===hole.id?previous.entries:[]),...entries]}));busyRef.current=false;setBusy(false);}
-  };
-  const undoPars=async()=>{
-    if(!undo||busyRef.current)return;
-    busyRef.current=true;setBusy(true);setAdvanceError('');
-    try{
-      await drain();
-      const remaining=[...undo.entries];
-      while(remaining.length){
-        const entry=remaining[0]!;
-        const fresh=await api.round(r.id);
-        if(!fresh)throw new Error('Round unavailable. Try undo again.');
-        const value=fresh.scores[entry.pid]?.[undo.holeId];
-        if(value?.revision===entry.revision&&value.gross===entry.gross&&writableHolePlayer(fresh,meId,guest,entry.pid)){
-          if(!await send({type:'score',requestId:newId(),expectedRevision:fresh.revision,participantId:entry.pid,holeId:undo.holeId,patch:{gross:null},at:nowIso()}))throw new Error('Could not undo a default score. Check the card.');
-        }
-        remaining.shift();setUndo(remaining.length?{...undo,entries:[...remaining]}:null);
-      }
-      goHole(r.holes.find(h=>h.id===undo.holeId));
-    }catch(e){setAdvanceError((e as Error).message);}
-    finally{busyRef.current=false;setBusy(false);}
+    if(destination)goHole(destination);else go(`${base}/finish`);
   };
   const handicapGroups=holeStrokes(r,hole.id);
   const summaries=[...results].sort((a,b)=>Number(b.g.formatId==='nassau'||b.g.formatId==='team_nassau')-Number(a.g.formatId==='nassau'||a.g.formatId==='team_nassau'));
-  const defaults=parDefaults(r,meId,guest,hole.id);
-  const locked=busy;
+  const locked=false;
   const needs = results.filter(({ res }) => res.needs && res.needs.holeId === hole.id);
   const wolves = new Set(results.filter(({g}) => g.formatId === 'wolf').map(({g}) => wolfForHole(g.playerIds, g.holeIds, g.events, hole.id)));
   // The snake result reports the last confirmed holder; missing putts never create a guessed holder.
@@ -247,9 +192,6 @@ function HoleTab({ r, meId, n, send, drain, results }: { r: Round; meId: string;
         <button className="btn quiet" disabled={locked||idx===0} onClick={()=>goHole(r.holes[idx-1])}>‹ Hole {r.holes[idx-1]?.number??''}</button>
         <button className="btn primary" disabled={locked} onClick={()=>void advance()}>{idx<r.holes.length-1?`Hole ${r.holes[idx+1]!.number} ›`:'Finish'}</button>
       </div>
-      {live&&idx<r.holes.length-1&&defaults.ids.length>0&&!defaults.blocked.length&&<div className="par-default-hint small muted">Next records par for {defaults.ids.length} blank score{defaults.ids.length===1?'':'s'}.</div>}
-      {undo&&<div className="par-undo small" role="status"><span>Hole {undo.number}: {undo.entries.length} default par{undo.entries.length===1?'':'s'} saved.</span><button className="link" disabled={locked} onClick={()=>void undoPars()}>Undo pars</button></div>}
-      {advanceError&&<p className="problem" role="alert">{advanceError}</p>}
       {unresolved && live && r.createdBy === meId && (
         <div className="card" style={{ padding: 10 }}>
           <div className="small">How is hole {hole.number} playing today?</div>
@@ -446,7 +388,7 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
   return (
     <>
       {r.holes.length===18&&<div className="picker-tabs" role="group" aria-label="Scorecard holes">{([['front','Front 9'],['back','Back 9'],['all','All 18']] as const).map(([id,label])=><button key={id} aria-pressed={cardScope===id} onClick={()=>setCardScope(id)}>{label}</button>)}</div>}
-      {hasEditable&&<div className="card-entry-tools"><span className="small muted">Tap any editable score</span>{startEntry&&<button type="button" className="btn quiet" onClick={()=>openEntry(startEntry)}>Enter scores ›</button>}</div>}
+      {hasEditable&&startEntry&&<div className="card-entry-tools"><button type="button" className="btn quiet" onClick={()=>openEntry(startEntry)}>Enter scores ›</button></div>}
       <div className="cardwrap">
         <table className="sc scorecard">
           <caption className="label" style={{ textAlign: 'left', padding: '0 0 6px' }}>Scorecard</caption>
@@ -464,14 +406,15 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
                     const g = grossAt(r, p.id, c.h.id);
                     const mk = g != null && !r.unresolved.includes(c.h.id) ? markOf(g, c.h.par) : null;
                     const required=requiresPutts(r,p.id,c.h.id);
-                    const missingPutts=required&&r.scores[p.id]?.[c.h.id]?.putts==null;
-                    const label = `Hole ${c.h.number}: ${g ?? 'no score'}${mk && mk !== 'par' ? `, ${mk}` : ''}${missingPutts?', putts required':''}`;
+                    const putts=p.kind==='ghost'?null:r.scores[p.id]?.[c.h.id]?.putts??null;
+                    const missingPutts=required&&putts==null;
+                    const label = `Hole ${c.h.number}: ${g ?? 'no score'}${mk && mk !== 'par' ? `, ${mk}` : ''}${missingPutts?', putts required':''}${putts!=null?', '+putts+' putts':''}`;
                     const marks=(strokeMap.get(c.h.id)??[]).filter(x=>x.strokes[p.id]!==undefined);
                     const counts=[...new Set(marks.map(x=>x.strokes[p.id]!))];
                     const strokeTitle=marks.map(x=>x.label+': '+x.strokes[p.id]).join(' · ');
-                    const inner = <><span className={`mk ${mk ?? ''}`}>{g ?? '–'}</span>{counts.some(n=>n!==0)&&<sup className="dots" title={strokeTitle} aria-label={strokeTitle}>{counts.length>1?'±':counts[0]!<0?'+':'•'.repeat(Math.min(counts[0]!,3))}</sup>}</>;
+                    const inner = <><span className={`mk ${mk ?? ''}`}>{g ?? '–'}</span>{putts!=null&&<span className="card-pencil-putts" aria-hidden="true">{putts}</span>}{counts.some(n=>n!==0)&&<sup className="dots" title={strokeTitle} aria-label={strokeTitle}>{counts.length>1?'±':counts[0]!<0?'+':'•'.repeat(Math.min(counts[0]!,3))}</sup>}</>;
                     return <td key={i} className={c.h.id === cur && r.status === 'in_progress' ? 'cur' : ''}>
-                      {editable(p.id)?<button type="button" className="card-score-entry" aria-label={`Edit ${p.name}, ${label}`} onClick={()=>openEntry({pid:p.id,holeId:c.h.id})}>{inner}{missingPutts&&<span className="card-putts-required" aria-hidden="true">*</span>}</button>:<span aria-label={label}>{inner}</span>}
+                      {editable(p.id)?<button type="button" className="card-score-entry" aria-label={`Edit ${p.name}, ${label}`} onClick={()=>openEntry({pid:p.id,holeId:c.h.id})}>{inner}{missingPutts&&<span className="card-putts-required" aria-hidden="true">*</span>}</button>:<span className="card-score-readonly" aria-label={label}>{inner}</span>}
                     </td>;
                   })}
                   <td className="num">{toParText(sum.toPar)}</td>
@@ -485,7 +428,7 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
               {cols.map((c,i)=>{
                 if(c.kind==='tot')return <td key={i} className="tot">{gameRowTotal(row,c.holes.map(h=>h.id))}</td>;
                 const mark=row.marks[c.h.id];
-                return <td key={i}>{mark!==undefined&&<button type="button" className="card-game-cell" aria-label={row.label+' hole '+c.h.number+': '+mark} onClick={()=>setCell({title:row.label+' · Hole '+c.h.number,detail:(row.descriptions?.[c.h.id]??mark)+' · '+row.key})}>{mark}</button>}</td>;
+                return <td key={i}>{mark!==undefined&&<button type="button" className={'card-game-cell'+(row.label==='Match'&&mark.startsWith('↓')?' match-down':'')} aria-label={row.label+' hole '+c.h.number+': '+mark} onClick={()=>setCell({title:row.label+' · Hole '+c.h.number,detail:(row.descriptions?.[c.h.id]??mark)+' · '+row.key})}>{mark}</button>}</td>;
               })}
               <td/>
             </tr>))}
@@ -504,7 +447,7 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
         }}/>}
       {cell&&<Sheet title={cell.title} onClose={closeCell}><p>{cell.detail}</p></Sheet>}
       {!readOnly&&!guest&&meId!==undefined&&isPlayer(r,meId)&&<a className="btn quiet block" href={'#'+base+'/journal'}>Private round journal ›</a>}
-      <p className="small muted">Circles are under par, squares over par. A dot is a handicap stroke.{hasEditable ? ' Tap a score to enter or change it. An asterisk means putts are required.' : ''}</p>
+      <details className="small muted card-legend"><summary>Scorecard key</summary>Circles are under par, squares over par. A dot is a handicap stroke; the little pencil number is putts. An asterisk means putts are required.</details>
       {games.length > 0 && (
         <section className="card" aria-label="Games on this round">
           <div className="label">Games</div>

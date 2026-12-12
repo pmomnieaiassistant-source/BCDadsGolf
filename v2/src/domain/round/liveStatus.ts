@@ -1,5 +1,5 @@
 // What the iPhone's lock-screen card (Live Activity) shows for a round you are playing.
-import { gameResult, participantSummary, type Round } from './round';
+import { canWrite, gameResult, ghostGross, participantSummary, type Round } from './round';
 
 export interface LiveRoundStatus {
   roundId: string;
@@ -24,9 +24,12 @@ export interface LiveRoundStatus {
   par: number;
   /** Your card, hole by hole, so the phone can move to the next hole and keep the totals without the app open. */
   card: LiveHole[];
+  /** Full group for new native builds. Keep the original own-card fields for old builds. */
+  players: LivePlayer[];
 }
 
-export interface LiveHole { id: string; n: number; par: number; g: number | null; p: number | null }
+export interface LiveHole { id: string; n: number; par: number; g: number | null; p: number | null; penalties?: number | null }
+export interface LivePlayer { id:string; name:string; writable:boolean; card:LiveHole[] }
 
 export function toParText(n: number | null): string {
   if (n == null) return '–';
@@ -64,5 +67,7 @@ export function liveStatus(r: Round, memberId: string): LiveRoundStatus | null {
     holeId: hole.id,
     par: hole.par,
     card: r.holes.map((h) => ({ id: h.id, n: h.number, par: h.par, g: mine[h.id]?.gross ?? null, p: mine[h.id]?.putts ?? null })),
+    players:r.participants.map(p=>({id:p.id,name:clip(p.name,20),writable:canWrite(r,memberId,p.id),
+      card:r.holes.map(h=>({id:h.id,n:h.number,par:h.par,g:p.kind==='ghost'?ghostGross(r,p.id,h.id):r.scores[p.id]?.[h.id]?.gross??null,p:p.kind==='ghost'?null:r.scores[p.id]?.[h.id]?.putts??null,penalties:r.scores[p.id]?.[h.id]?.penalties??null}))})),
   };
 }

@@ -330,47 +330,20 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
 .card-game-cell.match-down{color:var(--rust)}
 .card-legend{margin:8px 0 12px}
 
-/* Hole mode: calm, stationary overview above an independently scrolling score area.
-   Limit only this route's shell; Card, Games and every other screen retain normal page scrolling. */
+/* Keep the established Hole screen; give only the hole number some breathing room.
+   Players scroll if needed. Short lists and the pencil remain in their original flow. */
 .app:has(>main.live-hole-main){height:100dvh;min-height:0;max-height:100dvh}
 .app:has(>main.live-hole-main)>nav.tabs{flex:0 0 auto}
-.live-hole-main{display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow:hidden;padding-bottom:0}
+.live-hole-main{display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow:hidden;padding-bottom:8px}
 .live-hole-main>.top,.live-hole-main>.rtabs,.live-hole-main>.status-line{flex:0 0 auto}
-.live-hole-main>.top{min-height:52px;margin-bottom:8px}
-.live-hole-main>.rtabs{margin-bottom:10px}
-.live-hole-main>.rtabs a{padding-block:11px;min-height:44px}
 .live-hole{display:flex;flex:1 1 0;min-height:0;flex-direction:column}
-.live-hole-overview{flex:0 0 auto;padding-bottom:13px;border-bottom:1.5px solid var(--rule)}
-.live-hole .strip{margin-bottom:10px;padding-top:3px;padding-bottom:4px;scrollbar-width:none}
-.live-hole .strip button{width:33px;height:33px}
-.live-hole .holehead{margin:6px 0 14px;gap:18px}
+.live-hole-overview{flex:0 0 auto;padding-bottom:5px;border-bottom:1px solid var(--rule)}
+.live-hole .holehead{margin:9px 0 10px;gap:14px}
 .live-hole .holeno{font-size:48px}
-.live-hole-nav{margin:0 0 12px;gap:8px}
-.live-hole-nav .btn{min-height:46px}
-.live-hole .live-game-summary{margin:10px 0 0;gap:5px}
-.live-hole .live-game{padding:7px 8px}
-.live-player-scroll{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:2px 0 12px;scroll-padding:10px 0;scrollbar-width:thin}
+.live-player-scroll{flex:0 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;scrollbar-width:thin}
 .live-player-scroll:focus-visible{outline:1px solid var(--green);outline-offset:-2px}
 .live-player-scroll>.prow:first-child{border-top:0}
-.live-hole .live-player-scroll>.prow{padding:12px 0 14px;row-gap:8px}
-.live-hole .live-player-scroll .prow .name{font-size:19px}
-.live-hole .live-player-scroll .stats>.line>.tap-putt,.live-hole .live-player-scroll .stats>.line>.tap-score-label,.live-hole .live-player-scroll .stats>.line>.score-stats-toggle{min-height:44px}
-.live-hole .live-tools{flex:0 0 auto;margin:0;padding:8px 0 10px;background:var(--paper);border-top:1px solid var(--rule)}
-.live-hole .live-note .fab{width:44px;height:44px}
-@media(max-height:620px){
-  .live-hole-main>.top{min-height:40px;margin-bottom:2px}
-  .live-hole-main>.rtabs{margin-bottom:3px}
-  .live-hole-main>.rtabs a{padding-block:7px;min-height:36px}
-  .live-hole-overview{padding-bottom:6px}
-  .live-hole .strip{margin-bottom:3px}
-  .live-hole .holehead{margin:2px 0 5px}
-  .live-hole .holeno{font-size:38px}
-  .live-hole-nav{margin-bottom:4px}
-  .live-hole-nav .btn{min-height:36px}
-  .live-hole .live-game-summary{margin-top:4px}
-  .live-hole .live-game{padding:4px}
-  .live-hole .live-tools{padding:4px 0}
-}
+.live-hole .live-tools{flex:0 0 auto}
 @media(max-height:460px){
   .app:has(>main.live-hole-main){height:auto;min-height:100dvh;max-height:none}
   .live-hole-main{overflow:visible;flex:1 0 auto}

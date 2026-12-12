@@ -280,7 +280,7 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   const w = await p.evaluate(() => document.documentElement.scrollWidth);
   console.log('scrollWidth', w, 'errors', errs);
   // The overview stays stationary; a foursome scrolls only inside the player region.
-  const four=await b.newPage({viewport:{width:390,height:844}});
+  const four=await b.newPage({viewport:{width:390,height:680}});
   four.on('pageerror',e=>errs.push(e.message));
   four.on('console',m=>{if(m.type()==='error')errs.push(m.text());});
   await four.goto(''+(process.env.PRESS_URL||'http://localhost:5181/')+'#/play');

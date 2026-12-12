@@ -317,7 +317,8 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await four.screenshot({path:`${S}/6-foursome.png`,fullPage:true});
   await nav.click();
   await four.waitForURL(/hole\/2$/);
-  if(await scoreRegion.evaluate(el=>el.scrollTop)!==0)throw Error('New hole should reset player scroll');
+  await four.locator('.holeno[aria-label="Hole 2"]').waitFor();
+  await four.waitForFunction(()=>document.querySelector('.live-player-scroll')?.scrollTop===0,{},{timeout:3000});
   await b.close();
   if (errs.length || w > 402) { console.error('FAIL', errs.length ? 'console errors' : 'sideways scroll'); process.exit(1); }
 })().catch((e) => { console.error('FAIL', e.stack || e.message); process.exit(1); });

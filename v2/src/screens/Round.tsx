@@ -211,7 +211,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
         {gameDetails&&<Sheet title="Game standings" onClose={closeDetails}>{results.map(({g,res})=><section className="card" key={g.id}><b>{formatById(g.formatId)?.name}</b><p>{res.headline}</p>{res.lines.map((l,i)=><p className="small" key={i}>{l.text}</p>)}</section>)}</Sheet>}
       </div>}
       </div>
-      <div className="live-player-scroll" ref={playersScroll} role="region" aria-label="Player scores" tabIndex={0}>
+      <div key={hole.id} className="live-player-scroll" ref={playersScroll} role="region" aria-label="Player scores" tabIndex={0}>
       {needs.map(({ g, res }) => <Decision key={g.id} r={r} g={g} res={res} meId={meId} send={send} />)}
       {r.participants.map((p) => {
         const s = r.scores[p.id]?.[hole.id];

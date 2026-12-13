@@ -40,7 +40,7 @@ export function NoteSheet({ r, hole, note, onSave, onClose }: { r: Round; hole: 
   const save = async () => {
     setBusy(true);
     const at = nowIso();
-    if (await onSave({ id: note?.id ?? newId(), roundId: r.id, holeId, text: cleanNote(text), createdAt: note?.createdAt ?? at, updatedAt: at })) onClose();
+    if (await onSave({ id: note?.id ?? newId(), roundId: r.id, holeId, text: cleanNote(text), createdAt: note?.createdAt ?? at, updatedAt: at, ...(note?.location?{location:note.location}:{}) })) onClose();
     else setBusy(false);
   };
   return (
@@ -49,6 +49,7 @@ export function NoteSheet({ r, hole, note, onSave, onClose }: { r: Round; hole: 
       <label className="field"><span>For {label}. Only you can read it.</span>
         <textarea rows={5} value={text} maxLength={NOTE_MAX} onChange={(e) => setText(e.target.value)} placeholder="What happened, what to remember next time" />
       </label>
+      {note?.location&&<p className="small muted">GPS recorded · ±{Math.round(note.location.accuracyM)} m · {new Date(note.location.capturedAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</p>}
       {FLAGS.dictation && <SpeakButton onText={(t) => setText((was) => joinSaid(was, t).slice(0, NOTE_MAX))} />}
       <div className="btns">
         <button className="btn primary" disabled={busy || (!note && !cleanNote(text))} onClick={save}>{note && !cleanNote(text) ? 'Remove note' : 'Save note'}</button>
@@ -73,7 +74,7 @@ export function NotesTab({ r }: { r: Round }) {
         <section key={g.holeId ?? 'round'} className="card">
           <div className="label">{holeName(g.holeId)}</div>
           {g.notes.map((n) => (
-            <button key={n.id} className="note" onClick={() => setEditing(n)} aria-label={`Edit note: ${n.text.slice(0, 40)}`}>{n.text}</button>
+            <button key={n.id} className="note" onClick={() => setEditing(n)} aria-label={`Edit note: ${n.text.slice(0, 40)}`}>{n.text}{n.location&&<small className="muted"> · GPS</small>}</button>
           ))}
         </section>
       ))}

@@ -99,6 +99,17 @@ describe.skipIf(!hasPg)('history, journal and feed on the server', () => {
     await expect(q(ids[CAROL]!, `select press.save_journal_note('40000000-0000-4000-8000-000000000002', $1, null, 'x')`, [R1])).rejects.toThrow('No such round.');
     await expect(q(ids[OWNER]!, `select press.save_journal_note($1, $2, null, 'mine now')`, [N1, R1])).rejects.toThrow('No such note.');
     await expect(q(ids[BOB]!, `select press.save_journal_note('40000000-0000-4000-8000-000000000003', $1, 'h99', 'x')`, [R1])).rejects.toThrow('not in this round');
+    // GPS stays private and immutable after the first located save; old clients may still edit text.
+    const fix={lat:41.7,lng:-69.9,accuracyM:8,capturedAt:'2026-06-01T12:00:00.000Z'};
+    await q(ids[BOB]!, 'select press.save_journal_note_located($1,$2,$3,$4,$5::jsonb)', [N1,R1,'h1','GPS note',JSON.stringify(fix)]);
+    expect((await j(ids[BOB]!, 'select press.my_journal($1) j', [R1]))[0]).toMatchObject({location:fix});
+    await q(ids[BOB]!, 'select press.save_journal_note_located($1,$2,$3,$4,$5::jsonb)', [N1,R1,'h1','Edit',JSON.stringify({...fix,lat:41.8})]);
+    await q(ids[BOB]!, 'select press.save_journal_note($1,$2,$3,$4)', [N1,R1,'h1','Old client edit']);
+    expect((await j(ids[BOB]!, 'select press.my_journal($1) j', [R1]))[0]).toMatchObject({location:fix,text:'Old client edit'});
+    await expect(q(ids[BOB]!, 'select press.save_journal_note_located($1,$2,$3,$4,$5::jsonb)', [N1,R1,'h1','Bad fix',JSON.stringify({...fix,lat:91})])).rejects.toThrow('Invalid note GPS location');
+    await expect(q(ids[OWNER]!, 'select press.save_journal_note_located($1,$2,$3,$4,$5::jsonb)', [N1,R1,'h1','Not mine',JSON.stringify(fix)])).rejects.toThrow('No such note');
+    expect(await j(ids[OWNER]!, 'select press.my_journal($1) j', [R1])).toEqual([]);
+    expect(await j(ids[CAROL]!, 'select press.my_journal($1) j', [R1])).toEqual([]);
     // Empty text removes it.
     await q(ids[BOB]!, `select press.save_journal_note($1, $2, 'h1', '  ')`, [N1, R1]);
     expect(await j(ids[BOB]!, 'select press.my_journal($1) j', [R1])).toEqual([]);

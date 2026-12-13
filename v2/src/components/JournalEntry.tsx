@@ -2,7 +2,8 @@ import { useCallback,useEffect,useRef,useState } from 'react';
 import { createPortal } from 'react-dom';
 import { newId,nowIso,useApi } from '../app/backend';
 import { useAi } from '../data/ai';
-import { cleanNote,NOTE_MAX } from '../domain/journal/journal';
+import { cleanNote,NOTE_MAX,type NoteLocation } from '../domain/journal/journal';
+import { captureNoteLocation } from '../domain/journal/location';
 import { currentFields,describeJournalPatch,planJournal,unchanged,type JournalChange,type JournalPlan,type JournalPatch } from '../domain/journal/entry';
 import type { HoleSpec } from '../domain/golf/types';
 import { canWrite,type Round } from '../domain/round/round';
@@ -30,14 +31,35 @@ export function useJournalEntry(){
  const [saved,setSaved]=useState<Saved[]>([]);
  const [noteSaved,setNoteSaved]=useState(false);
  const roundRef=useRef<string|null>(null);
- const recording=useVoiceRecorder(async clip=>{if(!ai?.transcribe||!roundRef.current)throw Error('Transcription service is unavailable. Your recording is kept for retry.');return ai.transcribe(roundRef.current,clip);},t=>setText(s=>joinSaid(s,t)));
+ // Keep the first successful voice clip's location; recording more cannot move the original observation.
+ const pendingFix=useRef<Promise<NoteLocation|undefined>|null>(null);
+ const voiceFix=useRef<Promise<NoteLocation|undefined>|null>(null);
+ const [gps,setGps]=useState<'none'|'finding'|'saved'|'unavailable'>('none');
+ const recording=useVoiceRecorder(async clip=>{if(!ai?.transcribe||!roundRef.current)throw Error('Transcription service is unavailable. Your recording is kept for retry.');return ai.transcribe(roundRef.current,clip);},t=>{
+  if(!voiceFix.current){
+   const fix=pendingFix.current??Promise.resolve(undefined);
+   voiceFix.current=fix;
+   void fix.then(p=>{if(voiceFix.current===fix)setGps(p?'saved':'unavailable');});
+  }
+  setText(s=>joinSaid(s,t));
+ });
+ const startVoice=()=>{
+  recording.start();
+  if(!voiceFix.current){
+   const fix=captureNoteLocation();
+   pendingFix.current=fix;setGps('finding');
+   void fix.then(p=>{if(pendingFix.current===fix&&!voiceFix.current)setGps(p?'saved':'unavailable');});
+  }
+ };
+ const clearVoice=()=>{recording.clear();pendingFix.current=null;if(!voiceFix.current)setGps('none');};
  const audioPending=recording.active||!!recording.clip;
- const close=useCallback(()=>{if(lock.current)return;if(audioPending&&!window.confirm('Discard this unsaved recording?'))return;recording.clear();setTarget(null);roundRef.current=null;},[recording.clear,audioPending]);
+ const close=useCallback(()=>{if(lock.current)return;if(audioPending&&!window.confirm('Discard this unsaved recording?'))return;recording.clear();pendingFix.current=null;voiceFix.current=null;setGps('none');setTarget(null);roundRef.current=null;},[recording.clear,audioPending]);
  const open=(round:Round,hole:HoleSpec|null,listen=false)=>{
   if(lock.current||target)return;
   setText('');setScope(hole?'hole':'round');setPhase('edit');setError('');setSaved([]);setChecked([]);setPlan({changes:[],warnings:[]});setNoteSaved(false);
+  pendingFix.current=null;voiceFix.current=null;setGps('none');
   roundRef.current=round.id;setTarget({round,hole,id:newId(),at:nowIso()});
-  if(listen)recording.start();
+  if(listen)startVoice();
  };
  useEffect(()=>{
   const hide=()=>{if(document.visibilityState==='hidden'){if(recording.phase==='recording')recording.stop(false);else if(recording.phase==='opening')recording.clear();}};
@@ -73,7 +95,8 @@ export function useJournalEntry(){
   if(!r||!r.participants.some(p=>p.memberId===me.id&&p.kind==='member'))throw Error('This private journal is not available.');
   const hole=scope==='hole'&&target.hole?r.holes.find(h=>h.id===target.hole?.id)??null:null;
   // Persist the original transcript first. A failed interpretation never loses the note.
-  await api.saveNote({id:target.id,roundId:r.id,holeId:hole?.id??null,text:body,createdAt:target.at,updatedAt:nowIso()});
+  const location=voiceFix.current?await voiceFix.current:undefined;
+  await api.saveNote({id:target.id,roundId:r.id,holeId:hole?.id??null,text:body,createdAt:target.at,updatedAt:nowIso(),...(location?{location}:{})});
   setNoteSaved(true);journalChanged(r.id);
   if(!hole||onlyNote||r.status!=='in_progress'){setPhase('done');return;}
   let reads:Awaited<ReturnType<NonNullable<typeof ai>['voice']>>['reads']=[];
@@ -130,9 +153,10 @@ export function useJournalEntry(){
       {recording.live&&<p className="small" aria-live="polite">{recording.live}</p>}
       <button className="btn primary block" disabled={busy} onClick={()=>recording.stop(true)}>Done recording</button>
       <p className="small muted">Pauses are fine. Up to {MAX_RECORD_SECONDS} seconds per clip.</p>
-    </>:recording.phase==='opening'?<><p role="status">Opening microphone…</p><button className="btn quiet block" onClick={recording.clear}>Cancel microphone request</button></>:recording.phase==='stopping'?<p role="status">Finishing recording…</p>:recording.phase==='sending'?<p role="status">Transcribing your recording…</p>:recording.clip?<><p className="small">Recording kept on this screen. Listen before retrying.</p>{recording.url&&<audio controls src={recording.url} preload="metadata" style={{width:'100%'}}/>}<button className="btn primary block" onClick={recording.retry}>Transcribe / retry</button><button className="btn quiet block" onClick={()=>{if(window.confirm('Discard this recording?'))recording.clear();}}>Discard recording</button></>:<button type="button" className="btn primary block" disabled={busy||!(canRecord()||hasNativeDictation())} onClick={recording.start}>{recording.phase==='complete'?'Record more':'Record voice note'}</button>}
+    </>:recording.phase==='opening'?<><p role="status">Opening microphone…</p><button className="btn quiet block" onClick={clearVoice}>Cancel microphone request</button></>:recording.phase==='stopping'?<p role="status">Finishing recording…</p>:recording.phase==='sending'?<p role="status">Transcribing your recording…</p>:recording.clip?<><p className="small">Recording kept on this screen. Listen before retrying.</p>{recording.url&&<audio controls src={recording.url} preload="metadata" style={{width:'100%'}}/>}<button className="btn primary block" onClick={recording.retry}>Transcribe / retry</button><button className="btn quiet block" onClick={()=>{if(window.confirm('Discard this recording?'))clearVoice();}}>Discard recording</button></>:<button type="button" className="btn primary block" disabled={busy||!(canRecord()||hasNativeDictation())} onClick={startVoice}>{recording.phase==='complete'?'Record more':'Record voice note'}</button>}
     {recording.error&&<p className="problem" role="alert">{recording.error}</p>}
-    <p className="small muted">Audio is sent for transcription only when you finish or retry. You can edit the text before updating scores.</p>
+    {gps!=='none'&&<p className="small muted" role="status">{gps==='finding'?'Getting your location…':gps==='saved'?'GPS location captured · private':'GPS unavailable · you can still save your note'}</p>}
+    <p className="small muted">Voice notes request your location when recording starts. Only your private journal stores it. You can edit the transcript before updating scores.</p>
    </div>
    <label className="field"><span>Transcript</span><textarea rows={5} value={text} disabled={busy} onChange={e=>setText(e.target.value)} placeholder="I made a five with two putts. Kevin made par. I missed the fairway left." /></label>
    {text.length>NOTE_MAX&&<p className="problem">Transcript is too long for one note ({text.length}/{NOTE_MAX}). Shorten it before saving; nothing has been truncated.</p>}

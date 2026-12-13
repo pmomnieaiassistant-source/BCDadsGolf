@@ -4,7 +4,7 @@ export const NOTE_FIX_WINDOW_MS = 5000;
 export const NOTE_FIX_MAX_ACCURACY_M = 100;
 
 /** Use a fresh fix near the microphone tap; never silently use the last hole's position. */
-export function noteLocation(p: Pick<GeolocationPosition, 'coords' | 'timestamp'>, startedAt: number): NoteLocation | null {
+export function noteLocation(p: { coords: Pick<GeolocationCoordinates, 'latitude' | 'longitude' | 'accuracy'>; timestamp: number }, startedAt: number): NoteLocation | null {
   const { latitude: lat, longitude: lng, accuracy: accuracyM } = p.coords;
   if (![lat, lng, accuracyM, p.timestamp, startedAt].every(Number.isFinite)
     || Math.abs(lat) > 90 || Math.abs(lng) > 180 || accuracyM < 0 || accuracyM > NOTE_FIX_MAX_ACCURACY_M

@@ -356,3 +356,7 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
 .finish-name{flex:0 0 auto;min-width:64px;font-weight:600;padding-top:6px}
 .finish-chips{display:flex;flex-wrap:wrap;gap:6px}
 .finish-chips .chip{color:var(--green);font-weight:600;min-width:40px;min-height:40px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+
+/* Leaderboard at the top of Games, with a Gross / Net switch. */
+.leader-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.leader-head h3{margin:8px 0}

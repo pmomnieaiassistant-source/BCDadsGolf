@@ -1,9 +1,9 @@
-// A live round: Hole | Card | Games | Standings, and Finish. Scores are the one canonical gross per player and hole.
+// A live round: Hole | Card | Games (leaderboard first) | Finish. Scores are the one canonical gross per player and hole.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { newId, nowIso, useApi } from '../app/backend';
 import { go } from '../app/router';
 import { GameSheet } from '../components/GameSheet';
-import { Empty, Sheet, Top } from '../components/ui';
+import { Empty, Seg, Sheet, Top } from '../components/ui';
 import type { RoundCommand } from '../data/backend';
 import { applyCommand } from '../data/local';
 import { gameCardRows, gameRowTotal, pointsLine } from '../domain/games/cardRow';
@@ -40,7 +40,9 @@ const Base = createContext('');
 /** On a guest's scorecard link: the guest's own card id (the only card they can enter). */
 const GuestPid = createContext<string | null>(null);
 
-export function RoundScreen({ id, tab, arg, basePath, guestPid }: { id: string; tab: string; arg?: string; basePath?: string; guestPid?: string }) {
+export function RoundScreen({ id, tab: asked, arg, basePath, guestPid }: { id: string; tab: string; arg?: string; basePath?: string; guestPid?: string }) {
+  // Standings now lives at the top of Games; old links to it open Games.
+  const tab = asked === 'standings' ? 'games' : asked;
   const { api, me } = useApi();
   const [confirmed, setR] = useState<Round | null | undefined>(undefined);
   const [edits,setEdits]=useState<ScoreEdit[]>([]);
@@ -97,7 +99,7 @@ export function RoundScreen({ id, tab, arg, basePath, guestPid }: { id: string; 
 
   const base = '#' + (basePath ?? `/play/round/${r.id}`);
   const guest = guestPid ?? null;
-  const tabs: Array<[string, string]> = [['hole', 'Hole'], ['card', 'Card'], ['games', 'Games'], ['standings', 'Standings'], ['finish', r.status === 'in_progress' && !guest ? 'Finish' : 'Round']];
+  const tabs: Array<[string, string]> = [['hole', 'Hole'], ['card', 'Card'], ['games', 'Games'], ['finish', r.status === 'in_progress' && !guest ? 'Finish' : 'Round']];
   const ctx = `${r.layout.courseName}${r.layout.tee ? ` · ${r.layout.tee.name}` : ''}${r.holes.length === 9 && r.layout.holes.length === 18 ? (r.scope === 'front' ? ' · front 9' : ' · back 9') : ''}`;
   return (
     <Base.Provider value={base.slice(1)}>
@@ -114,7 +116,6 @@ export function RoundScreen({ id, tab, arg, basePath, guestPid }: { id: string; 
       {tab === 'card' && !guest && <GuestCards r={r} />}
       {tab === 'games' && <GamesTab r={r} meId={me.id} send={send} results={results} />}
       {tab === 'games' && !guest && ledger && isPlayer(r, me.id) && <RoundMoney port={ledger} roundId={r.id} live={r.status === 'in_progress'} keeper={r.createdBy === me.id} games={r.games.map((g) => ({ id: g.id, formatId: g.formatId, name: formatById(g.formatId)?.name ?? 'Game', allMembers: g.playerIds.every((pid) => r.participants.some((p) => p.id === pid && p.kind === 'member' && !!p.memberId)) }))} />}
-      {tab === 'standings' && <StandingsTab r={r} results={results} />}
       {tab === 'finish' && <FinishTab r={r} meId={me.id} send={send} />}
       {tab === 'journal' && !guest && isPlayer(r, me.id) && <NotesTab r={r} />}
       {status && <div className="status-line" role="status" style={status.bad ? { color: 'var(--rust)' } : undefined}>{status.text}</div>}
@@ -485,6 +486,7 @@ function GamesTab({ r, meId, send, results }: { r: Round; meId: string; send: Se
   const next = nextHoleIndex(r.holes, Object.fromEntries(r.participants.map((p) => [p.id, Object.fromEntries(Object.entries(r.scores[p.id] ?? {}).map(([h, x]) => [h, x.gross]))])), r.participants.filter((p) => p.canScore).map((p) => p.id));
   return (
     <>
+      <Leaderboard r={r} />
       {!results.length && <Empty title="No games in this round"><p className="small">Games read the same scores you enter on the Hole screen.</p></Empty>}
       {results.map(({ g, res }) => (
         <details key={g.id} className="card">
@@ -504,34 +506,35 @@ function GamesTab({ r, meId, send, results }: { r: Round; meId: string; send: Se
   );
 }
 
-// ------------------------------------------------------------------ Standings
+// ------------------------------------------------------------------ Leaderboard (top of Games)
 
-function StandingsTab({ r, results }: { r: Round; results: Array<{ g: Round['games'][number]; res: GameResult }> }) {
+function Leaderboard({ r }: { r: Round }) {
+  const [kind, setKind] = useState<'gross' | 'net'>('gross');
   const rows = r.participants.map((p) => {
     const s = participantSummary(r, p.id);
     const st = strokesOn(r, p);
     const net = st ? r.holes.reduce((a, h) => a + (grossAt(r, p.id, h.id) != null && !r.unresolved.includes(h.id) ? st[h.id]! : 0), 0) : null;
     return { p, s, netToPar: s.toPar === null || net === null ? null : s.toPar - net };
   });
-  const order = (k: 'gross' | 'net') => [...rows].sort((a, b) => {
-    const va = k === 'gross' ? a.s.toPar : a.netToPar, vb = k === 'gross' ? b.s.toPar : b.netToPar;
+  const hasNet = rows.some((x) => x.netToPar !== null);
+  const k = hasNet ? kind : 'gross';
+  const value = (x: (typeof rows)[number]) => (k === 'gross' ? x.s.toPar : x.netToPar);
+  const order = [...rows].sort((a, b) => {
+    const va = value(a), vb = value(b);
     if (va === null) return vb === null ? 0 : 1;
     if (vb === null) return -1;
     return va - vb || b.s.played - a.s.played;
   });
-  const table = (k: 'gross' | 'net') => (
-    <div className="card">
-      {order(k).map(({ p, s, netToPar }, i) => (
-        <div key={p.id} className="lead-line"><span><span className="num muted">{i + 1}.</span> {p.name}</span><span className="num">{toParText(k === 'gross' ? s.toPar : netToPar)} <span className="muted">thru {s.played}</span></span></div>
-      ))}
-    </div>
-  );
   return (
-    <>
-      <h3>Gross</h3>{table('gross')}
-      {rows.some((x) => x.netToPar !== null) && <><h3>Net</h3>{table('net')}<p className="small muted">Net counts handicap strokes on the holes played so far. Players with no handicap are listed last.</p></>}
-      {results.length > 0 && <><h3>Games</h3>{results.map(({ g, res }) => <div key={g.id} className="lead-line"><span>{formatById(g.formatId)?.name}</span><span>{res.headline}{res.status !== 'complete' ? ' (provisional)' : ''}</span></div>)}</>}
-    </>
+    <section aria-label="Leaderboard" style={{ marginBottom: 12 }}>
+      <div className="leader-head"><h3>Leaderboard</h3>{hasNet && <Seg label="Gross or net" value={kind} onChange={setKind} options={[['gross', 'Gross'], ['net', 'Net']]} />}</div>
+      <div className="card">
+        {order.map((x, i) => (
+          <div key={x.p.id} className="lead-line"><span><span className="num muted">{i + 1}.</span> {x.p.name}</span><span className="num">{toParText(value(x))} <span className="muted">thru {x.s.played}</span></span></div>
+        ))}
+      </div>
+      {k === 'net' && <p className="small muted">Net counts handicap strokes on the holes played so far. Players with no handicap are listed last.</p>}
+    </section>
   );
 }
 

@@ -267,8 +267,14 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   if(await p.getByText(/Next records par/).count())throw Error('Obsolete automatic-par hint');
   const pencilMark=p.locator('.card-pencil-putts').first();
   await pencilMark.waitFor();
-  await p.getByRole('link', { name: 'Standings' }).click();
-  await p.screenshot({ path: `${S}/5-standings.png`, fullPage: true });
+  // Standings lives at the top of Games now: a leaderboard with a Gross / Net switch.
+  if(await p.getByRole('navigation',{name:'Round'}).getByRole('link',{name:'Standings'}).count())throw Error('Standings tab still shown');
+  await p.getByRole('navigation',{name:'Round'}).getByRole('link', { name: 'Games', exact: true }).click();
+  const board=p.getByRole('region',{name:'Leaderboard'});
+  await board.getByText('You',{exact:false}).first().waitFor();
+  await board.getByRole('button',{name:'Net',exact:true}).click();
+  await board.getByText(/Net counts handicap strokes/).waitFor();
+  await p.screenshot({ path: `${S}/5-leaderboard.png`, fullPage: true });
   await p.getByRole('link', { name: 'Finish' }).click();
   // Check before finishing: each missing hole is a link to it, and the button says blanks stay blank.
   await p.getByRole('heading',{name:'Check before finishing'}).waitFor();

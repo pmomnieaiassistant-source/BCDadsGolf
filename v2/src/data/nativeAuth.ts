@@ -20,10 +20,15 @@ export function validSession(x: unknown): x is Session {
     && typeof s.expires_at === 'number' && Number.isFinite(s.expires_at);
 }
 
+/** How long to wait for the native side. No answer counts as "no answer" (keep what we have), never a hang. */
+export const NATIVE_REPLY_MS = 10_000;
+
 async function ask(m: Record<string, unknown>): Promise<Reply> {
   const h = handler();
   if (!h) return null;
-  try { return (await h.postMessage(m)) as Reply; } catch { return null; }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const giveUp = new Promise<null>((r) => { timer = setTimeout(() => r(null), NATIVE_REPLY_MS); });
+  try { return (await Promise.race([h.postMessage(m) as Promise<Reply>, giveUp])) ?? null; } catch { return null; } finally { clearTimeout(timer); }
 }
 
 /**

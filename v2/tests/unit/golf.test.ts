@@ -96,6 +96,8 @@ describe('layouts', () => {
     expect(defaults).toEqual({[key]:5});
     expect(eastwardTeeVariants(layout,holes)).toEqual([{label:'Par 72',holeId:key,par:5},{label:'Par 71',holeId:key,par:4}]);
     expect(eastwardTeeVariants(layout,selectScope(holes,'front'))).toEqual([]);
+    const back=selectScope(holes,'back'),backPar=parTotal(back);
+    expect(eastwardTeeVariants(layout,back)).toEqual([{label:`Par ${backPar+1}`,holeId:key,par:5},{label:`Par ${backPar}`,holeId:key,par:4}]);
     expect(eastwardTeeVariants({...layout,courseName:'Another club'},holes)).toEqual([]);
     expect(ratingFor({...tee,long:undefined},applyParChoices(holes,defaults).holes)?.par).toBe(71);
     const long=applyParChoices(holes,defaults);

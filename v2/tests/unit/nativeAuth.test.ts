@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { hasNativeAuth, validSession } from '../../src/data/nativeAuth';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { hasNativeAuth, nativeRefresh, nativeStore, NATIVE_REPLY_MS, validSession } from '../../src/data/nativeAuth';
 import { SupabaseAuth, memoryStore, type Session } from '../../src/data/supabaseAuth';
 
 const g = globalThis as unknown as { window?: unknown };
@@ -53,5 +53,23 @@ describe('sign-in shared with the iPhone app', () => {
     store.set(S(3, 9999)); // the native side's newer session arrives
     release();
     expect(await t).toBe(S(3, 9999).access_token);
+  });
+
+  it('never waits forever when the iPhone app does not answer', async () => {
+    vi.useFakeTimers();
+    try {
+      const listeners: unknown[] = [];
+      g.window = { pressNative: { auth: true }, addEventListener: (...a: unknown[]) => listeners.push(a), webkit: { messageHandlers: { pressAuth: { postMessage: () => new Promise(() => {}) } } } };
+      const base = memoryStore(); base.set(S(1, 9999));
+      const { ready } = nativeStore(base, { url: 'https://x', publishableKey: 'k' });
+      let agreed = false; void ready.then(() => { agreed = true; });
+      const renewed = nativeRefresh(S(1, 9999));
+      await vi.advanceTimersByTimeAsync(NATIVE_REPLY_MS - 1);
+      expect(agreed).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(agreed).toBe(true);
+      expect(await renewed).toBe('keep');
+      expect(base.get()?.refresh_token).toBe('r1');
+    } finally { vi.useRealTimers(); }
   });
 });

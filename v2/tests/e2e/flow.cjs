@@ -270,7 +270,14 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.getByRole('link', { name: 'Standings' }).click();
   await p.screenshot({ path: `${S}/5-standings.png`, fullPage: true });
   await p.getByRole('link', { name: 'Finish' }).click();
-  await p.getByRole('button', { name: 'Finish round' }).click();
+  // Check before finishing: each missing hole is a link to it, and the button says blanks stay blank.
+  await p.getByRole('heading',{name:'Check before finishing'}).waitFor();
+  await p.getByRole('link',{name:'You: go to hole 7',exact:true}).click();
+  await p.locator('.holeno[aria-label="Hole 7"]').waitFor();
+  await p.getByRole('link', { name: 'Finish' }).click();
+  await p.getByRole('heading',{name:'Check before finishing'}).waitFor();
+  await p.screenshot({ path: `${S}/6-finish-check.png`, fullPage: true });
+  await p.getByRole('button', { name: 'Finish with blanks' }).click();
   await p.waitForTimeout(200);
   console.log('finish:', (await p.locator('main').innerText()).slice(0, 300).replace(/\n/g, ' | '));
   await p.reload();

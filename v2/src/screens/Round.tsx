@@ -541,6 +541,7 @@ function FinishTab({ r, meId, send }: { r: Round; meId: string; send: Send }) {
   const rev = finishReview(r);
   const mine = r.createdBy === meId;
   const guest = useContext(GuestPid);
+  const base = useContext(Base);
   if (r.status !== 'in_progress' || guest) return (
     <>
       <h2>{r.status === 'in_progress' ? 'The round so far' : r.status === 'finished' ? 'Round finished' : 'Round deleted'}</h2>
@@ -553,25 +554,26 @@ function FinishTab({ r, meId, send }: { r: Round; meId: string; send: Send }) {
   );
   return (
     <>
-      <h2>Finish the round</h2>
+      <h2>Check before finishing</h2>
       {rev.complete ? <p>Every hole has a score.</p> : (
         <div className="card">
-          <div className="label">Holes without a score</div>
-          {rev.missing.map((m) => <div key={m.id} className="lead-line"><span>{m.name}</span><span className="num">{m.holes.length === r.holes.length ? 'none scored' : m.holes.join(', ')}</span></div>)}
+          <div className="label">Holes without a score · tap one to go there</div>
+          {rev.missing.map((m) => <div key={m.id} className="finish-missing"><span className="finish-name">{m.name}</span>
+            {m.holes.length === r.holes.length ? <span className="small muted">none scored</span> : <span className="finish-chips">{m.holes.map((h) => <a key={h} className="chip num" href={`#${base}/hole/${h}`} aria-label={`${m.name}: go to hole ${h}`}>{h}</a>)}</span>}
+          </div>)}
           <p className="small muted">They stay blank. Nothing is filled in for you, and a partial round is kept as partial.</p>
         </div>
       )}
       {rev.missingPutts.length > 0 && <div className="card" role="alert">
-        <div className="label required-putts">🐍 Required putts</div>
-        {rev.missingPutts.map(p => <div key={p.id} className="row"><div className="grow">{p.name}</div><span className="small num">{p.holes.join(', ')}</span></div>)}
-        <a className="btn quiet block" href={`#/play/round/${r.id}/hole/${rev.missingPutts[0]!.holes[0]}`}>Enter missing putts</a>
+        <div className="label required-putts">🐍 Required putts · tap one to go there</div>
+        {rev.missingPutts.map(p => <div key={p.id} className="finish-missing"><span className="finish-name">{p.name}</span><span className="finish-chips">{p.holes.map((h) => <a key={h} className="chip num" href={`#${base}/hole/${h}`} aria-label={`${p.name}: putts on hole ${h}`}>{h}</a>)}</span></div>)}
       </div>}
       {rev.unresolvedSnake && <p className="problem">Resolve who putted last on any tied Snake holes.</p>}
       {rev.provisional.length > 0 && <p className="small muted">{rev.provisional.length} game{rev.provisional.length > 1 ? 's are' : ' is'} not complete and will be saved as provisional.</p>}
       {r.unresolved.length > 0 && <p className="small muted">Some holes still have no par chosen; they are left out of to-par.</p>}
       {mine ? (
         <div className="btns" style={{ marginTop: 12 }}>
-          <button className="btn primary" disabled={rev.missingPutts.length > 0 || rev.unresolvedSnake} onClick={() => send({ type: 'status', requestId: newId(), status: 'finished', at: nowIso() })}>Finish round</button>
+          <button className="btn primary" disabled={rev.missingPutts.length > 0 || rev.unresolvedSnake} onClick={() => send({ type: 'status', requestId: newId(), status: 'finished', at: nowIso() })}>{rev.complete ? 'Finish round' : 'Finish with blanks'}</button>
         </div>
       ) : null}
       {mine ? (

@@ -1,4 +1,4 @@
-// GPS shot records: the contract's checks, and proof that GPS tracking remains off outside the explicit course lookup.
+// GPS shot records: the contract's checks, and proof that GPS tracking remains off outside explicit one-time lookups.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -11,21 +11,26 @@ const shot = (seq: number, over: Partial<ShotRecord> = {}): ShotRecord => ({
 describe('shot records (contract only)', () => {
   it('location collection is off', () => expect(LOCATION_COLLECTION).toBe(false));
 
-  it('only the course selector and the tap-to-measure yardage may request a one-time location; tracking remains forbidden', () => {
+  it('only course selection, voice notes and the tap-to-measure yardage may request a one-time location; tracking remains forbidden', () => {
     const files: string[] = [];
     const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|tsx|js)$/.test(f)) files.push(p); } };
     walk(join(__dirname, '../../src'));
     walk(join(__dirname, '../../server'));
     const reads = files.filter((f) => /navigator\s*\.\s*geolocation|getCurrentPosition|watchPosition/.test(readFileSync(f, 'utf8')));
-    // Owner requested a one-time nearby-course lookup, not GPS shot tracking.
-    // Keep the prohibition for every other client and server file and all continuous tracking.
+    // Owner authorized one-time nearby lookup and GPS at voice-note start, not continuous tracking.
     const courseSelector = join(__dirname, '../../src/components/CourseSelector.tsx');
+    const entry = join(__dirname, '../../src/components/JournalEntry.tsx');
+    const noteLocation = join(__dirname, '../../src/domain/journal/location.ts');
     // Yards to the green: one reading per tap on the Hole screen, used on screen only (never stored or sent).
     const rangefinder = join(__dirname, '../../src/components/Rangefinder.tsx');
-    expect(reads.sort()).toEqual([courseSelector, rangefinder].sort());
+    expect(reads.sort()).toEqual([courseSelector, entry, noteLocation, rangefinder].sort());
+    for (const file of reads) expect(readFileSync(file, 'utf8')).not.toMatch(/watchPosition/);
+    const noteSource = readFileSync(noteLocation, 'utf8');
+    expect(noteSource.match(/getCurrentPosition\s*\(/g)).toHaveLength(1);
+    expect(readFileSync(entry, 'utf8')).toContain('captureNoteLocation(navigator.geolocation,startedAt');
     const range = readFileSync(rangefinder, 'utf8');
     expect(range.match(/getCurrentPosition\s*\(/g)).toHaveLength(1);
-    expect(range).not.toMatch(/watchPosition|localStorage|sessionStorage|indexedDB|\.kv\.|api\.(save|command|start)|fetch\(/);
+    expect(range).not.toMatch(/localStorage|sessionStorage|indexedDB|\.kv\.|api\.(save|command|start)|fetch\(/);
     expect(range).toContain('onClick={locate}');
     const source = readFileSync(courseSelector, 'utf8');
     expect(source.match(/getCurrentPosition\s*\(/g)).toHaveLength(1);

@@ -1,0 +1,1327 @@
+{
+  "source": "© OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright",
+  "retrieved": "2026-12-13",
+  "method": "Numbered hole route endpoint matched to distinct mapped green; front/back from boundary extrema projected along final approach; not surveyed or current pin. Course IDs are resolved by name at import, not stored in public data.",
+  "courses": [
+    {
+      "name": "Chatham Seaside Links",
+      "holes": [
+        {
+          "hole": 1,
+          "body": {
+            "hole": 1,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.687658,
+                "lng": -69.953645
+              },
+              "front": {
+                "lat": 41.68756,
+                "lng": -69.953645
+              },
+              "back": {
+                "lat": 41.687755,
+                "lng": -69.953632
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/1220620712; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 2,
+          "body": {
+            "hole": 2,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.685844,
+                "lng": -69.954933
+              },
+              "front": {
+                "lat": 41.685913,
+                "lng": -69.954936
+              },
+              "back": {
+                "lat": 41.685775,
+                "lng": -69.954927
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/983355247; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 3,
+          "body": {
+            "hole": 3,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.687286,
+                "lng": -69.955245
+              },
+              "front": {
+                "lat": 41.687195,
+                "lng": -69.955264
+              },
+              "back": {
+                "lat": 41.687376,
+                "lng": -69.955256
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/983661822; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 4,
+          "body": {
+            "hole": 4,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.686409,
+                "lng": -69.957093
+              },
+              "front": {
+                "lat": 41.686482,
+                "lng": -69.957003
+              },
+              "back": {
+                "lat": 41.686363,
+                "lng": -69.957196
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/1220620698; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 5,
+          "body": {
+            "hole": 5,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.685024,
+                "lng": -69.954173
+              },
+              "front": {
+                "lat": 41.685053,
+                "lng": -69.954239
+              },
+              "back": {
+                "lat": 41.684997,
+                "lng": -69.954092
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/983661229; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 6,
+          "body": {
+            "hole": 6,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.682588,
+                "lng": -69.952991
+              },
+              "front": {
+                "lat": 41.682647,
+                "lng": -69.953037
+              },
+              "back": {
+                "lat": 41.682544,
+                "lng": -69.952943
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/983241058; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 7,
+          "body": {
+            "hole": 7,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.681064,
+                "lng": -69.956084
+              },
+              "front": {
+                "lat": 41.681089,
+                "lng": -69.955981
+              },
+              "back": {
+                "lat": 41.681037,
+                "lng": -69.956184
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/983279271; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 8,
+          "body": {
+            "hole": 8,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.682417,
+                "lng": -69.954729
+              },
+              "front": {
+                "lat": 41.682371,
+                "lng": -69.954802
+              },
+              "back": {
+                "lat": 41.682459,
+                "lng": -69.95466
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/983280181; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 9,
+          "body": {
+            "hole": 9,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.684067,
+                "lng": -69.95514
+              },
+              "front": {
+                "lat": 41.683991,
+                "lng": -69.955095
+              },
+              "back": {
+                "lat": 41.684141,
+                "lng": -69.955169
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/1220620683; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "Eastward Ho!",
+      "holes": [
+        {
+          "hole": 1,
+          "body": {
+            "hole": 1,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.719141,
+                "lng": -69.979274
+              },
+              "front": {
+                "lat": 41.719043,
+                "lng": -69.979324
+              },
+              "back": {
+                "lat": 41.719234,
+                "lng": -69.979213
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/705953053; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 2,
+          "body": {
+            "hole": 2,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.718409,
+                "lng": -69.975405
+              },
+              "front": {
+                "lat": 41.718441,
+                "lng": -69.975575
+              },
+              "back": {
+                "lat": 41.718415,
+                "lng": -69.97523
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/715781728; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 3,
+          "body": {
+            "hole": 3,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.718666,
+                "lng": -69.971758
+              },
+              "front": {
+                "lat": 41.718664,
+                "lng": -69.971962
+              },
+              "back": {
+                "lat": 41.718705,
+                "lng": -69.971555
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/677768325; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 4,
+          "body": {
+            "hole": 4,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.719705,
+                "lng": -69.973016
+              },
+              "front": {
+                "lat": 41.719647,
+                "lng": -69.972928
+              },
+              "back": {
+                "lat": 41.719795,
+                "lng": -69.973115
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/677775505; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 5,
+          "body": {
+            "hole": 5,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.719598,
+                "lng": -69.978652
+              },
+              "front": {
+                "lat": 41.719506,
+                "lng": -69.978502
+              },
+              "back": {
+                "lat": 41.719611,
+                "lng": -69.978803
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/677780396; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 6,
+          "body": {
+            "hole": 6,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.720243,
+                "lng": -69.97368
+              },
+              "front": {
+                "lat": 41.72024,
+                "lng": -69.973845
+              },
+              "back": {
+                "lat": 41.720212,
+                "lng": -69.973514
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/719033485; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 7,
+          "body": {
+            "hole": 7,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.720683,
+                "lng": -69.975672
+              },
+              "front": {
+                "lat": 41.720643,
+                "lng": -69.975462
+              },
+              "back": {
+                "lat": 41.720701,
+                "lng": -69.975881
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/677784690; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 8,
+          "body": {
+            "hole": 8,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.71995,
+                "lng": -69.979021
+              },
+              "front": {
+                "lat": 41.720038,
+                "lng": -69.9789
+              },
+              "back": {
+                "lat": 41.71987,
+                "lng": -69.979174
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/677785232; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 9,
+          "body": {
+            "hole": 9,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.71789,
+                "lng": -69.982545
+              },
+              "front": {
+                "lat": 41.717975,
+                "lng": -69.982455
+              },
+              "back": {
+                "lat": 41.717802,
+                "lng": -69.982628
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/718617223; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 10,
+          "body": {
+            "hole": 10,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.715523,
+                "lng": -69.983225
+              },
+              "front": {
+                "lat": 41.715653,
+                "lng": -69.983188
+              },
+              "back": {
+                "lat": 41.715393,
+                "lng": -69.983234
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/678005765; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 11,
+          "body": {
+            "hole": 11,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.713138,
+                "lng": -69.987561
+              },
+              "front": {
+                "lat": 41.713225,
+                "lng": -69.987536
+              },
+              "back": {
+                "lat": 41.713062,
+                "lng": -69.987669
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/678032222; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 12,
+          "body": {
+            "hole": 12,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.711537,
+                "lng": -69.989301
+              },
+              "front": {
+                "lat": 41.711593,
+                "lng": -69.989159
+              },
+              "back": {
+                "lat": 41.711469,
+                "lng": -69.989445
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/678032810; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 13,
+          "body": {
+            "hole": 13,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.711515,
+                "lng": -69.992639
+              },
+              "front": {
+                "lat": 41.711515,
+                "lng": -69.992479
+              },
+              "back": {
+                "lat": 41.711566,
+                "lng": -69.992789
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/678034640; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 14,
+          "body": {
+            "hole": 14,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.71375,
+                "lng": -69.990126
+              },
+              "front": {
+                "lat": 41.713649,
+                "lng": -69.990223
+              },
+              "back": {
+                "lat": 41.713863,
+                "lng": -69.990043
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/678036670; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 15,
+          "body": {
+            "hole": 15,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.714488,
+                "lng": -69.989633
+              },
+              "front": {
+                "lat": 41.714396,
+                "lng": -69.989759
+              },
+              "back": {
+                "lat": 41.714546,
+                "lng": -69.989492
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/678037800; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 16,
+          "body": {
+            "hole": 16,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.711696,
+                "lng": -69.991388
+              },
+              "front": {
+                "lat": 41.711779,
+                "lng": -69.99129
+              },
+              "back": {
+                "lat": 41.71161,
+                "lng": -69.991473
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/678037807; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 17,
+          "body": {
+            "hole": 17,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.714807,
+                "lng": -69.98724
+              },
+              "front": {
+                "lat": 41.714695,
+                "lng": -69.987291
+              },
+              "back": {
+                "lat": 41.714919,
+                "lng": -69.987186
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/678037816; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 18,
+          "body": {
+            "hole": 18,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 41.717593,
+                "lng": -69.983501
+              },
+              "front": {
+                "lat": 41.717528,
+                "lng": -69.983631
+              },
+              "back": {
+                "lat": 41.717692,
+                "lng": -69.983373
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/678044406; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "Brookline Golf Course",
+      "holes": [
+        {
+          "hole": 1,
+          "body": {
+            "hole": 1,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 42.31356,
+                "lng": -71.163484
+              },
+              "front": {
+                "lat": 42.313494,
+                "lng": -71.163337
+              },
+              "back": {
+                "lat": 42.313596,
+                "lng": -71.163617
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/1106620547; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 2,
+          "body": {
+            "hole": 2,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 42.312858,
+                "lng": -71.16
+              },
+              "front": {
+                "lat": 42.312925,
+                "lng": -71.160169
+              },
+              "back": {
+                "lat": 42.312793,
+                "lng": -71.15984
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/1106619024; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 3,
+          "body": {
+            "hole": 3,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 42.31228,
+                "lng": -71.157856
+              },
+              "front": {
+                "lat": 42.312331,
+                "lng": -71.158009
+              },
+              "back": {
+                "lat": 42.312257,
+                "lng": -71.157693
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/1106613763; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 4,
+          "body": {
+            "hole": 4,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 42.31377,
+                "lng": -71.160281
+              },
+              "front": {
+                "lat": 42.313695,
+                "lng": -71.160143
+              },
+              "back": {
+                "lat": 42.313881,
+                "lng": -71.16043
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/1106619019; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 5,
+          "body": {
+            "hole": 5,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 42.31535,
+                "lng": -71.161097
+              },
+              "front": {
+                "lat": 42.315231,
+                "lng": -71.161021
+              },
+              "back": {
+                "lat": 42.315467,
+                "lng": -71.161215
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/1106613758; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 6,
+          "body": {
+            "hole": 6,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 42.31272,
+                "lng": -71.155417
+              },
+              "front": {
+                "lat": 42.312728,
+                "lng": -71.15557
+              },
+              "back": {
+                "lat": 42.312728,
+                "lng": -71.155266
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/1106609734; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 7,
+          "body": {
+            "hole": 7,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 42.310241,
+                "lng": -71.15329
+              },
+              "front": {
+                "lat": 42.310335,
+                "lng": -71.153452
+              },
+              "back": {
+                "lat": 42.310166,
+                "lng": -71.153121
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/1106588135; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 8,
+          "body": {
+            "hole": 8,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 42.312246,
+                "lng": -71.155159
+              },
+              "front": {
+                "lat": 42.312123,
+                "lng": -71.155107
+              },
+              "back": {
+                "lat": 42.31237,
+                "lng": -71.155181
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/1106588130; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 9,
+          "body": {
+            "hole": 9,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 42.310284,
+                "lng": -71.158924
+              },
+              "front": {
+                "lat": 42.310445,
+                "lng": -71.158856
+              },
+              "back": {
+                "lat": 42.310125,
+                "lng": -71.159027
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/1106581039; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 10,
+          "body": {
+            "hole": 10,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 42.311987,
+                "lng": -71.155975
+              },
+              "front": {
+                "lat": 42.31188,
+                "lng": -71.156032
+              },
+              "back": {
+                "lat": 42.312092,
+                "lng": -71.155932
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/1106581034; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 11,
+          "body": {
+            "hole": 11,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 42.310204,
+                "lng": -71.15658
+              },
+              "front": {
+                "lat": 42.310298,
+                "lng": -71.156508
+              },
+              "back": {
+                "lat": 42.310125,
+                "lng": -71.156655
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/1106592530; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 12,
+          "body": {
+            "hole": 12,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 42.309888,
+                "lng": -71.15787
+              },
+              "front": {
+                "lat": 42.309857,
+                "lng": -71.157714
+              },
+              "back": {
+                "lat": 42.309925,
+                "lng": -71.158026
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/1106592538; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 13,
+          "body": {
+            "hole": 13,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 42.308444,
+                "lng": -71.154083
+              },
+              "front": {
+                "lat": 42.30847,
+                "lng": -71.154303
+              },
+              "back": {
+                "lat": 42.308399,
+                "lng": -71.153867
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/1106598140; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 14,
+          "body": {
+            "hole": 14,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 42.30842,
+                "lng": -71.149561
+              },
+              "front": {
+                "lat": 42.308473,
+                "lng": -71.149788
+              },
+              "back": {
+                "lat": 42.308346,
+                "lng": -71.149338
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/1106598147; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 15,
+          "body": {
+            "hole": 15,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 42.310063,
+                "lng": -71.15587
+              },
+              "front": {
+                "lat": 42.310001,
+                "lng": -71.155686
+              },
+              "back": {
+                "lat": 42.310085,
+                "lng": -71.156081
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/1106601794; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 16,
+          "body": {
+            "hole": 16,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 42.308761,
+                "lng": -71.153379
+              },
+              "front": {
+                "lat": 42.308826,
+                "lng": -71.153555
+              },
+              "back": {
+                "lat": 42.30872,
+                "lng": -71.15319
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/1106601798; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 17,
+          "body": {
+            "hole": 17,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 42.307933,
+                "lng": -71.155304
+              },
+              "front": {
+                "lat": 42.30792,
+                "lng": -71.155125
+              },
+              "back": {
+                "lat": 42.307945,
+                "lng": -71.155482
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/1106603052; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        },
+        {
+          "hole": 18,
+          "body": {
+            "hole": 18,
+            "tees": {},
+            "green": {
+              "center": {
+                "lat": 42.309621,
+                "lng": -71.159691
+              },
+              "front": {
+                "lat": 42.309555,
+                "lng": -71.159521
+              },
+              "back": {
+                "lat": 42.30971,
+                "lng": -71.159857
+              },
+              "outline": null
+            },
+            "fairway": null,
+            "hazards": []
+          },
+          "provenance": {
+            "source": "import",
+            "reference": "OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/way/1106609725; center from bounds; front/back from approach axis; 2026-12-13",
+            "task": null
+          }
+        }
+      ]
+    }
+  ]
+}

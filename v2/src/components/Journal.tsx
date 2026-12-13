@@ -40,12 +40,13 @@ export function NoteSheet({ r, hole, note, onSave, onClose }: { r: Round; hole: 
   const save = async () => {
     setBusy(true);
     const at = nowIso();
-    if (await onSave({ id: note?.id ?? newId(), roundId: r.id, holeId, text: cleanNote(text), createdAt: note?.createdAt ?? at, updatedAt: at })) onClose();
+    if (await onSave({ id: note?.id ?? newId(), roundId: r.id, holeId, text: cleanNote(text), createdAt: note?.createdAt ?? at, updatedAt: at, ...(note?.location ? { location: note.location } : {}) })) onClose();
     else setBusy(false);
   };
   return (
     <Sheet title={note ? 'Edit note' : 'Note'} onClose={onClose}>
       {!note && hole && <Seg label="Note for" value={scope} onChange={setScope} options={[['hole', `Hole ${hole.number}`], ['round', 'The round']]} />}
+      {note?.location&&<p className="small muted">GPS recorded · accuracy about {Math.round(note.location.accuracyM)} m</p>}
       <label className="field"><span>For {label}. Only you can read it.</span>
         <textarea rows={5} value={text} maxLength={NOTE_MAX} onChange={(e) => setText(e.target.value)} placeholder="What happened, what to remember next time" />
       </label>

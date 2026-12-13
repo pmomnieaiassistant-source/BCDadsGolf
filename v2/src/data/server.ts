@@ -346,7 +346,9 @@ export function toCall(roundId: string, c: SyncCommand): [string, Record<string,
     case 'addGame': return ['add_game', { p_round: roundId, p_game: c.gameId, p_format: c.formatId, p_ruleset: formatById(c.formatId)?.rulesetVersion ?? c.formatId, p_settings: c.settings ?? {}, p_players: c.playerIds, p_holes: c.holeIds ?? null, p_request: c.requestId }];
     case 'gameEvent': return ['add_game_event', { p_round: roundId, p_game: c.gameId, p_event: c.event, p_request: c.requestId }];
     case 'status': return ['set_round_status', { p_round: roundId, p_status: c.status, p_request: c.requestId }];
-    case 'note': return ['save_journal_note', { p_id: c.note.id, p_round: roundId, p_hole: c.note.holeId, p_body: c.note.text }];
+    case 'note': return c.note.location && c.note.text.trim()
+      ? ['save_journal_note_location', { p_id: c.note.id, p_round: roundId, p_hole: c.note.holeId, p_body: c.note.text, p_location: c.note.location }]
+      : ['save_journal_note', { p_id: c.note.id, p_round: roundId, p_hole: c.note.holeId, p_body: c.note.text }];
   }
 }
 

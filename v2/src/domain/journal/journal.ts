@@ -3,7 +3,9 @@
 // flagged feature; these notes change nothing on the card.
 export const NOTE_MAX = 2000;
 
-export interface JournalNote { id: string; roundId: string; holeId: string | null; text: string; createdAt: string; updatedAt: string }
+export interface NoteLocation { lat: number; lng: number; accuracyM: number; capturedAt: string }
+
+export interface JournalNote { id: string; roundId: string; holeId: string | null; text: string; createdAt: string; updatedAt: string; location?: NoteLocation | null }
 
 /** Plain text only: control characters out (line breaks kept), at most two blank lines in a row, capped. */
 export function cleanNote(s: string): string {
@@ -14,7 +16,7 @@ export function upsertNote(list: readonly JournalNote[], n: JournalNote): Journa
   const text = cleanNote(n.text);
   if (!text) return list.filter((x) => x.id !== n.id); // emptying a note removes it
   const old = list.find((x) => x.id === n.id);
-  const next = { ...n, text, createdAt: old?.createdAt ?? n.createdAt };
+  const next = { ...n, text, createdAt: old?.createdAt ?? n.createdAt, ...(old?.location ? { location: old.location } : {}) };
   return old ? list.map((x) => (x.id === n.id ? next : x)) : [...list, next];
 }
 

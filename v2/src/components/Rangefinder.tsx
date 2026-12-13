@@ -1,16 +1,18 @@
-// Yards to the green on the Hole screen. The phone's position is read once, when the golfer taps, and used only on this
-// screen: it is not stored, not sent to the server and not given to the AI. No tracking between taps.
-// Shown only on holes whose green points a club admin has accepted (and only while the server switch course_intel is on).
-import { useEffect, useRef, useState } from 'react';
+// Yards to the middle of the green on the Hole screen, kept up to date while you walk (Paul, 2026-12-13: continuous GPS
+// while the Hole screen is open). The phone's position is followed only while this screen is open and in front of you:
+// it stops when you leave the Hole screen, switch apps or lock the phone, and starts again when you come back. The
+// position is used on this screen only: never stored, never sent to the server, never given to the AI.
+// Shown only on holes whose green a club admin has accepted (and only while the server switch course_intel is on).
+import { useEffect, useState } from 'react';
 import { useApi } from '../app/backend';
 import { courseIdForLayout, fixAge, greenFor, rangeReading, RANGE_STALE_MS, type CourseGeometryView, type Fix } from '../domain/courses/rangefinder';
 import type { Round } from '../domain/round/round';
 
-type State = { kind: 'idle' } | { kind: 'locating' } | { kind: 'fix'; fix: Fix } | { kind: 'error'; text: string };
+type State = { kind: 'locating' } | { kind: 'fix'; fix: Fix } | { kind: 'error'; text: string; code: number };
 
 const why = (code: number) => code === 1
   ? 'Location is off for The Press. Allow it in your phone’s settings to see yardages.'
-  : code === 3 ? 'No GPS fix yet. Try again in a moment, away from trees.' : 'Your position is not available right now.';
+  : code === 3 ? 'No GPS fix yet. Still trying…' : 'Your position is not available right now.';
 
 export function Rangefinder({ r, holeNumber }: { r: Round; holeNumber: number }) {
   const { api } = useApi();
@@ -25,54 +27,58 @@ export function Rangefinder({ r, holeNumber }: { r: Round; holeNumber: number })
     return () => { live = false; };
   }, [api, r.layout.layoutId]);
 
-  const [state, setState] = useState<State>({ kind: 'idle' });
-  const ask = useRef(0);
-  useEffect(() => { ask.current++; setState({ kind: 'idle' }); }, [holeNumber]);
+  const g = greenFor(view, holeNumber);
+  const hasGreen = !!g;
+  const [state, setState] = useState<State>({ kind: 'locating' });
+  const [attempt, setAttempt] = useState(0);
+  // Follow the position only while a hole with a known green is on screen and the app is in front.
+  useEffect(() => {
+    if (!hasGreen) return;
+    const geo = typeof navigator !== 'undefined' ? navigator.geolocation : undefined;
+    if (!geo) { setState({ kind: 'error', text: 'This phone cannot share its position.', code: 2 }); return; }
+    let watch: number | null = null;
+    const stop = () => { if (watch !== null) geo.clearWatch(watch); watch = null; };
+    const start = () => {
+      if (watch !== null || document.visibilityState !== 'visible') return;
+      try {
+        watch = geo.watchPosition(
+          (p) => setState({ kind: 'fix', fix: { lat: p.coords.latitude, lng: p.coords.longitude, accuracyM: p.coords.accuracy, at: Date.now() } }),
+          (e) => { setState((s) => (s.kind === 'fix' && e.code !== 1 ? s : { kind: 'error', text: why(e.code), code: e.code })); if (e.code === 1) stop(); },
+          { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 },
+        );
+      } catch { setState({ kind: 'error', text: why(2), code: 2 }); }
+    };
+    const seen = () => (document.visibilityState === 'visible' ? start() : stop());
+    start();
+    document.addEventListener('visibilitychange', seen);
+    return () => { document.removeEventListener('visibilitychange', seen); stop(); };
+  }, [hasGreen, attempt]);
+
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (state.kind !== 'fix') return;
-    setNow(Date.now());
+    if (!hasGreen) return;
     const t = setInterval(() => setNow(Date.now()), 5000);
     return () => clearInterval(t);
-  }, [state]);
+  }, [hasGreen]);
 
-  const g = greenFor(view, holeNumber);
   if (!g) return null;
-
-  const locate = () => {
-    const geo = typeof navigator !== 'undefined' ? navigator.geolocation : undefined;
-    if (!geo) { setState({ kind: 'error', text: 'This phone cannot share its position.' }); return; }
-    const mine = ++ask.current;
-    setState({ kind: 'locating' });
-    try {
-      geo.getCurrentPosition(
-        (p) => { if (ask.current === mine) setState({ kind: 'fix', fix: { lat: p.coords.latitude, lng: p.coords.longitude, accuracyM: p.coords.accuracy, at: Date.now() } }); },
-        (e) => { if (ask.current === mine) setState({ kind: 'error', text: why(e.code) }); },
-        { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 },
-      );
-    } catch { setState({ kind: 'error', text: why(2) }); }
-  };
-
   const reading = state.kind === 'fix' ? rangeReading(state.fix, g) : null;
   const stale = state.kind === 'fix' && now - state.fix.at > RANGE_STALE_MS;
   return (
     <section className={`range${stale ? ' stale' : ''}`} aria-label="Yards to the green">
       {reading?.kind === 'yards' && <>
-        <div className="range-yds num" role="status">
+        <div className="range-yds num">
           <span><small>Front</small>{reading.yards.front ?? '–'}</span>
-          <span className="mid" aria-label={`Center of the green: ${reading.yards.center} yards`}><small>Center</small>{reading.yards.center}</span>
+          <span className="mid" aria-label={`Middle of the green: ${reading.yards.center} yards`}><small>Middle</small>{reading.yards.center}</span>
           <span><small>Back</small>{reading.yards.back ?? '–'}</span>
         </div>
+        <p className="small muted range-note">Middle of green, not the pin · GPS ±{reading.accuracyYd} yd{stale && state.kind === 'fix' ? ` · last update ${fixAge(state.fix.at, now)}` : ''}</p>
       </>}
-      {reading?.kind === 'rough' && <p className="small" role="status">{Number.isFinite(reading.accuracyYd) ? `GPS is too rough here (±${reading.accuracyYd} yd) to give a yardage.` : 'GPS did not say how accurate it is, so no yardage.'} Try again in a moment.</p>}
-      {reading?.kind === 'far' && <p className="small" role="status">You are {reading.yards.toLocaleString()} yards from this green. Is this the hole you are on?</p>}
-      {state.kind === 'error' && <p className="small problem" role="alert">{state.text}</p>}
-      <div className="range-foot">
-        {reading?.kind === 'yards' && state.kind === 'fix' && <p className="small muted">Middle of green, not the pin · GPS ±{reading.accuracyYd} yd · {fixAge(state.fix.at, now)}</p>}
-        <button type="button" className="btn quiet range-btn" disabled={state.kind === 'locating'} onClick={locate}>
-          {state.kind === 'locating' ? 'Finding you…' : state.kind === 'fix' ? 'Update yards' : 'Yards to green'}
-        </button>
-      </div>
+      {state.kind === 'locating' && <p className="small muted" role="status">Finding you for yardages…</p>}
+      {reading?.kind === 'rough' && <p className="small muted" role="status">{Number.isFinite(reading.accuracyYd) ? `Waiting for a better GPS fix (±${reading.accuracyYd} yd now)…` : 'Waiting for a GPS fix…'}</p>}
+      {reading?.kind === 'far' && <p className="small muted" role="status">{reading.yards.toLocaleString()} yards to this green. Is this the hole you are on?</p>}
+      {state.kind === 'error' && <div className="range-foot"><p className="small problem" role="alert">{state.text}</p>
+        {state.code === 1 && <button type="button" className="btn quiet range-btn" onClick={() => { setState({ kind: 'locating' }); setAttempt((n) => n + 1); }}>Try again</button>}</div>}
     </section>
   );
 }

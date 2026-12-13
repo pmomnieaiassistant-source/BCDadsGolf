@@ -459,7 +459,7 @@ Owner clarified that the visual adjustment should be minimal: slightly larger ho
 Native branch build was installed while production web still sent only the signed-in golfer, so the card showed You instead of the group. This PR supplies the full roster when deployed. Native follow-up increases lock-screen score numbers and hit-area height, separates full-width Skip and Save buttons, and shows two golfers per page rather than four tiny rows. The web browser test previously failed because it checked scrolling before React rendered the new hole; the scroll region is now keyed by hole and the test waits for the rendered hole. Native and web checks and release approvals pending; actual device height and touch behavior still need verification.
 
 
-### Voice-note GPS (2026-12-13; branch, not live)
+### Voice-note GPS (2026-12-13; live: database change applied and #119 merged on Paul's yes)
 One high-accuracy GPS request at microphone tap, in parallel with recording; first successfully transcribed clip owns the location. Fresh fixes within five seconds and 100 m reported accuracy only. No tracking between notes, no GPS requirement to save. The optional location is private and travels with the existing offline note queue. Original position survives edits; removing a note removes its position. Added a backwards-compatible writer-only RPC and tests. Apply the new migration before deploying the web code, with owner's separate approval. Actual iPhone permission/accuracy and CI still need verification. Green yardages and club/shot inference are separate follow-up work.
 
 ### Pilot green coordinates (2026-12-13)

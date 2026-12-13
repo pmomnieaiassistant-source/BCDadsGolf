@@ -277,6 +277,14 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.goto('' + (process.env.PRESS_URL || 'http://localhost:5181/') + '#/play');
   await p.waitForTimeout(300);
   console.log('play:', (await p.locator('main').innerText()).replace(/\n/g, ' | '));
+  // Play again: the same course, tees, golfers and games as the round just finished.
+  await p.getByRole('link',{name:/^Play again: Harbor Links with Gus/}).click();
+  await p.getByRole('button',{name:/^Course Harbor Links/}).waitFor();
+  await p.getByRole('button',{name:/^Tees White/}).waitFor();
+  await p.getByRole('button',{name:'Manage player Gus'}).waitFor();
+  for(const g of ['Match play','Skins','Snake'])await p.getByRole('button',{name:new RegExp('^'+g)}).first().waitFor();
+  await p.screenshot({ path: `${S}/7-play-again.png`, fullPage: true });
+  await p.getByRole('button',{name:'Discard',exact:true}).click();
   const w = await p.evaluate(() => document.documentElement.scrollWidth);
   console.log('scrollWidth', w, 'errors', errs);
   // The overview stays stationary; a foursome scrolls only inside the player region.

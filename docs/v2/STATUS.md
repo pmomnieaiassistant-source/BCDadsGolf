@@ -461,3 +461,6 @@ Native branch build was installed while production web still sent only the signe
 
 ### Voice-note GPS (2026-12-13; branch, not live)
 One high-accuracy GPS request at microphone tap, in parallel with recording; first successfully transcribed clip owns the location. Fresh fixes within five seconds and 100 m reported accuracy only. No tracking between notes, no GPS requirement to save. The optional location is private and travels with the existing offline note queue. Original position survives edits; removing a note removes its position. Added a backwards-compatible writer-only RPC and tests. Apply the new migration before deploying the web code, with owner's separate approval. Actual iPhone permission/accuracy and CI still need verification. Green yardages and club/shot inference are separate follow-up work.
+
+### Pilot green coordinates (2026-12-13)
+OpenStreetMap-derived front/center/back points for 45 holes in Chatham Seaside Links, Eastward Ho! and Brookline Golf Course (Putterham) in `data/course-geometry/ma-pilot.json`. Matched numbered routes to distinct greens and checked the existing production geometry validator read-only. Data staged, not accepted or enabled in production. No surveyed pin or tee locations; review and approved import still required.

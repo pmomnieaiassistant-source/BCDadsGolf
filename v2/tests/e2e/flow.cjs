@@ -9,7 +9,7 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.addInitScript(()=>{
     Object.defineProperty(navigator,'permissions',{configurable:true,value:{query:async()=>({state:'prompt'})}});
     window.__nearbyRequests=0;
-    Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(success){window.__nearbyRequests++;success({coords:{latitude:41.685,longitude:-69.953}});}}});
+    Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(success){if(window.__fix){success(window.__fix);return;}window.__nearbyRequests++;success({coords:{latitude:41.685,longitude:-69.953}});}}});
   });
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
@@ -127,6 +127,16 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await putts2.click();
   for(let i=0;i<100&&(await putts2.getAttribute('aria-pressed'))!=='true';i++)await p.waitForTimeout(50);
   if(await putts2.getAttribute('aria-pressed')!=='true')throw Error('Hole 1 putts not saved');
+  // Yards to the green: made-up greens on the sample course (holes 1-3), a simulated position, one tap.
+  // Hand-worked: 0.0014 degrees of latitude = 155.7 m = 170 yd; front 0.00128 = 156 yd; back 0.00152 = 185 yd.
+  await p.evaluate(()=>{window.__fix={coords:{latitude:40,longitude:-70.5,accuracy:5},timestamp:Date.now()};});
+  const range=p.getByRole('region',{name:'Yards to the green'});
+  await range.getByRole('button',{name:'Yards to green',exact:true}).click();
+  await range.getByLabel('Center of the green: 170 yards').waitFor();
+  const rangeText=await range.innerText();
+  if(!/156/.test(rangeText)||!/185/.test(rangeText)||!/not the pin/.test(rangeText)||!/±5 yd/.test(rangeText))throw Error('Yardage card wrong: '+rangeText);
+  await range.getByRole('button',{name:'Update yards',exact:true}).waitFor();
+  await p.screenshot({ path: `${S}/2b-yards.png` });
   const player=you.locator('xpath=..');
   const detail=p.getByRole('dialog',{name:'Detailed Score',exact:true});
   for(const entry of ['More','Putts, open detailed score','Score, open detailed score']){
@@ -259,6 +269,7 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.getByRole('button',{name:/^Snake hole 6:/}).waitFor();
   await p.getByRole('link',{name:'Hole',exact:true}).click();
   await p.locator('.holeno[aria-label="Hole 7"]').waitFor();
+  if(await p.getByRole('region',{name:'Yards to the green'}).count())throw Error('Yardages shown on a hole with no accepted green');
   await p.getByRole('button',{name:'Hole 8 ›',exact:true}).click();
   await p.waitForURL(/\/hole\/8$/);
   await p.getByRole('link',{name:'Card',exact:true}).click();

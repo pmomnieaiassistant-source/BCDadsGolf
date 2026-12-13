@@ -7,6 +7,7 @@ import { startRound as buildRound, RoundError, type Round, type RoundDraft } fro
 import type { Course, Me, NewCourseCard, PressBackend, RoundCommand, RoundListItem, SyncState } from './backend';
 import type { ImportDraft, ImportedRound, IndexEntry } from '../domain/history/history';
 import { upsertNote, type JournalNote } from '../domain/journal/journal';
+import type { CourseGeometryView } from '../domain/courses/rangefinder';
 import { feedItem, orderFeed, type FeedItem } from '../domain/feed/feed';
 import type { KV } from './kv';
 import type { PastRound } from '../domain/ghost/ghost';
@@ -175,6 +176,15 @@ export class ServerBackend implements PressBackend {
   }
 
   /** Notes are written on the course, often with no signal: kept on the phone and sent with the round's other changes. */
+  /** Accepted greens only ('waiting' proposals are left behind). Switched off, not found or never loaded: null. */
+  async greens(courseId: string): Promise<CourseGeometryView | null> {
+    try {
+      return await this.cached(`greens:${courseId}`, async () => {
+        const v = await this.rpc.call<CourseGeometryView>('course_geometry_view', { p_course: courseId });
+        return { courseId: v.courseId, holes: v.holes.map((h) => ({ hole: h.hole, body: h.body })) };
+      });
+    } catch { return null; }
+  }
   async journal(roundId: string): Promise<JournalNote[]> {
     const key = `journal:${roundId}`;
     if ((await this.outbox.pending()).some((q) => q.roundId === roundId && q.command.type === 'note')) return JSON.parse((await this.kv.get(key)) ?? '[]') as JournalNote[];

@@ -11,7 +11,7 @@ const shot = (seq: number, over: Partial<ShotRecord> = {}): ShotRecord => ({
 describe('shot records (contract only)', () => {
   it('location collection is off', () => expect(LOCATION_COLLECTION).toBe(false));
 
-  it('only the course selector may request a one-time location; tracking remains forbidden', () => {
+  it('only the course selector and the tap-to-measure yardage may request a one-time location; tracking remains forbidden', () => {
     const files: string[] = [];
     const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|tsx|js)$/.test(f)) files.push(p); } };
     walk(join(__dirname, '../../src'));
@@ -20,7 +20,13 @@ describe('shot records (contract only)', () => {
     // Owner requested a one-time nearby-course lookup, not GPS shot tracking.
     // Keep the prohibition for every other client and server file and all continuous tracking.
     const courseSelector = join(__dirname, '../../src/components/CourseSelector.tsx');
-    expect(reads).toEqual([courseSelector]);
+    // Yards to the green: one reading per tap on the Hole screen, used on screen only (never stored or sent).
+    const rangefinder = join(__dirname, '../../src/components/Rangefinder.tsx');
+    expect(reads.sort()).toEqual([courseSelector, rangefinder].sort());
+    const range = readFileSync(rangefinder, 'utf8');
+    expect(range.match(/getCurrentPosition\s*\(/g)).toHaveLength(1);
+    expect(range).not.toMatch(/watchPosition|localStorage|sessionStorage|indexedDB|\.kv\.|api\.(save|command|start)|fetch\(/);
+    expect(range).toContain('onClick={locate}');
     const source = readFileSync(courseSelector, 'utf8');
     expect(source.match(/getCurrentPosition\s*\(/g)).toHaveLength(1);
     expect(source).not.toMatch(/watchPosition/);

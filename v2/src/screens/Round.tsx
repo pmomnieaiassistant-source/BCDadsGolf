@@ -20,6 +20,7 @@ import { markOf, toParText } from '../domain/golf/scores';
 import type { HoleScore, HoleSpec } from '../domain/golf/types';
 import { finishReview, gameResult, ghostGross, nextHole, participantSummary, requiresPutts, type Participant, type Round } from '../domain/round/round';
 import { ghostLabel } from '../domain/ghost/ghost';
+import { Rangefinder } from '../components/Rangefinder';
 import { NoteFab, NotesTab, PrivateJournalRow, PrivateRoundReview } from '../components/Journal';
 import { SyncBar } from '../components/SyncBar';
 import { ScanCard } from '../components/ScanCard';
@@ -195,6 +196,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
           {hole.yards ? <div><b>Yds</b>{hole.yards}</div> : null}
         </div>
       </div>
+      {live&&isPlayer(r,meId)&&<Rangefinder r={r} holeNumber={hole.number} />}
       <div className="holenav live-hole-nav">
         <button className="btn quiet" disabled={locked||idx===0} onClick={()=>goHole(r.holes[idx-1])}>‹ Hole {r.holes[idx-1]?.number??''}</button>
         <button className="btn primary" disabled={locked} onClick={()=>void advance()}>{idx<r.holes.length-1?`Hole ${r.holes[idx+1]!.number} ›`:'Finish'}</button>

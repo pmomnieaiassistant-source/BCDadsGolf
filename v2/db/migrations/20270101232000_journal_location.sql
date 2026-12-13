@@ -16,7 +16,28 @@ begin
     or (p_location->>'lat')::numeric not between -90 and 90
     or (p_location->>'lng')::numeric not between -180 and 180
     or (p_location->>'accuracyM')::numeric not between 0 and 100
-    or (p_location->>'capturedAt') !~ '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$'
+    or (p_location->>'capturedAt') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,3})?Z
+  then raise exception 'Invalid note location.' using errcode = '22023'; end if;
+  captured := (p_location->>'capturedAt')::timestamptz;
+  loc := jsonb_build_object('lat',p_location->'lat','lng',p_location->'lng','accuracyM',p_location->'accuracyM','capturedAt',p_location->>'capturedAt');
+  -- Reuse the existing round membership, note ownership, hole and body checks.
+  perform press.save_journal_note(p_id,p_round,p_hole,p_body);
+  update press.journal_notes set location = coalesce(location,loc)
+    where id = p_id and member_id = m.id and round_id = p_round;
+end $$;
+
+revoke all on function press.save_journal_note_location(uuid,uuid,text,text,jsonb) from public;
+grant execute on function press.save_journal_note_location(uuid,uuid,text,text,jsonb) to authenticated;
+
+create or replace function press.my_journal(p_round uuid) returns jsonb
+language sql stable security definer set search_path = press, pg_temp as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'roundId', n.round_id, 'holeId', n.hole_id, 'text', n.body, 'createdAt', n.created_at, 'updatedAt', n.updated_at, 'location', n.location)
+    order by n.created_at), '[]')
+  from press.journal_notes n where n.member_id = (press.require_member()).id and n.round_id = p_round
+$$;
+
+
+
   then raise exception 'Invalid note location.' using errcode = '22023'; end if;
   captured := (p_location->>'capturedAt')::timestamptz;
   loc := jsonb_build_object('lat',p_location->'lat','lng',p_location->'lng','accuracyM',p_location->'accuracyM','capturedAt',p_location->>'capturedAt');

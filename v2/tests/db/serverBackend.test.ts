@@ -206,7 +206,7 @@ describe.skipIf(!hasPg)('ServerBackend on the real schema', () => {
     expect((await bob.journal(R))[0]?.location).toEqual(location);
     net.up = true;
     await bob.sync();
-    expect((await bob.syncState()).pending).toBe(0);
+    expect(await bob.syncState()).toMatchObject({pending:0});
     expect((await new ServerBackend(shim(BOB), new MemoryKV()).journal(R)).map((n) => n.text)).toEqual(['Three-putt from the fringe.']);
     expect((await new ServerBackend(shim(BOB), new MemoryKV()).journal(R))[0]?.location).toEqual(location);
     expect(await olive.journal(R)).toEqual([]);

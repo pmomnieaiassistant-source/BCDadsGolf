@@ -199,13 +199,22 @@ describe.skipIf(!hasPg)('ServerBackend on the real schema', () => {
     await olive.startRound(await draft(olive, R, { visibility: 'club' }));
     // Bob writes a note with no signal; it shows at once and is sent when the signal comes back.
     net.up = false;
-    const note = { id: '40000000-0000-4000-8000-000000000001', roundId: R, holeId: 'h1', text: 'Three-putt from the fringe.', createdAt: '2026-06-01T10:00:00Z', updatedAt: '2026-06-01T10:00:00Z' };
+    const location = { lat: 41.7, lng: -69.98, accuracyM: 7, capturedAt: '2026-06-01T10:00:00.000Z' };
+    const note = { id: '40000000-0000-4000-8000-000000000001', roundId: R, holeId: 'h1', text: 'Three-putt from the fringe.', createdAt: '2026-06-01T10:00:00Z', updatedAt: '2026-06-01T10:00:00Z', location };
     expect(await bob.saveNote(note)).toHaveLength(1);
     expect(await bob.journal(R)).toHaveLength(1);
+    expect((await bob.journal(R))[0]?.location).toEqual(location);
     net.up = true;
     await bob.sync();
     expect((await bob.syncState()).pending).toBe(0);
     expect((await new ServerBackend(shim(BOB), new MemoryKV()).journal(R)).map((n) => n.text)).toEqual(['Three-putt from the fringe.']);
+    expect((await new ServerBackend(shim(BOB), new MemoryKV()).journal(R))[0]?.location).toEqual(location);
+    expect(await olive.journal(R)).toEqual([]);
+    // Old clients and text edits do not relocate an existing note.
+    await shim(BOB).call('save_journal_note', { p_id: note.id, p_round: R, p_hole: 'h1', p_body: 'Edited note' });
+    expect((await new ServerBackend(shim(BOB), new MemoryKV()).journal(R))[0]?.location).toEqual(location);
+    await expect(shim(OLIVE).call('save_journal_note_location', { p_id: note.id, p_round: R, p_hole: 'h1', p_body: 'Not mine', p_location: location })).rejects.toThrow();
+    await expect(shim(BOB).call('save_journal_note_location', { p_id: note.id, p_round: R, p_hole: 'h1', p_body: 'Bad fix', p_location: { ...location, lat: 91 } })).rejects.toThrow();
     expect(await olive.journal(R)).toEqual([]);
 
     const feed = await bob.feed();

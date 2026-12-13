@@ -360,3 +360,7 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
 /* Leaderboard at the top of Games, with a Gross / Net switch. */
 .leader-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .leader-head h3{margin:8px 0}
+
+/* Back / Next at the bottom of the Hole screen, under the thumb, with the note button between them. */
+.live-hole>.hole-bar{flex:0 0 auto;margin:auto 0 0;padding-top:6px;border-top:1px solid var(--rule);align-items:center}
+.live-hole>.hole-bar>.live-note{flex:0 0 auto}

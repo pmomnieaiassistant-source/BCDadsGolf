@@ -196,10 +196,6 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
           {hole.yards ? <div><b>Yds</b>{hole.yards}</div> : null}
         </div>
       </div>
-      <div className="holenav live-hole-nav">
-        <button className="btn quiet" disabled={locked||idx===0} onClick={()=>goHole(r.holes[idx-1])}>‹ Hole {r.holes[idx-1]?.number??''}</button>
-        <button className="btn primary" disabled={locked} onClick={()=>void advance()}>{idx<r.holes.length-1?`Hole ${r.holes[idx+1]!.number} ›`:'Finish'}</button>
-      </div>
       {unresolved && live && r.createdBy === meId && (
         <div className="card" style={{ padding: 10 }}>
           <div className="small">How is hole {hole.number} playing today?</div>
@@ -237,7 +233,12 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
       })}
       {live && missingPuttsHere.length > 0 && <p className="small muted" role="status">🐍 Putts needed: {missingPuttsHere.map(p => p.name).join(', ')}</p>}
       </div>
-      {live&&isPlayer(r,meId)&&<div className="live-tools"><div className="live-note"><NoteFab r={r} hole={hole} /></div></div>}
+      {/* Back and Next sit at the bottom, under the thumb; the note button between them. */}
+      <div className="holenav live-hole-nav hole-bar">
+        <button className="btn quiet" disabled={locked||idx===0} onClick={()=>goHole(r.holes[idx-1])}>‹ Hole {r.holes[idx-1]?.number??''}</button>
+        {live&&isPlayer(r,meId)&&<div className="live-note"><NoteFab r={r} hole={hole} /></div>}
+        <button className="btn primary" disabled={locked} onClick={()=>void advance()}>{idx<r.holes.length-1?`Hole ${r.holes[idx+1]!.number} ›`:'Finish'}</button>
+      </div>
     </div>
   );
 }

@@ -349,3 +349,18 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
   .live-hole-main{overflow:visible;flex:1 0 auto}
   .live-hole,.live-player-scroll{flex:1 0 auto;overflow:visible}
 }
+
+/* Check before finishing: each missing hole is a link straight to it. */
+.finish-missing{display:flex;align-items:flex-start;gap:10px;padding:6px 0;border-bottom:1px solid var(--rule)}
+.finish-missing:last-of-type{border-bottom:0}
+.finish-name{flex:0 0 auto;min-width:64px;font-weight:600;padding-top:6px}
+.finish-chips{display:flex;flex-wrap:wrap;gap:6px}
+.finish-chips .chip{color:var(--green);font-weight:600;min-width:40px;min-height:40px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+
+/* Leaderboard at the top of Games, with a Gross / Net switch. */
+.leader-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.leader-head h3{margin:8px 0}
+
+/* Back / Next at the bottom of the Hole screen, under the thumb, with the note button between them. */
+.live-hole>.hole-bar{flex:0 0 auto;margin:auto 0 0;padding-top:6px;border-top:1px solid var(--rule);align-items:center}
+.live-hole>.hole-bar>.live-note{flex:0 0 auto}

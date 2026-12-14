@@ -237,7 +237,7 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.getByRole('button',{name:'Back 9',exact:true}).click();
   await p.getByRole('button',{name:'Front 9',exact:true}).click();
   await p.screenshot({ path: `${S}/4-card.png`, fullPage: true });
-  await p.getByRole('link', { name: 'Games', exact: true }).click();
+  await p.getByRole('link', { name: 'Competition', exact: true }).click();
   console.log('games:', (await p.locator('details').first().innerText()).replace(/\n/g, ' | '));
   // Snake scoped to the next three holes. A direct score entry must ask for putts.
   await p.getByRole('button',{name:'Add a game',exact:true}).click();
@@ -267,10 +267,34 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   if(await p.getByText(/Next records par/).count())throw Error('Obsolete automatic-par hint');
   const pencilMark=p.locator('.card-pencil-putts').first();
   await pencilMark.waitFor();
-  await p.getByRole('link', { name: 'Standings' }).click();
-  await p.screenshot({ path: `${S}/5-standings.png`, fullPage: true });
-  await p.getByRole('link', { name: 'Finish' }).click();
-  await p.getByRole('button', { name: 'Finish round' }).click();
+  // Standings lives at the top of Competition (once Games): a leaderboard with a Gross / Net switch. No Finish tab while playing.
+  const rnav=p.getByRole('navigation',{name:'Round'});
+  for(const gone of ['Standings','Games','Finish'])if(await rnav.getByRole('link',{name:gone,exact:true}).count())throw Error(gone+' tab still shown');
+  await rnav.getByRole('link', { name: 'Competition', exact: true }).click();
+  const board=p.getByRole('region',{name:'Leaderboard'});
+  await board.getByText('You',{exact:false}).first().waitFor();
+  await board.getByRole('button',{name:'Net',exact:true}).click();
+  await board.getByText(/Net counts handicap strokes/).waitFor();
+  await p.screenshot({ path: `${S}/5-leaderboard.png`, fullPage: true });
+  // The back arrow asks: Pause / Finish / Delete. Finish leads to the check before finishing.
+  await p.getByRole('button',{name:'Back'}).first().click();
+  const leave=p.getByRole('dialog',{name:'Leave this round?'});
+  await leave.getByRole('link',{name:'Pause round',exact:true}).waitFor();
+  await leave.getByRole('button',{name:'Delete round',exact:true}).waitFor();
+  await p.screenshot({ path: `${S}/6-leave.png`, fullPage: true });
+  await leave.getByRole('link',{name:'Finish round',exact:true}).click();
+  // Check before finishing: each missing hole is a link to it, and the button says blanks stay blank.
+  await p.getByRole('heading',{name:'Check before finishing'}).waitFor();
+  if(await p.getByRole('dialog').count())throw Error('Leave sheet stayed open');
+  await p.getByRole('link',{name:'You: go to hole 7',exact:true}).click();
+  await p.locator('.holeno[aria-label="Hole 7"]').waitFor();
+  // On the last hole, Next is Finish.
+  await p.locator('[role=listitem][aria-label="Hole 18"]').click();
+  await p.locator('.holeno[aria-label="Hole 18"]').waitFor();
+  await p.getByRole('button',{name:'Finish',exact:true}).click();
+  await p.getByRole('heading',{name:'Check before finishing'}).waitFor();
+  await p.screenshot({ path: `${S}/6-finish-check.png`, fullPage: true });
+  await p.getByRole('button', { name: 'Finish with blanks' }).click();
   await p.waitForTimeout(200);
   console.log('finish:', (await p.locator('main').innerText()).slice(0, 300).replace(/\n/g, ' | '));
   await p.reload();

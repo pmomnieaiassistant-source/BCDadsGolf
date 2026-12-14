@@ -82,7 +82,8 @@ export function eastwardTeeVariants(layout: LayoutSnapshot | null, holes: readon
   if (layout?.courseName.trim().toLowerCase().replace(/!$/, '') !== 'eastward ho') return [];
   const h=holes.find(h=>h.number===18&&h.par===4&&h.altPar===5);
   if(!h)return [];
-  const shortTotal=parTotal(layout.holes);
+  // The par of the holes being played (a back nine reads Par 36 / Par 35, not the 18-hole totals).
+  const shortTotal=parTotal(holes);
   return [{label:'Par '+(shortTotal+1),holeId:h.id,par:5},{label:'Par '+shortTotal,holeId:h.id,par:4}];
 }
 

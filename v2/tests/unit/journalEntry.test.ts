@@ -3,11 +3,11 @@ import {harbor} from '../../src/domain/fixtures/courses';
 import {startRound,setScore,type RoundDraft} from '../../src/domain/round/round';
 import {planJournal,unchanged} from '../../src/domain/journal/entry';
 const at='2026-12-04T15:00:00Z';
-const draft:RoundDraft={id:'r',createdBy:'me',createdAt:at,playDate:'2026-12-04',timeZone:'America/New_York',layout:harbor,scope:'all',players:[{id:'p1',kind:'member',name:'Paul',memberId:'me',index:18},{id:'p2',kind:'member',name:'Kevin',memberId:'kevin',index:12}]};
+const draft:RoundDraft={id:'r',createdBy:'me',createdAt:at,playDate:'2026-12-04',timeZone:'America/New_York',layout:harbor,scope:'all',players:[{id:'p1',kind:'member',name:'Ann',memberId:'me',index:18},{id:'p2',kind:'member',name:'Gus',memberId:'gus',index:12}]};
 const r=startRound(draft),h=r.holes[0]!;
 describe('unified round journal',()=>{
  it('reads explicit scores, putts and fairway direction without treating an approach bunker as tee trouble',()=>{
-  const p=planJournal(r,'me',h,'I made a five with two putts. Kevin made par. I missed the fairway left and I hit my approach into the bunker.');
+  const p=planJournal(r,'me',h,'I made a five with two putts. Gus made par. I missed the fairway left and I hit my approach into the bunker.');
   expect(p.changes).toHaveLength(2);
   expect(p.changes[0]).toMatchObject({pid:'p1',patch:{gross:5,putts:2,teeDirection:'left'},auto:true});
   expect(p.changes[0]!.patch.teeOutcome).toBeUndefined();
@@ -17,7 +17,7 @@ describe('unified round journal',()=>{
   for(const t of ['I made a five?','I hit a five iron','I wanted to make par','I almost made a birdie','I made a five. I made a six.','I made a five with six putts.'])expect(planJournal(r,'me',h,t).changes).toEqual([]);
  });
  it('does not change a golfer outside the actor’s writable cards or a closed round',()=>{
-  expect(planJournal(r,'kevin',h,'Paul made par.').changes).toEqual([]);
+  expect(planJournal(r,'gus',h,'Ann made par.').changes).toEqual([]);
   expect(planJournal({...r,status:'finished'},'me',h,'I made par.').changes).toEqual([]);
  });
  it('requires review for overwrites, tracks prior values and detects newer changes',()=>{

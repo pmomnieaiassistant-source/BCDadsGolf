@@ -330,7 +330,7 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await four.getByText('Harbor Links',{exact:true}).click();
   await four.getByRole('button',{name:/^Tees /}).click();
   await four.getByRole('dialog',{name:'Choose tees'}).getByRole('button',{name:/^White/}).click();
-  for(const name of ['Kevin','Chris','Bob']){
+  for(const name of ['Dale','Cy','Bob']){
     await four.getByRole('button',{name:'+ Add / edit',exact:true}).click();
     await four.getByRole('dialog',{name:'Players'}).getByRole('button',{name:'Add a guest',exact:true}).click();
     await four.getByLabel('Guest’s name').fill(name);

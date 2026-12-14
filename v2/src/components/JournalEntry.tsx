@@ -154,7 +154,7 @@ export function useJournalEntry(){
     {location&&<p className="small muted" role="status">GPS attached · accuracy about {Math.round(location.accuracyM)} m</p>}
     <p className="small muted">Voice notes can include your private GPS position when available. Audio is sent for transcription only when you finish or retry. You can edit the text before updating scores.</p>
    </div>
-   <label className="field"><span>Transcript</span><textarea rows={5} value={text} disabled={busy} onChange={e=>setText(e.target.value)} placeholder="I made a five with two putts. Kevin made par. I missed the fairway left." /></label>
+   <label className="field"><span>Transcript</span><textarea rows={5} value={text} disabled={busy} onChange={e=>setText(e.target.value)} placeholder="I made a five with two putts. Sam made par. I missed the fairway left." /></label>
    {text.length>NOTE_MAX&&<p className="problem">Transcript is too long for one note ({text.length}/{NOTE_MAX}). Shorten it before saving; nothing has been truncated.</p>}
    {scope==='hole'&&target.round.status==='in_progress'&&<button className="btn primary block" disabled={busy||audioPending||!cleanNote(text)||text.length>NOTE_MAX} onClick={()=>void save()}>{busy?'Saving…':'Save note & update scores'}</button>}
    <button className="btn quiet block" disabled={busy||audioPending||!cleanNote(text)||text.length>NOTE_MAX} onClick={()=>void save(false,true)}>Save note only</button>

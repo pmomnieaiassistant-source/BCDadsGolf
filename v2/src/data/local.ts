@@ -7,6 +7,8 @@ import type { PastRound } from '../domain/ghost/ghost';
 import type { TeeRating } from '../domain/golf/types';
 import { checkImport, duplicateOf, finishImport, type ImportDraft, type ImportedRound, type IndexEntry } from '../domain/history/history';
 import { upsertNote, type JournalNote } from '../domain/journal/journal';
+import type { CourseGeometryView } from '../domain/courses/rangefinder';
+import { SAMPLE_GREENS } from '../domain/fixtures/greens';
 import { feedItem, orderFeed } from '../domain/feed/feed';
 import { teeOf } from '../domain/courses/editor';
 import { validateHoles } from '../domain/golf/layout';
@@ -112,6 +114,8 @@ export class LocalBackend implements PressBackend {
 
   async removeImport(id: string) { await this.kv.del(`import:${id}`); }
 
+  /** Made-up greens for the sample course only, so the yardage card can be tried without a server. */
+  async greens(courseId: string): Promise<CourseGeometryView | null> { return SAMPLE_GREENS[courseId] ?? null; }
   async journal(roundId: string): Promise<JournalNote[]> { return JSON.parse((await this.kv.get(`journal:${roundId}`)) ?? '[]') as JournalNote[]; }
 
   saveNote(n: JournalNote) {

@@ -85,6 +85,7 @@ export class GuestBackend implements PressBackend {
 
   saveMe = no; courses = (): Promise<Course[]> => no(); rounds = (): Promise<RoundListItem[]> => no(); startRound = no; addCourse = no;
   imports = no; saveImport = no; removeImport = no; journal = no; saveNote = no; indexHistory = no; feed = no;
+  greens = async (): Promise<null> => null; // guests get no yardages: the greens belong to the club
 }
 
 // ------------------------------------------------------------------ tournaments

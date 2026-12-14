@@ -1,0 +1,5485 @@
+{
+ "source": "© OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright",
+ "retrieved": "2026-12-13",
+ "method": "Each numbered hole path (golf=hole) ends on a mapped green (golf=green); middle = the green outline's area centre; front/back = the outline's nearest and farthest points along the final approach. Holes left out when the path is missing, duplicated, far from the card's yardage, or shares a green. Not surveyed; not today's pin.",
+ "courses": [
+  {
+   "name": "Chatham Seaside Links",
+   "holes": [
+    {
+     "hole": 1,
+     "body": {
+      "hole": 1,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.687563,
+        "lng": -69.953623
+       },
+       "center": {
+        "lat": 41.687659,
+        "lng": -69.953645
+       },
+       "back": {
+        "lat": 41.687751,
+        "lng": -69.953667
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 2,
+     "body": {
+      "hole": 2,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.685913,
+        "lng": -69.954939
+       },
+       "center": {
+        "lat": 41.685843,
+        "lng": -69.954932
+       },
+       "back": {
+        "lat": 41.685775,
+        "lng": -69.954926
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 3,
+     "body": {
+      "hole": 3,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.687195,
+        "lng": -69.955256
+       },
+       "center": {
+        "lat": 41.687285,
+        "lng": -69.955246
+       },
+       "back": {
+        "lat": 41.687375,
+        "lng": -69.955237
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 4,
+     "body": {
+      "hole": 4,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.686471,
+        "lng": -69.956991
+       },
+       "center": {
+        "lat": 41.686409,
+        "lng": -69.957088
+       },
+       "back": {
+        "lat": 41.68635,
+        "lng": -69.95718
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 5,
+     "body": {
+      "hole": 5,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.685052,
+        "lng": -69.954239
+       },
+       "center": {
+        "lat": 41.685023,
+        "lng": -69.954173
+       },
+       "back": {
+        "lat": 41.68499,
+        "lng": -69.954098
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 6,
+     "body": {
+      "hole": 6,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.682647,
+        "lng": -69.953038
+       },
+       "center": {
+        "lat": 41.682589,
+        "lng": -69.952996
+       },
+       "back": {
+        "lat": 41.682537,
+        "lng": -69.952958
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 7,
+     "body": {
+      "hole": 7,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.681105,
+        "lng": -69.955993
+       },
+       "center": {
+        "lat": 41.681066,
+        "lng": -69.956088
+       },
+       "back": {
+        "lat": 41.681029,
+        "lng": -69.956179
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 8,
+     "body": {
+      "hole": 8,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.682371,
+        "lng": -69.954802
+       },
+       "center": {
+        "lat": 41.682416,
+        "lng": -69.95473
+       },
+       "back": {
+        "lat": 41.68246,
+        "lng": -69.954661
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 9,
+     "body": {
+      "hole": 9,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.683995,
+        "lng": -69.955085
+       },
+       "center": {
+        "lat": 41.684069,
+        "lng": -69.955135
+       },
+       "back": {
+        "lat": 41.684137,
+        "lng": -69.955181
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    }
+   ],
+   "skipped": []
+  },
+  {
+   "name": "Brookline Golf Course",
+   "holes": [
+    {
+     "hole": 1,
+     "body": {
+      "hole": 1,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.313489,
+        "lng": -71.163341
+       },
+       "center": {
+        "lat": 42.313556,
+        "lng": -71.163486
+       },
+       "back": {
+        "lat": 42.31361,
+        "lng": -71.163605
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 2,
+     "body": {
+      "hole": 2,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.312912,
+        "lng": -71.160176
+       },
+       "center": {
+        "lat": 42.31286,
+        "lng": -71.160002
+       },
+       "back": {
+        "lat": 42.31281,
+        "lng": -71.159831
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 3,
+     "body": {
+      "hole": 3,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.312321,
+        "lng": -71.158014
+       },
+       "center": {
+        "lat": 42.312277,
+        "lng": -71.157867
+       },
+       "back": {
+        "lat": 42.31223,
+        "lng": -71.157708
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 4,
+     "body": {
+      "hole": 4,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.313735,
+        "lng": -71.160121
+       },
+       "center": {
+        "lat": 42.313779,
+        "lng": -71.160274
+       },
+       "back": {
+        "lat": 42.313831,
+        "lng": -71.160456
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 5,
+     "body": {
+      "hole": 5,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.315243,
+        "lng": -71.160999
+       },
+       "center": {
+        "lat": 42.315351,
+        "lng": -71.161103
+       },
+       "back": {
+        "lat": 42.315467,
+        "lng": -71.161213
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 6,
+     "body": {
+      "hole": 6,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.312715,
+        "lng": -71.155569
+       },
+       "center": {
+        "lat": 42.312722,
+        "lng": -71.155415
+       },
+       "back": {
+        "lat": 42.312728,
+        "lng": -71.155266
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 7,
+     "body": {
+      "hole": 7,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.310343,
+        "lng": -71.153442
+       },
+       "center": {
+        "lat": 42.310235,
+        "lng": -71.153299
+       },
+       "back": {
+        "lat": 42.310134,
+        "lng": -71.153166
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 8,
+     "body": {
+      "hole": 8,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.312121,
+        "lng": -71.155134
+       },
+       "center": {
+        "lat": 42.312249,
+        "lng": -71.155153
+       },
+       "back": {
+        "lat": 42.312371,
+        "lng": -71.155171
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 9,
+     "body": {
+      "hole": 9,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.31044,
+        "lng": -71.15884
+       },
+       "center": {
+        "lat": 42.310283,
+        "lng": -71.15893
+       },
+       "back": {
+        "lat": 42.310123,
+        "lng": -71.159022
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 10,
+     "body": {
+      "hole": 10,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.311876,
+        "lng": -71.156011
+       },
+       "center": {
+        "lat": 42.311987,
+        "lng": -71.155975
+       },
+       "back": {
+        "lat": 42.312093,
+        "lng": -71.155939
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 11,
+     "body": {
+      "hole": 11,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.310267,
+        "lng": -71.156474
+       },
+       "center": {
+        "lat": 42.310205,
+        "lng": -71.156579
+       },
+       "back": {
+        "lat": 42.310147,
+        "lng": -71.156679
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 12,
+     "body": {
+      "hole": 12,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.309888,
+        "lng": -71.157715
+       },
+       "center": {
+        "lat": 42.309886,
+        "lng": -71.157868
+       },
+       "back": {
+        "lat": 42.309883,
+        "lng": -71.158025
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 13,
+     "body": {
+      "hole": 13,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.308475,
+        "lng": -71.154302
+       },
+       "center": {
+        "lat": 42.308442,
+        "lng": -71.154088
+       },
+       "back": {
+        "lat": 42.308408,
+        "lng": -71.153865
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 14,
+     "body": {
+      "hole": 14,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.308476,
+        "lng": -71.149787
+       },
+       "center": {
+        "lat": 42.308418,
+        "lng": -71.149561
+       },
+       "back": {
+        "lat": 42.30836,
+        "lng": -71.149331
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 15,
+     "body": {
+      "hole": 15,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.310028,
+        "lng": -71.155675
+       },
+       "center": {
+        "lat": 42.310067,
+        "lng": -71.155847
+       },
+       "back": {
+        "lat": 42.310116,
+        "lng": -71.156068
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 16,
+     "body": {
+      "hole": 16,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.308814,
+        "lng": -71.153562
+       },
+       "center": {
+        "lat": 42.308756,
+        "lng": -71.153386
+       },
+       "back": {
+        "lat": 42.308696,
+        "lng": -71.153204
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 17,
+     "body": {
+      "hole": 17,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.30794,
+        "lng": -71.155128
+       },
+       "center": {
+        "lat": 42.307925,
+        "lng": -71.155315
+       },
+       "back": {
+        "lat": 42.307911,
+        "lng": -71.155477
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 18,
+     "body": {
+      "hole": 18,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.309531,
+        "lng": -71.159545
+       },
+       "center": {
+        "lat": 42.309616,
+        "lng": -71.159705
+       },
+       "back": {
+        "lat": 42.309702,
+        "lng": -71.159866
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    }
+   ],
+   "skipped": []
+  },
+  {
+   "name": "Eastward Ho!",
+   "holes": [
+    {
+     "hole": 1,
+     "body": {
+      "hole": 1,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.719062,
+        "lng": -69.979357
+       },
+       "center": {
+        "lat": 41.719142,
+        "lng": -69.979275
+       },
+       "back": {
+        "lat": 41.719222,
+        "lng": -69.979192
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 2,
+     "body": {
+      "hole": 2,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.718459,
+        "lng": -69.975565
+       },
+       "center": {
+        "lat": 41.71841,
+        "lng": -69.975408
+       },
+       "back": {
+        "lat": 41.718364,
+        "lng": -69.975259
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 3,
+     "body": {
+      "hole": 3,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.71868,
+        "lng": -69.971962
+       },
+       "center": {
+        "lat": 41.718673,
+        "lng": -69.971774
+       },
+       "back": {
+        "lat": 41.718664,
+        "lng": -69.971557
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 4,
+     "body": {
+      "hole": 4,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.719653,
+        "lng": -69.972922
+       },
+       "center": {
+        "lat": 41.71971,
+        "lng": -69.973022
+       },
+       "back": {
+        "lat": 41.719776,
+        "lng": -69.973136
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 5,
+     "body": {
+      "hole": 5,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.719585,
+        "lng": -69.978494
+       },
+       "center": {
+        "lat": 41.719594,
+        "lng": -69.978637
+       },
+       "back": {
+        "lat": 41.719604,
+        "lng": -69.978804
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 6,
+     "body": {
+      "hole": 6,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.72024,
+        "lng": -69.973845
+       },
+       "center": {
+        "lat": 41.720239,
+        "lng": -69.973685
+       },
+       "back": {
+        "lat": 41.720238,
+        "lng": -69.973514
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 7,
+     "body": {
+      "hole": 7,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.720667,
+        "lng": -69.97546
+       },
+       "center": {
+        "lat": 41.720679,
+        "lng": -69.975662
+       },
+       "back": {
+        "lat": 41.720692,
+        "lng": -69.975882
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 8,
+     "body": {
+      "hole": 8,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.720015,
+        "lng": -69.978883
+       },
+       "center": {
+        "lat": 41.719954,
+        "lng": -69.979027
+       },
+       "back": {
+        "lat": 41.719886,
+        "lng": -69.979186
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 9,
+     "body": {
+      "hole": 9,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.717968,
+        "lng": -69.982447
+       },
+       "center": {
+        "lat": 41.717889,
+        "lng": -69.982545
+       },
+       "back": {
+        "lat": 41.717811,
+        "lng": -69.982641
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 10,
+     "body": {
+      "hole": 10,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.71565,
+        "lng": -69.983241
+       },
+       "center": {
+        "lat": 41.715519,
+        "lng": -69.983224
+       },
+       "back": {
+        "lat": 41.715395,
+        "lng": -69.983209
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 11,
+     "body": {
+      "hole": 11,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.71321,
+        "lng": -69.987503
+       },
+       "center": {
+        "lat": 41.713132,
+        "lng": -69.987568
+       },
+       "back": {
+        "lat": 41.713048,
+        "lng": -69.987638
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 12,
+     "body": {
+      "hole": 12,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.711607,
+        "lng": -69.989173
+       },
+       "center": {
+        "lat": 41.711538,
+        "lng": -69.989304
+       },
+       "back": {
+        "lat": 41.711465,
+        "lng": -69.989442
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 13,
+     "body": {
+      "hole": 13,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.711478,
+        "lng": -69.992499
+       },
+       "center": {
+        "lat": 41.711519,
+        "lng": -69.992637
+       },
+       "back": {
+        "lat": 41.711564,
+        "lng": -69.99279
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 14,
+     "body": {
+      "hole": 14,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.713642,
+        "lng": -69.990208
+       },
+       "center": {
+        "lat": 41.713746,
+        "lng": -69.990118
+       },
+       "back": {
+        "lat": 41.713854,
+        "lng": -69.990025
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 15,
+     "body": {
+      "hole": 15,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.714415,
+        "lng": -69.989778
+       },
+       "center": {
+        "lat": 41.714491,
+        "lng": -69.98964
+       },
+       "back": {
+        "lat": 41.714562,
+        "lng": -69.989509
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 16,
+     "body": {
+      "hole": 16,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.711781,
+        "lng": -69.991293
+       },
+       "center": {
+        "lat": 41.711696,
+        "lng": -69.99139
+       },
+       "back": {
+        "lat": 41.711615,
+        "lng": -69.991482
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 17,
+     "body": {
+      "hole": 17,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.714715,
+        "lng": -69.987332
+       },
+       "center": {
+        "lat": 41.714814,
+        "lng": -69.987242
+       },
+       "back": {
+        "lat": 41.714906,
+        "lng": -69.987159
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 18,
+     "body": {
+      "hole": 18,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.71753,
+        "lng": -69.983634
+       },
+       "center": {
+        "lat": 41.717602,
+        "lng": -69.983505
+       },
+       "back": {
+        "lat": 41.717681,
+        "lng": -69.983363
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    }
+   ],
+   "skipped": []
+  },
+  {
+   "name": "Ocean Edge Golf Club",
+   "holes": [
+    {
+     "hole": 1,
+     "body": {
+      "hole": 1,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.754456,
+        "lng": -70.051413
+       },
+       "center": {
+        "lat": 41.75447,
+        "lng": -70.051227
+       },
+       "back": {
+        "lat": 41.754483,
+        "lng": -70.051045
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 2,
+     "body": {
+      "hole": 2,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.750558,
+        "lng": -70.051146
+       },
+       "center": {
+        "lat": 41.750434,
+        "lng": -70.051264
+       },
+       "back": {
+        "lat": 41.750314,
+        "lng": -70.051379
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 3,
+     "body": {
+      "hole": 3,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.750941,
+        "lng": -70.049511
+       },
+       "center": {
+        "lat": 41.751013,
+        "lng": -70.049382
+       },
+       "back": {
+        "lat": 41.751081,
+        "lng": -70.04926
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 4,
+     "body": {
+      "hole": 4,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.754083,
+        "lng": -70.045986
+       },
+       "center": {
+        "lat": 41.754227,
+        "lng": -70.045953
+       },
+       "back": {
+        "lat": 41.754361,
+        "lng": -70.045922
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 5,
+     "body": {
+      "hole": 5,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.753839,
+        "lng": -70.048787
+       },
+       "center": {
+        "lat": 41.753779,
+        "lng": -70.048882
+       },
+       "back": {
+        "lat": 41.753722,
+        "lng": -70.048972
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 6,
+     "body": {
+      "hole": 6,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.751116,
+        "lng": -70.053342
+       },
+       "center": {
+        "lat": 41.750996,
+        "lng": -70.053431
+       },
+       "back": {
+        "lat": 41.75089,
+        "lng": -70.05351
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 7,
+     "body": {
+      "hole": 7,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.751701,
+        "lng": -70.058091
+       },
+       "center": {
+        "lat": 41.751786,
+        "lng": -70.05823
+       },
+       "back": {
+        "lat": 41.751883,
+        "lng": -70.058386
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 8,
+     "body": {
+      "hole": 8,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.752716,
+        "lng": -70.061221
+       },
+       "center": {
+        "lat": 41.752761,
+        "lng": -70.061397
+       },
+       "back": {
+        "lat": 41.752799,
+        "lng": -70.061544
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 9,
+     "body": {
+      "hole": 9,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.753414,
+        "lng": -70.056555
+       },
+       "center": {
+        "lat": 41.753413,
+        "lng": -70.056351
+       },
+       "back": {
+        "lat": 41.753412,
+        "lng": -70.05616
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 10,
+     "body": {
+      "hole": 10,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.753562,
+        "lng": -70.051589
+       },
+       "center": {
+        "lat": 41.753644,
+        "lng": -70.051411
+       },
+       "back": {
+        "lat": 41.753712,
+        "lng": -70.051262
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 11,
+     "body": {
+      "hole": 11,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.756736,
+        "lng": -70.047544
+       },
+       "center": {
+        "lat": 41.756843,
+        "lng": -70.04749
+       },
+       "back": {
+        "lat": 41.756952,
+        "lng": -70.047435
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 12,
+     "body": {
+      "hole": 12,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.757609,
+        "lng": -70.051025
+       },
+       "center": {
+        "lat": 41.757556,
+        "lng": -70.051195
+       },
+       "back": {
+        "lat": 41.757507,
+        "lng": -70.051351
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 13,
+     "body": {
+      "hole": 13,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.759582,
+        "lng": -70.053805
+       },
+       "center": {
+        "lat": 41.759717,
+        "lng": -70.053861
+       },
+       "back": {
+        "lat": 41.75984,
+        "lng": -70.053912
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 14,
+     "body": {
+      "hole": 14,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.762562,
+        "lng": -70.055389
+       },
+       "center": {
+        "lat": 41.762675,
+        "lng": -70.055422
+       },
+       "back": {
+        "lat": 41.762793,
+        "lng": -70.055456
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 15,
+     "body": {
+      "hole": 15,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.762533,
+        "lng": -70.059359
+       },
+       "center": {
+        "lat": 41.762471,
+        "lng": -70.059508
+       },
+       "back": {
+        "lat": 41.762415,
+        "lng": -70.059642
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 16,
+     "body": {
+      "hole": 16,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.760913,
+        "lng": -70.059051
+       },
+       "center": {
+        "lat": 41.760852,
+        "lng": -70.058937
+       },
+       "back": {
+        "lat": 41.760781,
+        "lng": -70.058804
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 17,
+     "body": {
+      "hole": 17,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.757449,
+        "lng": -70.056087
+       },
+       "center": {
+        "lat": 41.757347,
+        "lng": -70.055964
+       },
+       "back": {
+        "lat": 41.757242,
+        "lng": -70.055837
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 18,
+     "body": {
+      "hole": 18,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 41.754683,
+        "lng": -70.05428
+       },
+       "center": {
+        "lat": 41.754585,
+        "lng": -70.054255
+       },
+       "back": {
+        "lat": 41.75447,
+        "lng": -70.054226
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    }
+   ],
+   "skipped": []
+  },
+  {
+   "name": "Myopia Hunt Club",
+   "holes": [
+    {
+     "hole": 1,
+     "body": {
+      "hole": 1,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.606952,
+        "lng": -70.856997
+       },
+       "center": {
+        "lat": 42.606871,
+        "lng": -70.856899
+       },
+       "back": {
+        "lat": 42.606794,
+        "lng": -70.856805
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 2,
+     "body": {
+      "hole": 2,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.610148,
+        "lng": -70.855138
+       },
+       "center": {
+        "lat": 42.610232,
+        "lng": -70.855086
+       },
+       "back": {
+        "lat": 42.610314,
+        "lng": -70.855035
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 3,
+     "body": {
+      "hole": 3,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.611302,
+        "lng": -70.857338
+       },
+       "center": {
+        "lat": 42.61138,
+        "lng": -70.857418
+       },
+       "back": {
+        "lat": 42.611455,
+        "lng": -70.857495
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 4,
+     "body": {
+      "hole": 4,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.611448,
+        "lng": -70.853353
+       },
+       "center": {
+        "lat": 42.611483,
+        "lng": -70.853245
+       },
+       "back": {
+        "lat": 42.611518,
+        "lng": -70.85314
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 5,
+     "body": {
+      "hole": 5,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.609437,
+        "lng": -70.849968
+       },
+       "center": {
+        "lat": 42.60936,
+        "lng": -70.849863
+       },
+       "back": {
+        "lat": 42.609284,
+        "lng": -70.849758
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 6,
+     "body": {
+      "hole": 6,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.607985,
+        "lng": -70.851637
+       },
+       "center": {
+        "lat": 42.607944,
+        "lng": -70.851734
+       },
+       "back": {
+        "lat": 42.607903,
+        "lng": -70.851832
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 7,
+     "body": {
+      "hole": 7,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.610628,
+        "lng": -70.854616
+       },
+       "center": {
+        "lat": 42.610703,
+        "lng": -70.854742
+       },
+       "back": {
+        "lat": 42.610778,
+        "lng": -70.854867
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 8,
+     "body": {
+      "hole": 8,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.60735,
+        "lng": -70.852649
+       },
+       "center": {
+        "lat": 42.607266,
+        "lng": -70.8526
+       },
+       "back": {
+        "lat": 42.607185,
+        "lng": -70.852552
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 9,
+     "body": {
+      "hole": 9,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.606218,
+        "lng": -70.851049
+       },
+       "center": {
+        "lat": 42.606107,
+        "lng": -70.85099
+       },
+       "back": {
+        "lat": 42.605998,
+        "lng": -70.850932
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 10,
+     "body": {
+      "hole": 10,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.603399,
+        "lng": -70.850775
+       },
+       "center": {
+        "lat": 42.603286,
+        "lng": -70.850742
+       },
+       "back": {
+        "lat": 42.60317,
+        "lng": -70.850707
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 11,
+     "body": {
+      "hole": 11,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.605111,
+        "lng": -70.852919
+       },
+       "center": {
+        "lat": 42.605175,
+        "lng": -70.853007
+       },
+       "back": {
+        "lat": 42.605239,
+        "lng": -70.853094
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 12,
+     "body": {
+      "hole": 12,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.60884,
+        "lng": -70.854504
+       },
+       "center": {
+        "lat": 42.608955,
+        "lng": -70.854563
+       },
+       "back": {
+        "lat": 42.609066,
+        "lng": -70.854619
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 13,
+     "body": {
+      "hole": 13,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.606565,
+        "lng": -70.855813
+       },
+       "center": {
+        "lat": 42.60648,
+        "lng": -70.855819
+       },
+       "back": {
+        "lat": 42.606389,
+        "lng": -70.855826
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 14,
+     "body": {
+      "hole": 14,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.604566,
+        "lng": -70.853876
+       },
+       "center": {
+        "lat": 42.604493,
+        "lng": -70.853756
+       },
+       "back": {
+        "lat": 42.604422,
+        "lng": -70.853642
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 15,
+     "body": {
+      "hole": 15,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.605876,
+        "lng": -70.858706
+       },
+       "center": {
+        "lat": 42.605906,
+        "lng": -70.858808
+       },
+       "back": {
+        "lat": 42.605936,
+        "lng": -70.858908
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 16,
+     "body": {
+      "hole": 16,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.608222,
+        "lng": -70.859025
+       },
+       "center": {
+        "lat": 42.608307,
+        "lng": -70.859065
+       },
+       "back": {
+        "lat": 42.608391,
+        "lng": -70.859104
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 17,
+     "body": {
+      "hole": 17,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.608555,
+        "lng": -70.863791
+       },
+       "center": {
+        "lat": 42.608547,
+        "lng": -70.863905
+       },
+       "back": {
+        "lat": 42.608539,
+        "lng": -70.864011
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 18,
+     "body": {
+      "hole": 18,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.608994,
+        "lng": -70.859458
+       },
+       "center": {
+        "lat": 42.608953,
+        "lng": -70.859304
+       },
+       "back": {
+        "lat": 42.608911,
+        "lng": -70.859151
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    }
+   ],
+   "skipped": []
+  },
+  {
+   "name": "Black Rock Country Club",
+   "holes": [
+    {
+     "hole": 1,
+     "body": {
+      "hole": 1,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.204687,
+        "lng": -70.913797
+       },
+       "center": {
+        "lat": 42.204739,
+        "lng": -70.913966
+       },
+       "back": {
+        "lat": 42.204801,
+        "lng": -70.914164
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 2,
+     "body": {
+      "hole": 2,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.203671,
+        "lng": -70.916561
+       },
+       "center": {
+        "lat": 42.203597,
+        "lng": -70.916707
+       },
+       "back": {
+        "lat": 42.203525,
+        "lng": -70.916847
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 3,
+     "body": {
+      "hole": 3,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.207203,
+        "lng": -70.91634
+       },
+       "center": {
+        "lat": 42.207283,
+        "lng": -70.916316
+       },
+       "back": {
+        "lat": 42.207362,
+        "lng": -70.916292
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 4,
+     "body": {
+      "hole": 4,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.206314,
+        "lng": -70.911323
+       },
+       "center": {
+        "lat": 42.206273,
+        "lng": -70.911156
+       },
+       "back": {
+        "lat": 42.206226,
+        "lng": -70.910964
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 5,
+     "body": {
+      "hole": 5,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.206293,
+        "lng": -70.91438
+       },
+       "center": {
+        "lat": 42.206355,
+        "lng": -70.914564
+       },
+       "back": {
+        "lat": 42.206414,
+        "lng": -70.914741
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 6,
+     "body": {
+      "hole": 6,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.204708,
+        "lng": -70.909679
+       },
+       "center": {
+        "lat": 42.204724,
+        "lng": -70.909479
+       },
+       "back": {
+        "lat": 42.204739,
+        "lng": -70.909288
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 7,
+     "body": {
+      "hole": 7,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.20309,
+        "lng": -70.904217
+       },
+       "center": {
+        "lat": 42.203086,
+        "lng": -70.904073
+       },
+       "back": {
+        "lat": 42.203081,
+        "lng": -70.903923
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 8,
+     "body": {
+      "hole": 8,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.205175,
+        "lng": -70.906143
+       },
+       "center": {
+        "lat": 42.205197,
+        "lng": -70.90628
+       },
+       "back": {
+        "lat": 42.205219,
+        "lng": -70.906414
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 9,
+     "body": {
+      "hole": 9,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.203418,
+        "lng": -70.908339
+       },
+       "center": {
+        "lat": 42.203251,
+        "lng": -70.90833
+       },
+       "back": {
+        "lat": 42.203075,
+        "lng": -70.908322
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 10,
+     "body": {
+      "hole": 10,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.203791,
+        "lng": -70.913696
+       },
+       "center": {
+        "lat": 42.203821,
+        "lng": -70.913846
+       },
+       "back": {
+        "lat": 42.203854,
+        "lng": -70.914015
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 11,
+     "body": {
+      "hole": 11,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.201228,
+        "lng": -70.916298
+       },
+       "center": {
+        "lat": 42.20112,
+        "lng": -70.916405
+       },
+       "back": {
+        "lat": 42.201003,
+        "lng": -70.916519
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 12,
+     "body": {
+      "hole": 12,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.200198,
+        "lng": -70.916336
+       },
+       "center": {
+        "lat": 42.200106,
+        "lng": -70.916234
+       },
+       "back": {
+        "lat": 42.200011,
+        "lng": -70.916129
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 13,
+     "body": {
+      "hole": 13,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.198062,
+        "lng": -70.913722
+       },
+       "center": {
+        "lat": 42.197959,
+        "lng": -70.913624
+       },
+       "back": {
+        "lat": 42.197856,
+        "lng": -70.913525
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 14,
+     "body": {
+      "hole": 14,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.195953,
+        "lng": -70.907337
+       },
+       "center": {
+        "lat": 42.195879,
+        "lng": -70.90719
+       },
+       "back": {
+        "lat": 42.195812,
+        "lng": -70.907057
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 15,
+     "body": {
+      "hole": 15,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.197725,
+        "lng": -70.907078
+       },
+       "center": {
+        "lat": 42.197856,
+        "lng": -70.906981
+       },
+       "back": {
+        "lat": 42.197986,
+        "lng": -70.906885
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 16,
+     "body": {
+      "hole": 16,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.19807,
+        "lng": -70.911658
+       },
+       "center": {
+        "lat": 42.198107,
+        "lng": -70.911813
+       },
+       "back": {
+        "lat": 42.198136,
+        "lng": -70.911936
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 17,
+     "body": {
+      "hole": 17,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.200919,
+        "lng": -70.915078
+       },
+       "center": {
+        "lat": 42.201055,
+        "lng": -70.915188
+       },
+       "back": {
+        "lat": 42.20118,
+        "lng": -70.915289
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 18,
+     "body": {
+      "hole": 18,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.202807,
+        "lng": -70.911689
+       },
+       "center": {
+        "lat": 42.202802,
+        "lng": -70.911475
+       },
+       "back": {
+        "lat": 42.202798,
+        "lng": -70.911277
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    }
+   ],
+   "skipped": []
+  },
+  {
+   "name": "Wellesley Country Club",
+   "holes": [
+    {
+     "hole": 1,
+     "body": {
+      "hole": 1,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.303989,
+        "lng": -71.256488
+       },
+       "center": {
+        "lat": 42.304036,
+        "lng": -71.256317
+       },
+       "back": {
+        "lat": 42.304084,
+        "lng": -71.256142
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 2,
+     "body": {
+      "hole": 2,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.305454,
+        "lng": -71.25544
+       },
+       "center": {
+        "lat": 42.305574,
+        "lng": -71.255414
+       },
+       "back": {
+        "lat": 42.30569,
+        "lng": -71.255389
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 3,
+     "body": {
+      "hole": 3,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.303683,
+        "lng": -71.255361
+       },
+       "center": {
+        "lat": 42.303595,
+        "lng": -71.255493
+       },
+       "back": {
+        "lat": 42.3035,
+        "lng": -71.255635
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 4,
+     "body": {
+      "hole": 4,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.302203,
+        "lng": -71.259227
+       },
+       "center": {
+        "lat": 42.302157,
+        "lng": -71.25938
+       },
+       "back": {
+        "lat": 42.302109,
+        "lng": -71.259542
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 5,
+     "body": {
+      "hole": 5,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.299921,
+        "lng": -71.262839
+       },
+       "center": {
+        "lat": 42.299916,
+        "lng": -71.262999
+       },
+       "back": {
+        "lat": 42.299912,
+        "lng": -71.263142
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 6,
+     "body": {
+      "hole": 6,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.297975,
+        "lng": -71.258071
+       },
+       "center": {
+        "lat": 42.297878,
+        "lng": -71.257888
+       },
+       "back": {
+        "lat": 42.29778,
+        "lng": -71.257706
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 7,
+     "body": {
+      "hole": 7,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.299332,
+        "lng": -71.258637
+       },
+       "center": {
+        "lat": 42.299428,
+        "lng": -71.258755
+       },
+       "back": {
+        "lat": 42.299519,
+        "lng": -71.258866
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 8,
+     "body": {
+      "hole": 8,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.301038,
+        "lng": -71.255786
+       },
+       "center": {
+        "lat": 42.301091,
+        "lng": -71.255662
+       },
+       "back": {
+        "lat": 42.301142,
+        "lng": -71.255545
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 9,
+     "body": {
+      "hole": 9,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.300186,
+        "lng": -71.259361
+       },
+       "center": {
+        "lat": 42.300122,
+        "lng": -71.25949
+       },
+       "back": {
+        "lat": 42.300053,
+        "lng": -71.259628
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 10,
+     "body": {
+      "hole": 10,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.301194,
+        "lng": -71.265747
+       },
+       "center": {
+        "lat": 42.30128,
+        "lng": -71.265892
+       },
+       "back": {
+        "lat": 42.301367,
+        "lng": -71.266038
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 11,
+     "body": {
+      "hole": 11,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.302249,
+        "lng": -71.261204
+       },
+       "center": {
+        "lat": 42.302241,
+        "lng": -71.261052
+       },
+       "back": {
+        "lat": 42.302234,
+        "lng": -71.260898
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 12,
+     "body": {
+      "hole": 12,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.303465,
+        "lng": -71.260432
+       },
+       "center": {
+        "lat": 42.303604,
+        "lng": -71.260299
+       },
+       "back": {
+        "lat": 42.30375,
+        "lng": -71.26016
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 13,
+     "body": {
+      "hole": 13,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.307581,
+        "lng": -71.25634
+       },
+       "center": {
+        "lat": 42.30771,
+        "lng": -71.256253
+       },
+       "back": {
+        "lat": 42.307836,
+        "lng": -71.256167
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 14,
+     "body": {
+      "hole": 14,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.305355,
+        "lng": -71.259173
+       },
+       "center": {
+        "lat": 42.305222,
+        "lng": -71.259216
+       },
+       "back": {
+        "lat": 42.305066,
+        "lng": -71.259267
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 15,
+     "body": {
+      "hole": 15,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.307108,
+        "lng": -71.259968
+       },
+       "center": {
+        "lat": 42.307221,
+        "lng": -71.259986
+       },
+       "back": {
+        "lat": 42.30733,
+        "lng": -71.260003
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 16,
+     "body": {
+      "hole": 16,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.304373,
+        "lng": -71.259884
+       },
+       "center": {
+        "lat": 42.304238,
+        "lng": -71.259842
+       },
+       "back": {
+        "lat": 42.304107,
+        "lng": -71.259801
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 17,
+     "body": {
+      "hole": 17,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.30634,
+        "lng": -71.255678
+       },
+       "center": {
+        "lat": 42.306407,
+        "lng": -71.255556
+       },
+       "back": {
+        "lat": 42.306478,
+        "lng": -71.255424
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 18,
+     "body": {
+      "hole": 18,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.302814,
+        "lng": -71.260174
+       },
+       "center": {
+        "lat": 42.302738,
+        "lng": -71.260302
+       },
+       "back": {
+        "lat": 42.302659,
+        "lng": -71.260432
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    }
+   ],
+   "skipped": []
+  },
+  {
+   "name": "Biltmore Golf Course",
+   "holes": [
+    {
+     "hole": 1,
+     "body": {
+      "hole": 1,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 25.742795,
+        "lng": -80.282836
+       },
+       "center": {
+        "lat": 25.742907,
+        "lng": -80.282902
+       },
+       "back": {
+        "lat": 25.742995,
+        "lng": -80.282955
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 2,
+     "body": {
+      "hole": 2,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 25.744227,
+        "lng": -80.283335
+       },
+       "center": {
+        "lat": 25.744353,
+        "lng": -80.283424
+       },
+       "back": {
+        "lat": 25.744456,
+        "lng": -80.283497
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 3,
+     "body": {
+      "hole": 3,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 25.741549,
+        "lng": -80.282948
+       },
+       "center": {
+        "lat": 25.741443,
+        "lng": -80.282854
+       },
+       "back": {
+        "lat": 25.741354,
+        "lng": -80.282775
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 4,
+     "body": {
+      "hole": 4,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 25.7388,
+        "lng": -80.283639
+       },
+       "center": {
+        "lat": 25.738627,
+        "lng": -80.283696
+       },
+       "back": {
+        "lat": 25.738491,
+        "lng": -80.283741
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 5,
+     "body": {
+      "hole": 5,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 25.740042,
+        "lng": -80.280887
+       },
+       "center": {
+        "lat": 25.740011,
+        "lng": -80.280716
+       },
+       "back": {
+        "lat": 25.739986,
+        "lng": -80.280576
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 6,
+     "body": {
+      "hole": 6,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 25.73741,
+        "lng": -80.276476
+       },
+       "center": {
+        "lat": 25.737299,
+        "lng": -80.276364
+       },
+       "back": {
+        "lat": 25.737169,
+        "lng": -80.276232
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 7,
+     "body": {
+      "hole": 7,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 25.737786,
+        "lng": -80.279618
+       },
+       "center": {
+        "lat": 25.737768,
+        "lng": -80.279748
+       },
+       "back": {
+        "lat": 25.737751,
+        "lng": -80.279875
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 8,
+     "body": {
+      "hole": 8,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 25.737566,
+        "lng": -80.281177
+       },
+       "center": {
+        "lat": 25.737592,
+        "lng": -80.281346
+       },
+       "back": {
+        "lat": 25.737613,
+        "lng": -80.281483
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 9,
+     "body": {
+      "hole": 9,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 25.739089,
+        "lng": -80.279687
+       },
+       "center": {
+        "lat": 25.739207,
+        "lng": -80.279625
+       },
+       "back": {
+        "lat": 25.739334,
+        "lng": -80.279558
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 10,
+     "body": {
+      "hole": 10,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 25.741021,
+        "lng": -80.275723
+       },
+       "center": {
+        "lat": 25.741145,
+        "lng": -80.275646
+       },
+       "back": {
+        "lat": 25.741246,
+        "lng": -80.275583
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 11,
+     "body": {
+      "hole": 11,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 25.737443,
+        "lng": -80.275456
+       },
+       "center": {
+        "lat": 25.737279,
+        "lng": -80.275425
+       },
+       "back": {
+        "lat": 25.737109,
+        "lng": -80.275392
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 12,
+     "body": {
+      "hole": 12,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 25.735009,
+        "lng": -80.275077
+       },
+       "center": {
+        "lat": 25.734859,
+        "lng": -80.275038
+       },
+       "back": {
+        "lat": 25.734714,
+        "lng": -80.275
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 13,
+     "body": {
+      "hole": 13,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 25.736081,
+        "lng": -80.279585
+       },
+       "center": {
+        "lat": 25.736098,
+        "lng": -80.279754
+       },
+       "back": {
+        "lat": 25.736111,
+        "lng": -80.279894
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 14,
+     "body": {
+      "hole": 14,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 25.7347,
+        "lng": -80.280752
+       },
+       "center": {
+        "lat": 25.734568,
+        "lng": -80.280762
+       },
+       "back": {
+        "lat": 25.734446,
+        "lng": -80.280771
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 15,
+     "body": {
+      "hole": 15,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 25.738192,
+        "lng": -80.28347
+       },
+       "center": {
+        "lat": 25.738285,
+        "lng": -80.283504
+       },
+       "back": {
+        "lat": 25.738367,
+        "lng": -80.283533
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 16,
+     "body": {
+      "hole": 16,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 25.736351,
+        "lng": -80.28048
+       },
+       "center": {
+        "lat": 25.736282,
+        "lng": -80.280317
+       },
+       "back": {
+        "lat": 25.736214,
+        "lng": -80.280154
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 17,
+     "body": {
+      "hole": 17,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 25.736623,
+        "lng": -80.276435
+       },
+       "center": {
+        "lat": 25.736647,
+        "lng": -80.276234
+       },
+       "back": {
+        "lat": 25.736672,
+        "lng": -80.276021
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 18,
+     "body": {
+      "hole": 18,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 25.739567,
+        "lng": -80.278597
+       },
+       "center": {
+        "lat": 25.739582,
+        "lng": -80.278736
+       },
+       "back": {
+        "lat": 25.739601,
+        "lng": -80.27892
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    }
+   ],
+   "skipped": []
+  },
+  {
+   "name": "Doylestown Country Club",
+   "holes": [
+    {
+     "hole": 1,
+     "body": {
+      "hole": 1,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 40.307964,
+        "lng": -75.116449
+       },
+       "center": {
+        "lat": 40.308025,
+        "lng": -75.116325
+       },
+       "back": {
+        "lat": 40.30808,
+        "lng": -75.116211
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 2,
+     "body": {
+      "hole": 2,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 40.308593,
+        "lng": -75.115092
+       },
+       "center": {
+        "lat": 40.308689,
+        "lng": -75.115014
+       },
+       "back": {
+        "lat": 40.308782,
+        "lng": -75.114938
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 3,
+     "body": {
+      "hole": 3,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 40.309112,
+        "lng": -75.118043
+       },
+       "center": {
+        "lat": 40.309055,
+        "lng": -75.118167
+       },
+       "back": {
+        "lat": 40.308996,
+        "lng": -75.118295
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 4,
+     "body": {
+      "hole": 4,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 40.310298,
+        "lng": -75.12131
+       },
+       "center": {
+        "lat": 40.310355,
+        "lng": -75.12141
+       },
+       "back": {
+        "lat": 40.310417,
+        "lng": -75.121517
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 5,
+     "body": {
+      "hole": 5,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 40.309118,
+        "lng": -75.120293
+       },
+       "center": {
+        "lat": 40.309065,
+        "lng": -75.120175
+       },
+       "back": {
+        "lat": 40.309017,
+        "lng": -75.120065
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 6,
+     "body": {
+      "hole": 6,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 40.309234,
+        "lng": -75.122465
+       },
+       "center": {
+        "lat": 40.309273,
+        "lng": -75.122601
+       },
+       "back": {
+        "lat": 40.30931,
+        "lng": -75.122729
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 7,
+     "body": {
+      "hole": 7,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 40.308128,
+        "lng": -75.119405
+       },
+       "center": {
+        "lat": 40.308103,
+        "lng": -75.119246
+       },
+       "back": {
+        "lat": 40.30808,
+        "lng": -75.119091
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 8,
+     "body": {
+      "hole": 8,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 40.308858,
+        "lng": -75.115938
+       },
+       "center": {
+        "lat": 40.308847,
+        "lng": -75.11581
+       },
+       "back": {
+        "lat": 40.308837,
+        "lng": -75.115676
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 9,
+     "body": {
+      "hole": 9,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 40.306488,
+        "lng": -75.120883
+       },
+       "center": {
+        "lat": 40.306434,
+        "lng": -75.121001
+       },
+       "back": {
+        "lat": 40.30638,
+        "lng": -75.12112
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 10,
+     "body": {
+      "hole": 10,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 40.30603,
+        "lng": -75.117972
+       },
+       "center": {
+        "lat": 40.306085,
+        "lng": -75.117868
+       },
+       "back": {
+        "lat": 40.306137,
+        "lng": -75.11777
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 11,
+     "body": {
+      "hole": 11,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 40.304723,
+        "lng": -75.121008
+       },
+       "center": {
+        "lat": 40.304683,
+        "lng": -75.121188
+       },
+       "back": {
+        "lat": 40.304643,
+        "lng": -75.121373
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 12,
+     "body": {
+      "hole": 12,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 40.304877,
+        "lng": -75.118115
+       },
+       "center": {
+        "lat": 40.304936,
+        "lng": -75.117977
+       },
+       "back": {
+        "lat": 40.30499,
+        "lng": -75.11785
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 13,
+     "body": {
+      "hole": 13,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 40.303041,
+        "lng": -75.119308
+       },
+       "center": {
+        "lat": 40.302923,
+        "lng": -75.119395
+       },
+       "back": {
+        "lat": 40.302818,
+        "lng": -75.119473
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 14,
+     "body": {
+      "hole": 14,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 40.305821,
+        "lng": -75.11609
+       },
+       "center": {
+        "lat": 40.305902,
+        "lng": -75.116011
+       },
+       "back": {
+        "lat": 40.305977,
+        "lng": -75.115937
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 15,
+     "body": {
+      "hole": 15,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 40.308336,
+        "lng": -75.113736
+       },
+       "center": {
+        "lat": 40.308431,
+        "lng": -75.11365
+       },
+       "back": {
+        "lat": 40.308522,
+        "lng": -75.113569
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 16,
+     "body": {
+      "hole": 16,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 40.306432,
+        "lng": -75.116166
+       },
+       "center": {
+        "lat": 40.306333,
+        "lng": -75.116254
+       },
+       "back": {
+        "lat": 40.306245,
+        "lng": -75.116332
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 17,
+     "body": {
+      "hole": 17,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 40.307056,
+        "lng": -75.116449
+       },
+       "center": {
+        "lat": 40.307173,
+        "lng": -75.116365
+       },
+       "back": {
+        "lat": 40.307274,
+        "lng": -75.116291
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 18,
+     "body": {
+      "hole": 18,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 40.305698,
+        "lng": -75.120981
+       },
+       "center": {
+        "lat": 40.305673,
+        "lng": -75.121111
+       },
+       "back": {
+        "lat": 40.305648,
+        "lng": -75.121244
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    }
+   ],
+   "skipped": []
+  },
+  {
+   "name": "Dedham Country & Polo Club",
+   "holes": [
+    {
+     "hole": 1,
+     "body": {
+      "hole": 1,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.252286,
+        "lng": -71.222813
+       },
+       "center": {
+        "lat": 42.252285,
+        "lng": -71.222963
+       },
+       "back": {
+        "lat": 42.252285,
+        "lng": -71.223105
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 2,
+     "body": {
+      "hole": 2,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.252897,
+        "lng": -71.220169
+       },
+       "center": {
+        "lat": 42.252807,
+        "lng": -71.220022
+       },
+       "back": {
+        "lat": 42.252724,
+        "lng": -71.219888
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 3,
+     "body": {
+      "hole": 3,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.254331,
+        "lng": -71.219556
+       },
+       "center": {
+        "lat": 42.254455,
+        "lng": -71.219563
+       },
+       "back": {
+        "lat": 42.254581,
+        "lng": -71.21957
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 4,
+     "body": {
+      "hole": 4,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.253138,
+        "lng": -71.223742
+       },
+       "center": {
+        "lat": 42.253116,
+        "lng": -71.22387
+       },
+       "back": {
+        "lat": 42.253093,
+        "lng": -71.224011
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 5,
+     "body": {
+      "hole": 5,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.253039,
+        "lng": -71.224927
+       },
+       "center": {
+        "lat": 42.252995,
+        "lng": -71.22505
+       },
+       "back": {
+        "lat": 42.252948,
+        "lng": -71.22518
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 6,
+     "body": {
+      "hole": 6,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.257288,
+        "lng": -71.223139
+       },
+       "center": {
+        "lat": 42.257414,
+        "lng": -71.223036
+       },
+       "back": {
+        "lat": 42.257545,
+        "lng": -71.222929
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 7,
+     "body": {
+      "hole": 7,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.259808,
+        "lng": -71.225055
+       },
+       "center": {
+        "lat": 42.259928,
+        "lng": -71.225095
+       },
+       "back": {
+        "lat": 42.260045,
+        "lng": -71.225135
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 8,
+     "body": {
+      "hole": 8,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.26178,
+        "lng": -71.226904
+       },
+       "center": {
+        "lat": 42.261836,
+        "lng": -71.227062
+       },
+       "back": {
+        "lat": 42.261889,
+        "lng": -71.227209
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 9,
+     "body": {
+      "hole": 9,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.259733,
+        "lng": -71.225735
+       },
+       "center": {
+        "lat": 42.259627,
+        "lng": -71.225663
+       },
+       "back": {
+        "lat": 42.259512,
+        "lng": -71.225586
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 10,
+     "body": {
+      "hole": 10,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.255608,
+        "lng": -71.227641
+       },
+       "center": {
+        "lat": 42.255475,
+        "lng": -71.227665
+       },
+       "back": {
+        "lat": 42.255337,
+        "lng": -71.227689
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 11,
+     "body": {
+      "hole": 11,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.257873,
+        "lng": -71.225891
+       },
+       "center": {
+        "lat": 42.258019,
+        "lng": -71.225913
+       },
+       "back": {
+        "lat": 42.258168,
+        "lng": -71.225935
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 12,
+     "body": {
+      "hole": 12,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.257315,
+        "lng": -71.225173
+       },
+       "center": {
+        "lat": 42.257199,
+        "lng": -71.225137
+       },
+       "back": {
+        "lat": 42.257082,
+        "lng": -71.2251
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 13,
+     "body": {
+      "hole": 13,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.254935,
+        "lng": -71.225584
+       },
+       "center": {
+        "lat": 42.254772,
+        "lng": -71.225636
+       },
+       "back": {
+        "lat": 42.254616,
+        "lng": -71.225685
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 14,
+     "body": {
+      "hole": 14,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.254441,
+        "lng": -71.22801
+       },
+       "center": {
+        "lat": 42.254323,
+        "lng": -71.228368
+       },
+       "back": {
+        "lat": 42.25421,
+        "lng": -71.228714
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 15,
+     "body": {
+      "hole": 15,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.254066,
+        "lng": -71.224559
+       },
+       "center": {
+        "lat": 42.254065,
+        "lng": -71.224387
+       },
+       "back": {
+        "lat": 42.254064,
+        "lng": -71.224201
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 16,
+     "body": {
+      "hole": 16,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.250272,
+        "lng": -71.22273
+       },
+       "center": {
+        "lat": 42.250181,
+        "lng": -71.222671
+       },
+       "back": {
+        "lat": 42.250086,
+        "lng": -71.222609
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 17,
+     "body": {
+      "hole": 17,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.251371,
+        "lng": -71.222392
+       },
+       "center": {
+        "lat": 42.25152,
+        "lng": -71.222398
+       },
+       "back": {
+        "lat": 42.251696,
+        "lng": -71.222404
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 18,
+     "body": {
+      "hole": 18,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.251596,
+        "lng": -71.218873
+       },
+       "center": {
+        "lat": 42.251675,
+        "lng": -71.218813
+       },
+       "back": {
+        "lat": 42.251766,
+        "lng": -71.218744
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    }
+   ],
+   "skipped": []
+  },
+  {
+   "name": "The Country Club",
+   "holes": [
+    {
+     "hole": 1,
+     "body": {
+      "hole": 1,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.311898,
+        "lng": -71.143458
+       },
+       "center": {
+        "lat": 42.311865,
+        "lng": -71.143283
+       },
+       "back": {
+        "lat": 42.311837,
+        "lng": -71.143134
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 2,
+     "body": {
+      "hole": 2,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.310815,
+        "lng": -71.145737
+       },
+       "center": {
+        "lat": 42.310766,
+        "lng": -71.145847
+       },
+       "back": {
+        "lat": 42.310718,
+        "lng": -71.145955
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 3,
+     "body": {
+      "hole": 3,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.311382,
+        "lng": -71.150386
+       },
+       "center": {
+        "lat": 42.311426,
+        "lng": -71.150515
+       },
+       "back": {
+        "lat": 42.311475,
+        "lng": -71.150659
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 4,
+     "body": {
+      "hole": 4,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.309483,
+        "lng": -71.148762
+       },
+       "center": {
+        "lat": 42.30945,
+        "lng": -71.148658
+       },
+       "back": {
+        "lat": 42.30942,
+        "lng": -71.148561
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 5,
+     "body": {
+      "hole": 5,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.308705,
+        "lng": -71.145884
+       },
+       "center": {
+        "lat": 42.308607,
+        "lng": -71.145776
+       },
+       "back": {
+        "lat": 42.308516,
+        "lng": -71.145675
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 6,
+     "body": {
+      "hole": 6,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.310484,
+        "lng": -71.145155
+       },
+       "center": {
+        "lat": 42.310589,
+        "lng": -71.145155
+       },
+       "back": {
+        "lat": 42.310701,
+        "lng": -71.145155
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 7,
+     "body": {
+      "hole": 7,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.311227,
+        "lng": -71.147866
+       },
+       "center": {
+        "lat": 42.311231,
+        "lng": -71.148058
+       },
+       "back": {
+        "lat": 42.311235,
+        "lng": -71.148268
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 8,
+     "body": {
+      "hole": 8,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.312963,
+        "lng": -71.151161
+       },
+       "center": {
+        "lat": 42.313042,
+        "lng": -71.151308
+       },
+       "back": {
+        "lat": 42.313116,
+        "lng": -71.151446
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 9,
+     "body": {
+      "hole": 9,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.312211,
+        "lng": -71.147172
+       },
+       "center": {
+        "lat": 42.312177,
+        "lng": -71.147065
+       },
+       "back": {
+        "lat": 42.312143,
+        "lng": -71.146957
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 10,
+     "body": {
+      "hole": 10,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.313667,
+        "lng": -71.150747
+       },
+       "center": {
+        "lat": 42.313673,
+        "lng": -71.15086
+       },
+       "back": {
+        "lat": 42.313678,
+        "lng": -71.150972
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 11,
+     "body": {
+      "hole": 11,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.314091,
+        "lng": -71.156672
+       },
+       "center": {
+        "lat": 42.314145,
+        "lng": -71.156791
+       },
+       "back": {
+        "lat": 42.314196,
+        "lng": -71.156904
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 12,
+     "body": {
+      "hole": 12,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.314973,
+        "lng": -71.15546
+       },
+       "center": {
+        "lat": 42.315053,
+        "lng": -71.155337
+       },
+       "back": {
+        "lat": 42.315138,
+        "lng": -71.155204
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 13,
+     "body": {
+      "hole": 13,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.314036,
+        "lng": -71.151867
+       },
+       "center": {
+        "lat": 42.31398,
+        "lng": -71.151767
+       },
+       "back": {
+        "lat": 42.313924,
+        "lng": -71.15167
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 14,
+     "body": {
+      "hole": 14,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.317023,
+        "lng": -71.148389
+       },
+       "center": {
+        "lat": 42.317125,
+        "lng": -71.14837
+       },
+       "back": {
+        "lat": 42.317227,
+        "lng": -71.14835
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 15,
+     "body": {
+      "hole": 15,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.314231,
+        "lng": -71.144839
+       },
+       "center": {
+        "lat": 42.314098,
+        "lng": -71.144729
+       },
+       "back": {
+        "lat": 42.313954,
+        "lng": -71.144609
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 16,
+     "body": {
+      "hole": 16,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.31568,
+        "lng": -71.143747
+       },
+       "center": {
+        "lat": 42.315799,
+        "lng": -71.143686
+       },
+       "back": {
+        "lat": 42.315909,
+        "lng": -71.14363
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 17,
+     "body": {
+      "hole": 17,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.312888,
+        "lng": -71.143429
+       },
+       "center": {
+        "lat": 42.312791,
+        "lng": -71.143369
+       },
+       "back": {
+        "lat": 42.312693,
+        "lng": -71.143308
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 18,
+     "body": {
+      "hole": 18,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.314064,
+        "lng": -71.146879
+       },
+       "center": {
+        "lat": 42.314094,
+        "lng": -71.146999
+       },
+       "back": {
+        "lat": 42.314126,
+        "lng": -71.147126
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    }
+   ],
+   "skipped": []
+  },
+  {
+   "name": "Charles River Country Club",
+   "holes": [
+    {
+     "hole": 1,
+     "body": {
+      "hole": 1,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.303379,
+        "lng": -71.20009
+       },
+       "center": {
+        "lat": 42.303321,
+        "lng": -71.200292
+       },
+       "back": {
+        "lat": 42.303269,
+        "lng": -71.200475
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 2,
+     "body": {
+      "hole": 2,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.304666,
+        "lng": -71.204262
+       },
+       "center": {
+        "lat": 42.304732,
+        "lng": -71.204443
+       },
+       "back": {
+        "lat": 42.30481,
+        "lng": -71.204657
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 3,
+     "body": {
+      "hole": 3,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.303591,
+        "lng": -71.209274
+       },
+       "center": {
+        "lat": 42.303521,
+        "lng": -71.209419
+       },
+       "back": {
+        "lat": 42.303438,
+        "lng": -71.209592
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 4,
+     "body": {
+      "hole": 4,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.302471,
+        "lng": -71.209701
+       },
+       "center": {
+        "lat": 42.302334,
+        "lng": -71.209689
+       },
+       "back": {
+        "lat": 42.302206,
+        "lng": -71.209678
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 5,
+     "body": {
+      "hole": 5,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.304069,
+        "lng": -71.206039
+       },
+       "center": {
+        "lat": 42.304116,
+        "lng": -71.205916
+       },
+       "back": {
+        "lat": 42.304177,
+        "lng": -71.205753
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 6,
+     "body": {
+      "hole": 6,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.302329,
+        "lng": -71.203723
+       },
+       "center": {
+        "lat": 42.302199,
+        "lng": -71.203732
+       },
+       "back": {
+        "lat": 42.302061,
+        "lng": -71.203742
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 7,
+     "body": {
+      "hole": 7,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.301714,
+        "lng": -71.19998
+       },
+       "center": {
+        "lat": 42.301632,
+        "lng": -71.199826
+       },
+       "back": {
+        "lat": 42.30153,
+        "lng": -71.199634
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 8,
+     "body": {
+      "hole": 8,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.301861,
+        "lng": -71.195624
+       },
+       "center": {
+        "lat": 42.30184,
+        "lng": -71.195447
+       },
+       "back": {
+        "lat": 42.301822,
+        "lng": -71.19529
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 9,
+     "body": {
+      "hole": 9,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.303379,
+        "lng": -71.195283
+       },
+       "center": {
+        "lat": 42.30353,
+        "lng": -71.195322
+       },
+       "back": {
+        "lat": 42.303669,
+        "lng": -71.195358
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 10,
+     "body": {
+      "hole": 10,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.302439,
+        "lng": -71.191401
+       },
+       "center": {
+        "lat": 42.302357,
+        "lng": -71.191287
+       },
+       "back": {
+        "lat": 42.302276,
+        "lng": -71.191175
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 11,
+     "body": {
+      "hole": 11,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.300473,
+        "lng": -71.189979
+       },
+       "center": {
+        "lat": 42.300342,
+        "lng": -71.189932
+       },
+       "back": {
+        "lat": 42.300226,
+        "lng": -71.18989
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 12,
+     "body": {
+      "hole": 12,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.297202,
+        "lng": -71.1896
+       },
+       "center": {
+        "lat": 42.297091,
+        "lng": -71.189638
+       },
+       "back": {
+        "lat": 42.296941,
+        "lng": -71.189688
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 13,
+     "body": {
+      "hole": 13,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.29854,
+        "lng": -71.192565
+       },
+       "center": {
+        "lat": 42.298619,
+        "lng": -71.192727
+       },
+       "back": {
+        "lat": 42.298703,
+        "lng": -71.1929
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 14,
+     "body": {
+      "hole": 14,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.297595,
+        "lng": -71.191659
+       },
+       "center": {
+        "lat": 42.297491,
+        "lng": -71.191489
+       },
+       "back": {
+        "lat": 42.297384,
+        "lng": -71.191315
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 15,
+     "body": {
+      "hole": 15,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.299318,
+        "lng": -71.196173
+       },
+       "center": {
+        "lat": 42.299404,
+        "lng": -71.196311
+       },
+       "back": {
+        "lat": 42.299504,
+        "lng": -71.196469
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 16,
+     "body": {
+      "hole": 16,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.299664,
+        "lng": -71.190735
+       },
+       "center": {
+        "lat": 42.299667,
+        "lng": -71.190575
+       },
+       "back": {
+        "lat": 42.299671,
+        "lng": -71.190415
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 17,
+     "body": {
+      "hole": 17,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.30057,
+        "lng": -71.192337
+       },
+       "center": {
+        "lat": 42.300601,
+        "lng": -71.192462
+       },
+       "back": {
+        "lat": 42.300632,
+        "lng": -71.192585
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 18,
+     "body": {
+      "hole": 18,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.304116,
+        "lng": -71.194774
+       },
+       "center": {
+        "lat": 42.304227,
+        "lng": -71.194917
+       },
+       "back": {
+        "lat": 42.304344,
+        "lng": -71.195069
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    }
+   ],
+   "skipped": []
+  },
+  {
+   "name": "Brae Burn Country Club",
+   "holes": [
+    {
+     "hole": 1,
+     "body": {
+      "hole": 1,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.335789,
+        "lng": -71.235188
+       },
+       "center": {
+        "lat": 42.335694,
+        "lng": -71.235275
+       },
+       "back": {
+        "lat": 42.335594,
+        "lng": -71.235367
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 2,
+     "body": {
+      "hole": 2,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.337741,
+        "lng": -71.236385
+       },
+       "center": {
+        "lat": 42.337864,
+        "lng": -71.236472
+       },
+       "back": {
+        "lat": 42.337987,
+        "lng": -71.236559
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 3,
+     "body": {
+      "hole": 3,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.335697,
+        "lng": -71.238581
+       },
+       "center": {
+        "lat": 42.335624,
+        "lng": -71.238647
+       },
+       "back": {
+        "lat": 42.335536,
+        "lng": -71.238727
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 4,
+     "body": {
+      "hole": 4,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.333252,
+        "lng": -71.241236
+       },
+       "center": {
+        "lat": 42.33315,
+        "lng": -71.241333
+       },
+       "back": {
+        "lat": 42.333041,
+        "lng": -71.241438
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 5,
+     "body": {
+      "hole": 5,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.336751,
+        "lng": -71.236938
+       },
+       "center": {
+        "lat": 42.336857,
+        "lng": -71.236876
+       },
+       "back": {
+        "lat": 42.336966,
+        "lng": -71.236813
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 6,
+     "body": {
+      "hole": 6,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.33555,
+        "lng": -71.236284
+       },
+       "center": {
+        "lat": 42.335453,
+        "lng": -71.236269
+       },
+       "back": {
+        "lat": 42.335355,
+        "lng": -71.236253
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 7,
+     "body": {
+      "hole": 7,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.333477,
+        "lng": -71.238693
+       },
+       "center": {
+        "lat": 42.333402,
+        "lng": -71.238822
+       },
+       "back": {
+        "lat": 42.333334,
+        "lng": -71.238938
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 8,
+     "body": {
+      "hole": 8,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.332455,
+        "lng": -71.237819
+       },
+       "center": {
+        "lat": 42.332373,
+        "lng": -71.237678
+       },
+       "back": {
+        "lat": 42.332291,
+        "lng": -71.237538
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 9,
+     "body": {
+      "hole": 9,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.331847,
+        "lng": -71.239185
+       },
+       "center": {
+        "lat": 42.331862,
+        "lng": -71.239355
+       },
+       "back": {
+        "lat": 42.331877,
+        "lng": -71.239518
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 10,
+     "body": {
+      "hole": 10,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.330967,
+        "lng": -71.234766
+       },
+       "center": {
+        "lat": 42.330946,
+        "lng": -71.234594
+       },
+       "back": {
+        "lat": 42.330927,
+        "lng": -71.234433
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 11,
+     "body": {
+      "hole": 11,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.328271,
+        "lng": -71.232146
+       },
+       "center": {
+        "lat": 42.32812,
+        "lng": -71.232109
+       },
+       "back": {
+        "lat": 42.327956,
+        "lng": -71.23207
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 12,
+     "body": {
+      "hole": 12,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.328085,
+        "lng": -71.233002
+       },
+       "center": {
+        "lat": 42.328196,
+        "lng": -71.233124
+       },
+       "back": {
+        "lat": 42.328304,
+        "lng": -71.233243
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 13,
+     "body": {
+      "hole": 13,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.330473,
+        "lng": -71.237674
+       },
+       "center": {
+        "lat": 42.330535,
+        "lng": -71.237803
+       },
+       "back": {
+        "lat": 42.330603,
+        "lng": -71.237944
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 14,
+     "body": {
+      "hole": 14,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.328585,
+        "lng": -71.232942
+       },
+       "center": {
+        "lat": 42.328484,
+        "lng": -71.232809
+       },
+       "back": {
+        "lat": 42.328383,
+        "lng": -71.232676
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 15,
+     "body": {
+      "hole": 15,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.330757,
+        "lng": -71.234073
+       },
+       "center": {
+        "lat": 42.330869,
+        "lng": -71.234152
+       },
+       "back": {
+        "lat": 42.330991,
+        "lng": -71.234236
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 16,
+     "body": {
+      "hole": 16,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.332731,
+        "lng": -71.237423
+       },
+       "center": {
+        "lat": 42.332786,
+        "lng": -71.237522
+       },
+       "back": {
+        "lat": 42.33284,
+        "lng": -71.23762
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 17,
+     "body": {
+      "hole": 17,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.334508,
+        "lng": -71.235729
+       },
+       "center": {
+        "lat": 42.334608,
+        "lng": -71.235616
+       },
+       "back": {
+        "lat": 42.334707,
+        "lng": -71.235503
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    },
+    {
+     "hole": 18,
+     "body": {
+      "hole": 18,
+      "tees": {},
+      "green": {
+       "front": {
+        "lat": 42.33739,
+        "lng": -71.232832
+       },
+       "center": {
+        "lat": 42.337527,
+        "lng": -71.232762
+       },
+       "back": {
+        "lat": 42.337649,
+        "lng": -71.2327
+       },
+       "outline": null
+      },
+      "fairway": null,
+      "hazards": []
+     }
+    }
+   ],
+   "skipped": []
+  }
+ ]
+}

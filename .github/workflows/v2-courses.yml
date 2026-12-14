@@ -9,20 +9,29 @@ name: V2 add courses
 #   update - for courses already in the library: a tee whose card changed in the file gets a new version (rounds already
 #           played keep theirs), and a tee the file says it replaces ("removeTees") is removed if nothing was played or
 #           planned on it. Tees members added are never touched. Only after the owner's yes in the chat.
+#   greens-check - reads only: runs the greens load from data/course-geometry/ inside a transaction that is rolled
+#           back, so the log shows what it would do. Changes nothing.
+#   greens-apply - loads the greens (front / middle / back of each green, from OpenStreetMap) as accepted geometry: a
+#           waiting proposal for the same green is accepted as it is, an accepted green is left alone, nothing is
+#           removed, and running it twice adds nothing. Only after the owner's yes in the chat.
 # The log shows counts only.
 
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'check (reads only), apply (add new courses) or update (bring existing courses up to date)'
+        description: 'check (reads only), apply (add new courses), update (bring existing courses up to date), greens-check (reads only) or greens-apply (load the greens)'
         type: choice
-        options: [check, apply, update]
+        options: [check, apply, update, greens-check, greens-apply]
         default: check
       file:
         description: 'The course file, under data/courses/'
         type: string
         default: 'courses.json'
+      greens:
+        description: 'The greens file, under data/course-geometry/ (greens modes only)'
+        type: string
+        default: 'club-greens.json'
 
 concurrency:
   group: v2-courses
@@ -42,6 +51,7 @@ jobs:
       PROJECT_REF: qwamevditxxxnlndyfih
       API: https://api.supabase.com/v1
       FILE: ${{ inputs.file }}
+      GREENS: ${{ inputs.greens }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -56,6 +66,7 @@ jobs:
           { echo "PGHOST=$(jq -r .db_host <<<"$cfg")"; echo "PGPORT=5432"; echo "PGUSER=$(jq -r .db_user <<<"$cfg")"; echo "PGDATABASE=$(jq -r '.db_name // "postgres"' <<<"$cfg")"; echo "PGSSLMODE=require"; } >> "$GITHUB_ENV"
 
       - name: Convert the file (reads only)
+        if: ${{ !startsWith(inputs.mode, 'greens') }}
         run: |
           set -euo pipefail
           [[ "$FILE" =~ ^[A-Za-z0-9._-]+\.json$ ]] || { echo "Give a file name under data/courses/"; exit 1; }
@@ -76,3 +87,28 @@ jobs:
           set -euo pipefail
           psql -v ON_ERROR_STOP=1 -qAt --single-transaction -v data="$(cat "$RUNNER_TEMP/courses.json")" -f v2/db/ops/update-courses.sql
           echo "- Courses updated from data/courses/$FILE" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Greens now (reads only)
+        if: ${{ startsWith(inputs.mode, 'greens') }}
+        run: |
+          set -euo pipefail
+          [[ "$GREENS" =~ ^[A-Za-z0-9._-]+\.json$ ]] || { echo "Give a file name under data/course-geometry/"; exit 1; }
+          jq -e '.courses | length > 0' "data/course-geometry/$GREENS" > /dev/null
+          echo "File: $(jq '.courses | length' "data/course-geometry/$GREENS") courses, $(jq '[.courses[].holes[]] | length' "data/course-geometry/$GREENS") greens"
+          psql -qAt -c "select 'Owner set up: ' || exists (select 1 from press.members where role = 'owner' and status = 'active')"
+          psql -qAt -c "select 'Green rows now: ' || coalesce(string_agg(state || ' ' || n, ', ' order by state), 'none') from (select state, count(*) n from press.course_geometry group by state) s"
+
+      - name: Try the greens load and roll it back (reads only)
+        if: ${{ inputs.mode == 'greens-check' }}
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -qAt -v data="$(cat "data/course-geometry/$GREENS")" -c begin -f v2/db/ops/add-greens.sql -c rollback
+          psql -qAt -c "select 'Green rows after the rollback: ' || coalesce(string_agg(state || ' ' || n, ', ' order by state), 'none') from (select state, count(*) n from press.course_geometry group by state) s"
+
+      - name: Load the greens
+        if: ${{ inputs.mode == 'greens-apply' }}
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -qAt --single-transaction -v data="$(cat "data/course-geometry/$GREENS")" -f v2/db/ops/add-greens.sql
+          psql -qAt -c "select 'Green rows now: ' || coalesce(string_agg(state || ' ' || n, ', ' order by state), 'none') from (select state, count(*) n from press.course_geometry group by state) s"
+          echo "- Greens loaded from data/course-geometry/$GREENS" >> "$GITHUB_STEP_SUMMARY"

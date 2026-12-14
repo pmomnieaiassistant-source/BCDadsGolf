@@ -11,7 +11,7 @@ const shot = (seq: number, over: Partial<ShotRecord> = {}): ShotRecord => ({
 describe('shot records (contract only)', () => {
   it('location collection is off', () => expect(LOCATION_COLLECTION).toBe(false));
 
-  it('only course selection and voice notes may request a one-time location; tracking remains forbidden', () => {
+  it('only course selection, voice notes and the Hole screen yardages may use location; only the yardages follow it, and only while on screen', () => {
     const files: string[] = [];
     const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|tsx|js)$/.test(f)) files.push(p); } };
     walk(join(__dirname, '../../src'));
@@ -21,11 +21,21 @@ describe('shot records (contract only)', () => {
     const courseSelector = join(__dirname, '../../src/components/CourseSelector.tsx');
     const entry = join(__dirname, '../../src/components/JournalEntry.tsx');
     const noteLocation = join(__dirname, '../../src/domain/journal/location.ts');
-    expect(reads.sort()).toEqual([courseSelector, entry, noteLocation].sort());
-    for (const file of reads) expect(readFileSync(file, 'utf8')).not.toMatch(/watchPosition/);
+    // Yards to the green: Paul allowed continuous GPS while the Hole screen is open (2026-12-13). Used on screen only.
+    const rangefinder = join(__dirname, '../../src/components/Rangefinder.tsx');
+    expect(reads.sort()).toEqual([courseSelector, entry, noteLocation, rangefinder].sort());
+    for (const file of reads) if (file !== rangefinder) expect(readFileSync(file, 'utf8')).not.toMatch(/watchPosition/);
     const noteSource = readFileSync(noteLocation, 'utf8');
     expect(noteSource.match(/getCurrentPosition\s*\(/g)).toHaveLength(1);
     expect(readFileSync(entry, 'utf8')).toContain('captureNoteLocation(navigator.geolocation,startedAt');
+    const range = readFileSync(rangefinder, 'utf8');
+    // One watch, always cleared on leaving the screen or the app going to the background; never stored or sent.
+    expect(range.match(/watchPosition\s*\(/g)).toHaveLength(1);
+    expect(range).not.toMatch(/getCurrentPosition/);
+    expect(range).toContain('geo.clearWatch(watch)');
+    expect(range).toContain("document.addEventListener('visibilitychange', seen)");
+    expect(range).toContain("return () => { document.removeEventListener('visibilitychange', seen); stop(); };");
+    expect(range).not.toMatch(/localStorage|sessionStorage|indexedDB|\.kv\.|api\.(save|command|start)|fetch\(|postMessage/);
     const source = readFileSync(courseSelector, 'utf8');
     expect(source.match(/getCurrentPosition\s*\(/g)).toHaveLength(1);
     expect(source).not.toMatch(/watchPosition/);

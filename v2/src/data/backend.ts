@@ -7,6 +7,7 @@ import type { Round, RoundDraft } from '../domain/round/round';
 import type { PastRound } from '../domain/ghost/ghost';
 import type { ImportDraft, ImportedRound, IndexEntry } from '../domain/history/history';
 import type { JournalNote } from '../domain/journal/journal';
+import type { CourseGeometryView } from '../domain/courses/rangefinder';
 import type { FeedItem } from '../domain/feed/feed';
 import type { GuestLinks } from './guest';
 
@@ -53,6 +54,8 @@ export interface PressBackend {
   /** Your private notes for a round (nobody else can read them). Saving empty text removes a note. */
   journal(roundId: string): Promise<JournalNote[]>;
   saveNote(n: JournalNote): Promise<JournalNote[]>;
+  /** Accepted green points for a course, kept on the phone for no-signal play. Null when switched off or none yet. */
+  greens(courseId: string): Promise<CourseGeometryView | null>;
   /** Your handicap index over time. */
   indexHistory(): Promise<IndexEntry[]>;
   /** Rounds the club can follow, live first. */

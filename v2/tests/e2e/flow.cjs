@@ -9,7 +9,8 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.addInitScript(()=>{
     Object.defineProperty(navigator,'permissions',{configurable:true,value:{query:async()=>({state:'prompt'})}});
     window.__nearbyRequests=0;
-    Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(success){window.__nearbyRequests++;success({coords:{latitude:41.685,longitude:-69.953}});}}});
+    Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(success){window.__nearbyRequests++;success({coords:{latitude:41.685,longitude:-69.953}});},watchPosition(success){const id=++window.__wid;window.__watchers[id]=success;if(window.__fix)success(window.__fix);return id;},clearWatch(id){delete window.__watchers[id];}}});
+    window.__wid=0;window.__watchers={};
   });
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
@@ -127,6 +128,19 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await putts2.click();
   for(let i=0;i<100&&(await putts2.getAttribute('aria-pressed'))!=='true';i++)await p.waitForTimeout(50);
   if(await putts2.getAttribute('aria-pressed')!=='true')throw Error('Hole 1 putts not saved');
+  // Yards to the green: made-up greens on the sample course (holes 1-3), a simulated position, one tap.
+  // Hand-worked: 0.0014 degrees of latitude = 155.7 m = 170 yd; front 0.00128 = 156 yd; back 0.00152 = 185 yd.
+  // Continuous: the Hole screen follows the position by itself; a new position updates the numbers.
+  const range=p.getByRole('region',{name:'Yards to the green'});
+  await range.getByText('Finding you for yardages…').waitFor();
+  await p.evaluate(()=>{window.__fix={coords:{latitude:40,longitude:-70.5,accuracy:5},timestamp:Date.now()};Object.values(window.__watchers).forEach(f=>f(window.__fix));});
+  await range.getByLabel('Middle of the green: 170 yards').waitFor();
+  const rangeText=await range.innerText();
+  if(!/156/.test(rangeText)||!/185/.test(rangeText)||!/not the pin/.test(rangeText)||!/±5 yd/.test(rangeText))throw Error('Yardage card wrong: '+rangeText);
+  await p.screenshot({ path: `${S}/2b-yards.png` });
+  // Walk 55 m closer: 0.0009 degrees from the middle = 100.1 m = 109 yd.
+  await p.evaluate(()=>{window.__fix={coords:{latitude:40.0005,longitude:-70.5,accuracy:5},timestamp:Date.now()};Object.values(window.__watchers).forEach(f=>f(window.__fix));});
+  await range.getByLabel('Middle of the green: 109 yards').waitFor();
   const player=you.locator('xpath=..');
   const detail=p.getByRole('dialog',{name:'Detailed Score',exact:true});
   for(const entry of ['More','Putts, open detailed score','Score, open detailed score']){
@@ -237,7 +251,7 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.getByRole('button',{name:'Back 9',exact:true}).click();
   await p.getByRole('button',{name:'Front 9',exact:true}).click();
   await p.screenshot({ path: `${S}/4-card.png`, fullPage: true });
-  await p.getByRole('link', { name: 'Games', exact: true }).click();
+  await p.getByRole('link', { name: 'Competition', exact: true }).click();
   console.log('games:', (await p.locator('details').first().innerText()).replace(/\n/g, ' | '));
   // Snake scoped to the next three holes. A direct score entry must ask for putts.
   await p.getByRole('button',{name:'Add a game',exact:true}).click();
@@ -259,6 +273,8 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.getByRole('button',{name:/^Snake hole 6:/}).waitFor();
   await p.getByRole('link',{name:'Hole',exact:true}).click();
   await p.locator('.holeno[aria-label="Hole 7"]').waitFor();
+  if(await p.getByRole('region',{name:'Yards to the green'}).count())throw Error('Yardages shown on a hole with no accepted green');
+  if(await p.evaluate(()=>Object.keys(window.__watchers).length))throw Error('Position still followed on a hole with no green');
   await p.getByRole('button',{name:'Hole 8 ›',exact:true}).click();
   await p.waitForURL(/\/hole\/8$/);
   await p.getByRole('link',{name:'Card',exact:true}).click();
@@ -267,10 +283,34 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   if(await p.getByText(/Next records par/).count())throw Error('Obsolete automatic-par hint');
   const pencilMark=p.locator('.card-pencil-putts').first();
   await pencilMark.waitFor();
-  await p.getByRole('link', { name: 'Standings' }).click();
-  await p.screenshot({ path: `${S}/5-standings.png`, fullPage: true });
-  await p.getByRole('link', { name: 'Finish' }).click();
-  await p.getByRole('button', { name: 'Finish round' }).click();
+  // Standings lives at the top of Competition (once Games): a leaderboard with a Gross / Net switch. No Finish tab while playing.
+  const rnav=p.getByRole('navigation',{name:'Round'});
+  for(const gone of ['Standings','Games','Finish'])if(await rnav.getByRole('link',{name:gone,exact:true}).count())throw Error(gone+' tab still shown');
+  await rnav.getByRole('link', { name: 'Competition', exact: true }).click();
+  const board=p.getByRole('region',{name:'Leaderboard'});
+  await board.getByText('You',{exact:false}).first().waitFor();
+  await board.getByRole('button',{name:'Net',exact:true}).click();
+  await board.getByText(/Net counts handicap strokes/).waitFor();
+  await p.screenshot({ path: `${S}/5-leaderboard.png`, fullPage: true });
+  // The back arrow asks: Pause / Finish / Delete. Finish leads to the check before finishing.
+  await p.getByRole('button',{name:'Back'}).first().click();
+  const leave=p.getByRole('dialog',{name:'Leave this round?'});
+  await leave.getByRole('link',{name:'Pause round',exact:true}).waitFor();
+  await leave.getByRole('button',{name:'Delete round',exact:true}).waitFor();
+  await p.screenshot({ path: `${S}/6-leave.png`, fullPage: true });
+  await leave.getByRole('link',{name:'Finish round',exact:true}).click();
+  // Check before finishing: each missing hole is a link to it, and the button says blanks stay blank.
+  await p.getByRole('heading',{name:'Check before finishing'}).waitFor();
+  if(await p.getByRole('dialog').count())throw Error('Leave sheet stayed open');
+  await p.getByRole('link',{name:'You: go to hole 7',exact:true}).click();
+  await p.locator('.holeno[aria-label="Hole 7"]').waitFor();
+  // On the last hole, Next is Finish.
+  await p.locator('[role=listitem][aria-label="Hole 18"]').click();
+  await p.locator('.holeno[aria-label="Hole 18"]').waitFor();
+  await p.getByRole('button',{name:'Finish',exact:true}).click();
+  await p.getByRole('heading',{name:'Check before finishing'}).waitFor();
+  await p.screenshot({ path: `${S}/6-finish-check.png`, fullPage: true });
+  await p.getByRole('button', { name: 'Finish with blanks' }).click();
   await p.waitForTimeout(200);
   console.log('finish:', (await p.locator('main').innerText()).slice(0, 300).replace(/\n/g, ' | '));
   await p.reload();

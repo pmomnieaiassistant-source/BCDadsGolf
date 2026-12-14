@@ -211,10 +211,12 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await journal.waitFor({state:'hidden'});
   // Exercise the native iPhone dictation bridge (final text on release), independent of network transcription.
   await p.evaluate(()=>{
-    window.pressNative={dictation:true};
-    window.__voiceActions=[];
+    window.pressNative={dictation:true,haptics:true};
+    window.__voiceActions=[];window.__haptics=[];
     const handler={postMessage(m){
+      if(m.type==='haptic'){window.__haptics.push(m.kind);return;}
       if(m.type!=='dictation')return;
+      if(m.action==='start'&&m.deferFeedback!==true)throw Error('Native transcript feedback must be deferred');
       window.__voiceActions.push(m.action);
       const emit=(event,text)=>window.dispatchEvent(new CustomEvent('press-native',{detail:{type:'dictation',id:m.id,event,text}}));
       if(m.action==='start'){setTimeout(()=>{emit('started');emit('partial','I got a three');},20);}
@@ -224,6 +226,8 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   });
   await p.getByRole('button',{name:'Previous hole 1',exact:true}).click();
   await p.getByRole('button',{name:'Next hole 2',exact:true}).click();
+  if(await p.evaluate(()=>window.__haptics.join(','))!=='navigation,navigation')throw Error('Hole navigation haptic missing or duplicated');
+  await p.evaluate(()=>{window.__haptics=[];});
   const nativeBox=await pencil.boundingBox();
   if(!nativeBox)throw Error('Missing native note button');
   await p.mouse.move(nativeBox.x+nativeBox.width/2,nativeBox.y+nativeBox.height/2);
@@ -237,10 +241,13 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   const voicePutts=you.locator('xpath=..').getByRole('button',{name:'2',exact:true});
   if(await voicePutts.getAttribute('aria-pressed')!=='true')throw Error('Voice putts not saved');
   if(await p.evaluate(()=>window.__voiceActions.join(','))!=='start,stop')throw Error('Release did not submit exactly once');
+  await p.waitForFunction(()=>window.__haptics.join(',')==='success');
+  if(await p.evaluate(()=>window.__haptics.length)!==1)throw Error('Voice save haptic duplicated');
   if(await journal.count())throw Error('Successful voice note required confirmation');
   await chooseTap(you,3);
   if(!await you.locator('xpath=..').getByRole('button',{name:'Four or more putts',exact:true}).isDisabled())throw Error('Impossible putts enabled');
   await chooseTap(gus,11);
+  if(!await p.evaluate(()=>window.__haptics.includes('selection')))throw Error('Score selection haptic missing');
   await p.screenshot({ path: `${S}/3-hole2.png`, fullPage: true });
   await p.getByRole('link', { name: 'Card' }).click(); await p.locator('table.sc').waitFor();
   await p.locator('table.scorecard tr.game').first().waitFor();

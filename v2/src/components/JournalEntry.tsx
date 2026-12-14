@@ -11,6 +11,7 @@ import { joinSaid } from './Speech';
 import { canRecord,MAX_RECORD_SECONDS } from './AudioRecorder';
 import { hasNativeDictation,useVoiceRecorder } from './NativeDictation';
 import { Sheet } from './ui';
+import { haptic } from './Haptics';
 
 export const JOURNAL_CHANGED='press:journal-changed';
 export function journalChanged(roundId:string){window.dispatchEvent(new CustomEvent(JOURNAL_CHANGED,{detail:roundId}));}
@@ -79,7 +80,7 @@ export function useJournalEntry(){
  },[recording.phase,recording.stop,recording.clear]);
  const run=async(fn:()=>Promise<void>)=>{
   if(lock.current)return;lock.current=true;setBusy(true);setError('');
-  try{await fn();}catch(e){setError((e as Error).message||'Could not finish. Try again.');}
+  try{await fn();}catch(e){haptic('error');setError((e as Error).message||'Could not finish. Try again.');}
   finally{lock.current=false;setBusy(false);}
  };
  const apply=async(roundId:string,changes:JournalChange[])=>{
@@ -108,7 +109,7 @@ export function useJournalEntry(){
   // Persist the original transcript first. A failed interpretation never loses the note.
   await api.saveNote({id:target.id,roundId:r.id,holeId:hole?.id??null,text:body,createdAt:target.at,updatedAt:nowIso(),...(firstVoice.current?.fix?{location:firstVoice.current.fix}:{})});
   setNoteSaved(true);journalChanged(r.id);
-  if(!hole||onlyNote||r.status!=='in_progress'){setPhase('done');return;}
+  if(!hole||onlyNote||r.status!=='in_progress'){haptic('success');setPhase('done');return;}
   let reads:Awaited<ReturnType<NonNullable<typeof ai>['voice']>>['reads']=[];
   const warnings:string[]=[];
   if(useModel&&ai){
@@ -123,14 +124,15 @@ export function useJournalEntry(){
   // No model round-trip for explicit spoken scores. Each write still checks the
   // latest score revision and permissions in apply() before sending.
   const fresh=useModel?await api.round(r.id):r;
-  if(!fresh){setPhase('done');setError('Note saved; scorecard unavailable.');return;}
+  if(!fresh){haptic('warning');setPhase('done');setError('Note saved; scorecard unavailable.');return;}
   const freshHole=fresh.holes.find(h=>h.id===hole.id);
-  if(!freshHole){setPhase('done');setError('Note saved; hole no longer available.');return;}
+  if(!freshHole){haptic('warning');setPhase('done');setError('Note saved; hole no longer available.');return;}
   const p=planJournal(fresh,me.id,freshHole,body,reads);
   const auto=useModel?[]:p.changes.filter(c=>c.auto);
   const review=useModel?p.changes:p.changes.filter(c=>!c.auto);
   warnings.push(...p.warnings,...await apply(r.id,auto));
   setPlan({changes:review,warnings});setChecked([]);
+  haptic(review.length||warnings.length?'warning':'success');
   setPhase(review.length?'review':'done');
  });
  // The held button releases the mic, not a modal confirmation button. Only final
@@ -138,7 +140,7 @@ export function useJournalEntry(){
  useEffect(()=>{
   if(!quick||!released||!target||submitted.current)return;
   if(recording.phase==='opening'){
-   recording.clear();setQuick(false);setError('Microphone was not ready. Hold until Recording appears, then speak.');return;
+   recording.clear();haptic('warning');setQuick(false);setError('Microphone was not ready. Hold until Recording appears, then speak.');return;
   }
   if(recording.phase==='recording'){recording.stop(true);return;}
   if(recording.active)return;
@@ -160,6 +162,7 @@ export function useJournalEntry(){
  const confirm=()=>run(async()=>{
   if(!target)return;
   const issues=await apply(target.round.id,plan.changes.filter((_,i)=>checked.includes(i)));
+  haptic(issues.length?'warning':'success');
   setPlan(p=>({...p,warnings:[...p.warnings,...issues]}));setPhase('done');
  });
  const undo=()=>run(async()=>{

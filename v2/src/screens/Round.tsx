@@ -23,6 +23,7 @@ import type { HoleScore, HoleSpec } from '../domain/golf/types';
 import { finishReview, gameResult, ghostGross, nextHole, participantSummary, requiresPutts, type Participant, type Round } from '../domain/round/round';
 import { ghostLabel } from '../domain/ghost/ghost';
 import { Rangefinder } from '../components/Rangefinder';
+import { haptic } from '../components/Haptics';
 import { NoteFab, NotesTab, PrivateJournalRow, PrivateRoundReview } from '../components/Journal';
 import { SyncBar } from '../components/SyncBar';
 import { ScanCard } from '../components/ScanCard';
@@ -76,7 +77,7 @@ export function RoundScreen({ id, tab: asked, arg, basePath, guestPid }: { id: s
         setR(await api.command(id,c));
         if(!quiet)setStatus({text:'Saved'});
         return true;
-      }catch(e){setStatus({text:(e as Error).message,bad:true});return false;}
+      }catch(e){haptic('error');setStatus({text:(e as Error).message,bad:true});return false;}
       finally{if(instant)setEdits(prev=>prev.filter(e=>e.requestId!==c.requestId));}
     });
     chain.current=task.then(()=>undefined,()=>undefined);
@@ -154,15 +155,19 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
   const live = r.status === 'in_progress';
   const unresolved = r.unresolved.includes(hole.id);
   const touch = useRef<{x:number;y:number} | null>(null);
-  const goHole = (h: HoleSpec | undefined) => h && go(`${base}/hole/${h.number}`, true);
+  const goHole = (h: HoleSpec | undefined) => {
+    if (!h || h.id === hole.id) return;
+    haptic('navigation'); go(`${base}/hole/${h.number}`, true);
+  };
 
   const score = async (p: Participant, patch: Partial<HoleScore>) => {
+    haptic('selection');
     return send({ type: 'score', requestId: newId(), participantId: p.id, holeId: hole.id, patch, at: nowIso() },true);
   };
   // Navigating is not scoring: only explicit score/putt taps write anything.
   const advance = () => {
     const destination=r.holes[idx+1];
-    if(destination)goHole(destination);else go(`${base}/finish`);
+    if(destination)goHole(destination);else { haptic('navigation'); go(`${base}/finish`); }
   };
   const handicapGroups=holeStrokes(r,hole.id);
   const summaries=[...results].sort((a,b)=>Number(b.g.formatId==='nassau'||b.g.formatId==='team_nassau')-Number(a.g.formatId==='nassau'||a.g.formatId==='team_nassau'));

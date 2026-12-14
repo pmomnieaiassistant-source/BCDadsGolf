@@ -7,7 +7,6 @@ import { GuestCards } from '../components/GuestCards';
 import { Seg, Sheet, Top } from '../components/ui';
 import { CourseSelector, useCourseHistory } from '../components/CourseSelector';
 import { preferredTee } from '../domain/courses/selector';
-import { againDraft } from '../domain/round/again';
 import type { PlayPlan } from '../domain/competition/planned';
 import type { Schedule } from '../app/schedule';
 import type { Course, RoundListItem } from '../data/backend';
@@ -62,7 +61,7 @@ function draftFromPlan(plan: PlayPlan, me: { id: string; name: string; index: nu
   };
 }
 
-export function Setup({ plan, schedule, initialCourseId, againId }: { plan?: PlayPlan; schedule?: Schedule; initialCourseId?: string; againId?: string } = {}) {
+export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; schedule?: Schedule; initialCourseId?: string } = {}) {
   const { api, me } = useApi();
   const pk = plan?.key;
   // A draft kept from another day: today's date, and my handicap index as it is now (not as it was when the draft was saved).
@@ -71,7 +70,7 @@ export function Setup({ plan, schedule, initialCourseId, againId }: { plan?: Pla
     players: x.players.map((p) => (p.kind === 'member' && p.memberId === me.id ? { ...p, index: me.index } : p)),
   };
   const courses = useLoad(() => api.courses(), []);
-  const [d, setD] = useState<Draft>(() => (againId ? null : fresh(load(me.id, pk))) ?? (plan ? draftFromPlan(plan, me) : null) ?? { id: newId(), courseId: null, teeId: null, scope: 'all', playDate: today(), players: [{ id: newId(), kind: 'member', name: me.name, memberId: me.id, index: me.index }], games: [], parChoices: {} });
+  const [d, setD] = useState<Draft>(() => fresh(load(me.id, pk)) ?? (plan ? draftFromPlan(plan, me) : null) ?? { id: newId(), courseId: null, teeId: null, scope: 'all', playDate: today(), players: [{ id: newId(), kind: 'member', name: me.name, memberId: me.id, index: me.index }], games: [], parChoices: {} });
   const courseHistory = useCourseHistory();
   const [prefilled, setPrefilled] = useState(false);
   const [editor, setEditor] = useState<SetupEditor | null>(null);
@@ -82,17 +81,6 @@ export function Setup({ plan, schedule, initialCourseId, againId }: { plan?: Pla
     if (c) setD(x => ({ ...x, courseId: c.id, teeId: x.courseId === c.id && c.tees.some(t => t.tee.teeId === x.teeId) ? x.teeId : preferredTee(c, courseHistory.data ?? [], today()), parChoices: x.courseId === c.id ? x.parChoices : {} }));
     setPrefilled(true);
   }, [initialCourseId, plan, prefilled, courses.data, courseHistory.loading, courseHistory.data]);
-  // Play again: the same course, tees, holes, golfers and games as a past round (src/domain/round/again.ts).
-  const again = useLoad(async () => (againId ? api.round(againId) : null), [againId]);
-  const [againDone, setAgainDone] = useState(false);
-  useEffect(() => {
-    if (!againId || againDone || again.loading || !courses.data) return;
-    if (again.data) {
-      const a = againDraft(again.data, courses.data, me, newId);
-      setD((x) => ({ ...x, courseId: a.courseId, teeId: a.teeId, scope: a.scope, parChoices: a.parChoices, players: a.players, games: a.games }));
-    }
-    setAgainDone(true);
-  }, [againId, againDone, again.loading, again.data, courses.data, me]);
   const [guest, setGuest] = useState<{ name: string; index: string; shareScorecard?: boolean } | null>(null);
   const canShareGuests=!!(api.guestLinks&&api.makeGuestLink&&api.stopGuestLink);
   const [shareRound,setShareRound]=useState<{round:Round;ids:string[]}|null>(null);
@@ -194,7 +182,7 @@ export function Setup({ plan, schedule, initialCourseId, againId }: { plan?: Pla
   const scopeLabel = layout?.holes.length === 9 ? '9 holes' : d.scope === 'front' ? 'Front 9' : d.scope === 'back' ? 'Back 9' : '18 holes';
   const fixedLayout = !!plan?.layoutId;
   const fixedLayoutReady = !fixedLayout || layout?.layoutId === plan?.layoutId;
-  const prefillPending = (!!initialCourseId && !plan && !prefilled && !courses.error) || (!!againId && !againDone && !courses.error);
+  const prefillPending = !!initialCourseId && !plan && !prefilled && !courses.error;
   const canStart = !!roundDraft && fixedLayoutReady && !prefillPending && !started && !busy && !problems.length && !blocking.length;
   const chooseCourse = (c: Course, teeId: string | null) => {
     up({ courseId: c.id, teeId: c.id === d.courseId ? selectedTee?.tee.teeId ?? teeId : teeId, parChoices: c.id === d.courseId ? d.parChoices : {} });

@@ -445,3 +445,12 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
   .live-player-scroll{flex:1 0 auto}
   .live-player-scroll--solo>.prow:first-child{margin-top:0}
 }
+
+/* Push-to-talk: no sheet or layout movement for a normal recording. */
+.live-hole .note-hold,.note-hold{touch-action:none}
+.hold-voice-status,.hold-voice-review{position:fixed;top:calc(env(safe-area-inset-top) + 8px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 28px);z-index:30;background:var(--ink);color:var(--paper);border-radius:12px;padding:8px 13px;font:500 13px/1.35 var(--ui);box-shadow:0 2px 12px #0002}
+.hold-voice-status{pointer-events:none;text-align:center}
+.hold-voice-status>div{display:flex;align-items:center;justify-content:center;gap:7px}
+.hold-voice-status p{margin:5px 0 0;overflow-wrap:anywhere;max-height:4.05em;overflow:hidden}
+.hold-voice-review{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.hold-voice-review .link{color:var(--paper);min-height:44px;font-size:13px}

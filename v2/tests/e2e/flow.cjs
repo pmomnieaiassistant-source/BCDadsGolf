@@ -177,11 +177,17 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   if(await journal.getByRole('button',{name:'Done recording',exact:true}).count())throw Error('Short pencil tap started recording');
   await journal.getByRole('button',{name:'Close',exact:true}).click();
   await journal.waitFor({state:'hidden'});
-  // Actual Chromium MediaRecorder with a synthetic microphone: the long press itself starts the microphone.
-  await pencil.click({delay:650});
-  await journal.getByRole('button',{name:'Done recording',exact:true}).waitFor();
+  // Actual Chromium MediaRecorder: start WHILE held; release submits without opening the note sheet.
+  const pencilBox=await pencil.boundingBox();
+  if(!pencilBox)throw Error('Missing note button');
+  await p.mouse.move(pencilBox.x+pencilBox.width/2,pencilBox.y+pencilBox.height/2);
+  await p.mouse.down();
+  const recording=p.getByRole('status',{name:'Voice recording'});
+  await recording.getByText('Recording · release to save',{exact:true}).waitFor();
+  if(await journal.count())throw Error('Voice hold opened the notes sheet');
   await p.waitForTimeout(1200);
-  await journal.getByRole('button',{name:'Done recording',exact:true}).click();
+  await p.mouse.up();
+  await recording.waitFor({state:'hidden'});
   await journal.getByRole('button',{name:'Transcribe / retry',exact:true}).waitFor();
   if(!await journal.locator('audio').count())throw Error('Failed transcription lost the recording');
   const clipSrc=await journal.locator('audio').getAttribute('src');
@@ -203,6 +209,35 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await waitTap(you,null);
   await journal.getByRole('button',{name:'Done',exact:true}).click();
   await journal.waitFor({state:'hidden'});
+  // Exercise the native iPhone dictation bridge (final text on release), independent of network transcription.
+  await p.evaluate(()=>{
+    window.pressNative={dictation:true};
+    window.__voiceActions=[];
+    const handler={postMessage(m){
+      if(m.type!=='dictation')return;
+      window.__voiceActions.push(m.action);
+      const emit=(event,text)=>window.dispatchEvent(new CustomEvent('press-native',{detail:{type:'dictation',id:m.id,event,text}}));
+      if(m.action==='start'){setTimeout(()=>{emit('started');emit('partial','I got a three');},20);}
+      if(m.action==='stop')setTimeout(()=>emit('final','I got a three with two putts.'),20);
+    }};
+    Object.defineProperty(window,'webkit',{configurable:true,value:{messageHandlers:{pressNative:handler}}});
+  });
+  await p.getByRole('button',{name:'Previous hole 1',exact:true}).click();
+  await p.getByRole('button',{name:'Next hole 2',exact:true}).click();
+  const nativeBox=await pencil.boundingBox();
+  if(!nativeBox)throw Error('Missing native note button');
+  await p.mouse.move(nativeBox.x+nativeBox.width/2,nativeBox.y+nativeBox.height/2);
+  await p.mouse.down();
+  await recording.getByText('I got a three',{exact:true}).waitFor();
+  if(await journal.count())throw Error('Native voice hold opened a modal');
+  if(await p.evaluate(()=>window.__voiceActions.join(','))!=='start')throw Error('Native voice stopped before release');
+  await p.mouse.up();
+  await recording.waitFor({state:'hidden'});
+  await waitTap(you,3);
+  const voicePutts=you.locator('xpath=..').getByRole('button',{name:'2',exact:true});
+  if(await voicePutts.getAttribute('aria-pressed')!=='true')throw Error('Voice putts not saved');
+  if(await p.evaluate(()=>window.__voiceActions.join(','))!=='start,stop')throw Error('Release did not submit exactly once');
+  if(await journal.count())throw Error('Successful voice note required confirmation');
   await chooseTap(you,3);
   if(!await you.locator('xpath=..').getByRole('button',{name:'Four or more putts',exact:true}).isDisabled())throw Error('Impossible putts enabled');
   await chooseTap(gus,11);
@@ -212,6 +247,7 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.getByRole('button',{name:'Read private notes for hole 2'}).click();
   const noteView=p.getByRole('dialog',{name:'Private notes · Hole 2'});
   await noteView.getByText('I made a five with two putts.',{exact:false}).waitFor();
+  await noteView.getByText('I got a three with two putts.',{exact:true}).waitFor();
   await noteView.getByRole('button',{name:'Close',exact:true}).click();
   await noteView.waitFor({state:'hidden'});
   for(const [name,hole,score] of [['You',1,4],['Gus',1,5],['You',2,3],['Gus',2,11]]) await p.getByRole('button',{name:new RegExp('^Edit '+name+', Hole '+hole+': '+score+'(?:\\b|$)')}).waitFor();

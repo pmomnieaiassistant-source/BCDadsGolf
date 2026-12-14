@@ -374,6 +374,74 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
 .leader-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .leader-head h3{margin:8px 0}
 
-/* Back / Next at the bottom of the Hole screen, under the thumb, with the note button between them. */
-.live-hole>.hole-bar{flex:0 0 auto;margin:auto 0 0;padding-top:6px;border-top:1px solid var(--rule);align-items:center}
-.live-hole>.hole-bar>.live-note{flex:0 0 auto}
+/* Live hole: thumb-first entry, independent player cards and persistent bottom actions. */
+.live-hole .strip{gap:5px;margin-bottom:4px}
+.live-hole .strip button{width:44px;height:44px;font-size:15px;touch-action:manipulation}
+.live-hole .strip button[aria-current=step]{background:var(--green);border-color:var(--green);color:white}
+.live-hole .holehead{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;margin:6px 0 8px}
+.hole-identity{display:grid;gap:4px;min-width:64px;padding:0 4px 0 0}
+.hole-identity>.label{font-size:10px;letter-spacing:.13em}
+.live-hole .holeno{font-size:48px;line-height:.95}
+.live-hole .holefacts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;align-items:center;font-size:21px;padding:0}
+.live-hole .holefacts>div{border-left:1px solid var(--rule);padding:2px 5px 2px 9px;min-width:0}
+.live-hole .holefacts b{font-size:10px;letter-spacing:.06em;margin-bottom:2px}
+.live-hole .range>p{margin:0}
+.live-hole .range-away{display:flex;align-items:center;gap:6px;font-size:12px}
+.live-hole .range-away svg{flex:none}
+.live-hole .range-note{font-size:11px}
+.live-hole-overview{padding-bottom:6px}
+.live-player-scroll{flex:1 1 0;display:flex;flex-direction:column;gap:8px;padding:8px 2px 6px;min-height:0}
+.live-player-scroll>*{flex:0 0 auto}
+.live-player-scroll--solo>.prow:first-child{margin-top:auto}
+.live-hole .live-player-scroll>.prow{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;border:1px solid var(--rule);border-radius:12px;background:var(--card);padding:8px 10px;min-width:0}
+.live-hole .prow .who{gap:4px 7px}
+.live-hole .prow .name{font-size:21px}
+.live-hole .prow .meta{margin-left:auto;font-size:12px}
+.live-hole .prow .readonly-score{text-align:left}
+.live-hole .tap-score-row{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
+.tap-score-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.live-hole .tap-score-label{min-height:44px;font-size:11px;letter-spacing:.08em;text-decoration:none;touch-action:manipulation}
+.live-hole .tap-score-heading .score-stats-toggle{min-height:44px;min-width:44px;text-align:right;font-size:13px}
+.live-hole .tap-score-options{gap:5px}
+.live-hole .tap-score-option{min-height:48px;background:var(--paper);border-color:var(--rule);border-radius:9px;padding:3px}
+.live-hole .tap-score-option[aria-pressed=true]{background:var(--green);border-color:var(--green);color:white}
+.live-hole .tap-score-mark{font-size:21px;width:30px;height:30px}
+.live-hole .tap-score-option[aria-pressed=true] .relative-4{box-shadow:0 0 0 1px var(--green),0 0 0 2px currentColor}
+.live-hole .stats{border-top:1px solid var(--rule);padding-top:2px;margin-top:5px;gap:0}
+.live-hole .tap-putt-heading .tap-score-label{min-height:44px}
+.live-hole .tap-putt-heading .required-putts{color:var(--rust)}
+.putts-hint{font-weight:500;letter-spacing:0;text-transform:none}
+.live-hole .stats>.line{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.live-hole .stats>.line>.tap-putt{min-width:0;min-height:44px;border:1px solid var(--rule);border-radius:8px;background:var(--paper);font-size:18px}
+.live-hole .tap-putt>span{border:0;min-width:0;height:auto}
+.live-hole .stats>.line>.tap-putt[aria-pressed=true]{background:var(--green);border-color:var(--green);color:white}
+.live-hole .tap-putt[aria-pressed=true]>span{color:inherit}
+.live-hole-actions{flex:0 0 auto;display:grid;gap:6px;margin:0;padding-top:5px;border-top:1px solid var(--rule)}
+.live-hole .note-inline{width:100%;min-height:44px;color:var(--green);background:transparent;font-size:14px;gap:8px;touch-action:manipulation}
+.note-inline svg{width:21px;height:21px;flex:none}
+.live-hole .hole-bar{display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px;margin:0}
+.live-hole .hole-bar>.btn{min-height:50px;border-radius:10px;touch-action:manipulation}
+.live-hole .hole-prev{font-size:22px;color:var(--green)}
+.live-hole .hole-next{font-size:16px}
+.live-hole .hole-next>span:last-child{font-size:21px}
+@media(min-height:760px){
+  .live-hole .live-player-scroll--solo>.prow{padding:14px;gap:6px}
+  .live-hole .live-player-scroll--solo .tap-score-option{min-height:62px}
+  .live-hole .live-player-scroll--solo .tap-score-mark{width:38px;height:38px;font-size:25px}
+  .live-hole .live-player-scroll--solo .stats>.line>.tap-putt{min-height:50px;font-size:21px}
+  .live-hole .live-player-scroll--solo .prow .name{font-size:25px}
+  .live-hole .hole-bar>.btn{min-height:54px}
+}
+@media(max-width:360px){
+  .live-hole .holehead{gap:6px}
+  .hole-identity{min-width:52px}
+  .live-hole .holefacts>div{padding-left:6px}
+  .live-hole .holefacts b{font-size:9px;letter-spacing:0}
+  .live-hole .holefacts{font-size:19px}
+  .live-hole .tap-score-options,.live-hole .stats>.line{gap:4px}
+  .live-hole .live-player-scroll>.prow{padding-left:8px;padding-right:8px}
+}
+@media(max-height:460px){
+  .live-player-scroll{flex:1 0 auto}
+  .live-player-scroll--solo>.prow:first-child{margin-top:0}
+}

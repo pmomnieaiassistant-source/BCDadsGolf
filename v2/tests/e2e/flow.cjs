@@ -141,6 +141,11 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   // Walk 55 m closer: 0.0009 degrees from the middle = 100.1 m = 109 yd.
   await p.evaluate(()=>{window.__fix={coords:{latitude:40.0005,longitude:-70.5,accuracy:5},timestamp:Date.now()};Object.values(window.__watchers).forEach(f=>f(window.__fix));});
   await range.getByLabel('Middle of the green: 109 yards').waitFor();
+  // Far-away readings are a compact status, not an alarming mileage or a guessed hole.
+  await p.evaluate(()=>{window.__fix={coords:{latitude:40.1,longitude:-70.5,accuracy:5},timestamp:Date.now()};Object.values(window.__watchers).forEach(f=>f(window.__fix));});
+  await range.getByText('Not near this hole',{exact:true}).waitFor();
+  await p.evaluate(()=>{window.__fix={coords:{latitude:40.0005,longitude:-70.5,accuracy:5},timestamp:Date.now()};Object.values(window.__watchers).forEach(f=>f(window.__fix));});
+  await range.getByLabel('Middle of the green: 109 yards').waitFor();
   const player=you.locator('xpath=..');
   const detail=p.getByRole('dialog',{name:'Detailed Score',exact:true});
   for(const entry of ['More','Putts, open detailed score','Score, open detailed score']){
@@ -161,7 +166,7 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await detail.getByRole('button',{name:'Done',exact:true}).click();
   if(await gus.locator('xpath=..').getByRole('button',{name:'2',exact:true}).count()!==1)throw Error('Guest putts not visible');
   await p.screenshot({ path: `${S}/2-hole1.png`, fullPage: true });
-  await p.getByRole('button', { name: /Hole 2 ›/ }).click();
+  await p.getByRole('button', { name: /Next hole 2/ }).click();
   await p.waitForURL(/\/hole\/2$/);
   await p.locator('.holeno[aria-label="Hole 2"]').waitFor();
   // The same note interface accepts text when microphone permissions or speech services are unavailable.
@@ -275,7 +280,7 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.locator('.holeno[aria-label="Hole 7"]').waitFor();
   if(await p.getByRole('region',{name:'Yards to the green'}).count())throw Error('Yardages shown on a hole with no accepted green');
   if(await p.evaluate(()=>Object.keys(window.__watchers).length))throw Error('Position still followed on a hole with no green');
-  await p.getByRole('button',{name:'Hole 8 ›',exact:true}).click();
+  await p.getByRole('button',{name:'Next hole 8',exact:true}).click();
   await p.waitForURL(/\/hole\/8$/);
   await p.getByRole('link',{name:'Card',exact:true}).click();
   await p.getByRole('button',{name:/^Edit You, Hole 7: no score/}).waitFor();
@@ -345,8 +350,15 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   const scoreRegion=four.getByRole('region',{name:'Player scores'});
   const overview=four.locator('.live-hole-overview');
   const before=await overview.boundingBox();
-  const nav=four.getByRole('button',{name:'Hole 2 ›',exact:true});
+  const nav=four.getByRole('button',{name:'Next hole 2',exact:true});
   await nav.waitFor();
+  const note=four.getByRole('button',{name:'Write a note for hole 1'});
+  const prev=four.getByRole('button',{name:'Previous hole',exact:true});
+  const [nb,pb,ab]=await Promise.all([note.boundingBox(),prev.boundingBox(),nav.boundingBox()]);
+  if(!nb||!pb||!ab||nb.y+nb.height>pb.y+1||ab.width<=pb.width||ab.height<44)throw Error('Notes and thumb navigation are not separated');
+  if(await four.locator('.hole-bar .note-hold').count())throw Error('Note must not be between hole navigation buttons');
+  const targets=await four.locator('.tap-score-option,.tap-putt').evaluateAll(els=>els.map(e=>e.getBoundingClientRect().height));
+  if(targets.some(h=>h<44))throw Error('Scoring touch target below 44px');
   const sizes=await scoreRegion.evaluate(el=>({full:el.scrollHeight,visible:el.clientHeight}));
   if(sizes.full<=sizes.visible)throw Error('Foursome must scroll within player region');
   await scoreRegion.evaluate(el=>{el.scrollTop=el.scrollHeight;});

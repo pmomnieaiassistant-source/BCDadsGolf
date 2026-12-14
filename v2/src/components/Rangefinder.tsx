@@ -76,7 +76,7 @@ export function Rangefinder({ r, holeNumber }: { r: Round; holeNumber: number })
       </>}
       {state.kind === 'locating' && <p className="small muted" role="status">Finding you for yardages…</p>}
       {reading?.kind === 'rough' && <p className="small muted" role="status">{Number.isFinite(reading.accuracyYd) ? `Waiting for a better GPS fix (±${reading.accuracyYd} yd now)…` : 'Waiting for a GPS fix…'}</p>}
-      {reading?.kind === 'far' && <p className="small muted" role="status">{reading.yards.toLocaleString()} yards to this green. Is this the hole you are on?</p>}
+      {reading?.kind === 'far' && <p className="small muted range-away" role="status"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M3 10l17-7-7 17-2-8z" strokeLinejoin="round"/></svg>Not near this hole</p>}
       {state.kind === 'error' && <div className="range-foot"><p className="small problem" role="alert">{state.text}</p>
         {state.code === 1 && <button type="button" className="btn quiet range-btn" onClick={() => { setState({ kind: 'locating' }); setAttempt((n) => n + 1); }}>Try again</button>}</div>}
     </section>

@@ -87,14 +87,14 @@ export function NotesTab({ r }: { r: Round }) {
 }
 
 /** The green pencil, bottom right, on the Hole screen of a round you are playing. */
-export function NoteFab({ r, hole }: { r: Round; hole: HoleSpec }) {
+export function NoteFab({ r, hole, inline = false }: { r: Round; hole: HoleSpec; inline?: boolean }) {
   const entry=useJournalEntry();
   const held=useRef<{id:number;x:number;y:number;at:number;holeId:string}|null>(null);
   const suppressClick=useRef(false);
   const point=(e:PointerEvent<HTMLButtonElement>)=>({id:e.pointerId,x:e.clientX,y:e.clientY,at:performance.now()});
   return (
     <>
-      <button type="button" className="fab note-hold" aria-label={`Write a note for hole ${hole.number}`}
+      <button type="button" className={inline?'btn quiet note-inline note-hold':'fab note-hold'} aria-label={`Write a note for hole ${hole.number}`}
         aria-description="Tap to write a note. Press and hold, then release to start recording."
         onPointerDown={e=>{held.current=null;suppressClick.current=false;if(e.isPrimary&&e.button===0)held.current={...point(e),holeId:hole.id};}}
         onPointerMove={e=>{const p=held.current;if(p&&p.id===e.pointerId&&Math.hypot(e.clientX-p.x,e.clientY-p.y)>10)held.current=null;}}
@@ -108,6 +108,7 @@ export function NoteFab({ r, hole }: { r: Round; hole: HoleSpec }) {
         }}
         onClick={e=>{if(suppressClick.current&&e.detail!==0){suppressClick.current=false;e.preventDefault();return;}suppressClick.current=false;entry.open(r,hole);}}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z M14 7l3 3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg>
+        {inline&&<span>Add note</span>}
       </button>
       {entry.sheet}
     </>

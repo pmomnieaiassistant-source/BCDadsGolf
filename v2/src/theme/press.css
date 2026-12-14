@@ -350,6 +350,19 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
   .live-hole,.live-player-scroll{flex:1 0 auto;overflow:visible}
 }
 
+/* Yards to the green (Hole screen): follows the phone while the screen is open, middle largest. */
+.range{display:flex;flex-direction:column;gap:4px;margin:0 0 8px}
+.range-yds{display:grid;grid-template-columns:1fr 1.3fr 1fr;align-items:end;text-align:center;background:var(--card);border:1px solid var(--rule);border-radius:var(--r);padding:6px 4px}
+.range-yds span{font:600 20px var(--ui)}
+.range-yds .mid{font:700 34px var(--ui);color:var(--green);line-height:1}
+.range-yds small{display:block;font:600 11px var(--ui);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.range.stale .range-yds{opacity:.55}
+.range-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.range-foot p{margin:0;flex:1;line-height:1.25}
+.range-btn{min-height:40px;flex:0 0 auto;padding:0 12px;font-size:14px}
+.range-yds{padding:4px}
+.range-yds .mid{font-size:30px}
+
 /* Check before finishing: each missing hole is a link straight to it. */
 .finish-missing{display:flex;align-items:flex-start;gap:10px;padding:6px 0;border-bottom:1px solid var(--rule)}
 .finish-missing:last-of-type{border-bottom:0}

@@ -22,6 +22,7 @@ import { markOf, toParText } from '../domain/golf/scores';
 import type { HoleScore, HoleSpec } from '../domain/golf/types';
 import { finishReview, gameResult, ghostGross, nextHole, participantSummary, requiresPutts, type Participant, type Round } from '../domain/round/round';
 import { ghostLabel } from '../domain/ghost/ghost';
+import { Rangefinder } from '../components/Rangefinder';
 import { NoteFab, NotesTab, PrivateJournalRow, PrivateRoundReview } from '../components/Journal';
 import { SyncBar } from '../components/SyncBar';
 import { ScanCard } from '../components/ScanCard';
@@ -199,6 +200,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
           {hole.yards ? <div><b>Yds</b>{hole.yards}</div> : null}
         </div>
       </div>
+      {live&&isPlayer(r,meId)&&<Rangefinder r={r} holeNumber={hole.number} />}
       {unresolved && live && r.createdBy === meId && (
         <div className="card" style={{ padding: 10 }}>
           <div className="small">How is hole {hole.number} playing today?</div>

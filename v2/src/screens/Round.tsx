@@ -1,4 +1,6 @@
-// A live round: Hole | Card | Games (leaderboard first) | Finish. Scores are the one canonical gross per player and hole.
+// A live round: Hole | Card | Competition (leaderboard first). Finishing is not a tab: Finish on the last hole, or
+// Finish in the sheet the back arrow opens (Pause / Finish / Delete), leads to the check before finishing. A finished
+// round adds a Round tab (summary, recap, review). Scores are the one canonical gross per player and hole.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { newId, nowIso, useApi } from '../app/backend';
 import { go } from '../app/router';
@@ -99,7 +101,8 @@ export function RoundScreen({ id, tab: asked, arg, basePath, guestPid }: { id: s
 
   const base = '#' + (basePath ?? `/play/round/${r.id}`);
   const guest = guestPid ?? null;
-  const tabs: Array<[string, string]> = [['hole', 'Hole'], ['card', 'Card'], ['games', 'Games'], ['finish', r.status === 'in_progress' && !guest ? 'Finish' : 'Round']];
+  // Paul, 2026-12-14: no Finish tab while playing; Games is called Competition.
+  const tabs: Array<[string, string]> = [['hole', 'Hole'], ['card', 'Card'], ['games', 'Competition'], ...(r.status === 'in_progress' ? [] : [['finish', 'Round'] as [string, string]])];
   const ctx = `${r.layout.courseName}${r.layout.tee ? ` · ${r.layout.tee.name}` : ''}${r.holes.length === 9 && r.layout.holes.length === 18 ? (r.scope === 'front' ? ' · front 9' : ' · back 9') : ''}`;
   return (
     <Base.Provider value={base.slice(1)}>
@@ -471,7 +474,7 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
               {rows.length>0&&<details className="small muted"><summary>Scorecard key</summary>{rows.map((row,i)=><div key={i}>{row.label}: {row.key}</div>)}</details>}
             </div>
           ))}
-          {!readOnly && <p className="small muted" style={{ marginBottom: 0 }}><a href={`#${base}/games`}>Every hole, in Games</a></p>}
+          {!readOnly && <p className="small muted" style={{ marginBottom: 0 }}><a href={`#${base}/games`}>Every hole, in Competition</a></p>}
         </section>
       )}
     </>
@@ -551,6 +554,7 @@ function FinishTab({ r, meId, send }: { r: Round; meId: string; send: Send }) {
       <h2>{r.status === 'in_progress' ? 'The round so far' : r.status === 'finished' ? 'Round finished' : 'Round deleted'}</h2>
       {r.participants.map((p) => { const s = participantSummary(r, p.id); return <div key={p.id} className="lead-line"><span>{p.name}</span><span className="num">{s.played ? `${s.gross} (${toParText(s.toPar)})` : '–'}{s.complete ? '' : ` · ${s.played}/${s.holes} holes`}</span></div>; })}
       {r.status === 'in_progress' && <p className="small muted">The scorekeeper finishes the round.</p>}
+      {r.status === 'in_progress' && <a className="btn quiet block" style={{ marginTop: 16 }} href={`#${base}/hole`}>Keep playing</a>}
       {!guest && <RecapCard r={r} />}
       {!guest&&isPlayer(r,meId)&&r.status==='finished'&&<PrivateRoundReview r={r}/>}
       {mine && r.status === 'finished' && <button className="btn quiet" style={{ marginTop: 16 }} onClick={() => send({ type: 'status', requestId: newId(), status: 'in_progress', at: nowIso() })}>Reopen to fix a score</button>}
@@ -580,27 +584,25 @@ function FinishTab({ r, meId, send }: { r: Round; meId: string; send: Send }) {
           <button className="btn primary" disabled={rev.missingPutts.length > 0 || rev.unresolvedSnake} onClick={() => send({ type: 'status', requestId: newId(), status: 'finished', at: nowIso() })}>{rev.complete ? 'Finish round' : 'Finish with blanks'}</button>
         </div>
       ) : null}
-      {mine ? (
-        <>
-          <p className="small muted" style={{ marginTop: 16 }}>Not playing this round after all?</p>
-          <DeleteRound r={r} send={send} />
-        </>
-      ) : <p className="small muted">The scorekeeper finishes the round.</p>}
+      {!mine && <p className="small muted">The scorekeeper finishes the round.</p>}
+      <a className="btn quiet block" style={{ marginTop: 16 }} href={`#${base}/hole`}>Keep playing</a>
     </>
   );
 }
 
 // ------------------------------------------------------------------ Leaving and deleting
 
-/** Back from a round you keep score for: pause it (it stays under Play to pick up later), delete it, or keep playing. */
+/** Back from a round you keep score for: pause it (it stays under Play to pick up later), finish it (the check before
+ * finishing, then it is scored), or delete it. Close keeps playing. */
 function LeaveSheet({ r, send, onClose }: { r: Round; send: Send; onClose: () => void }) {
+  const base = useContext(Base);
   const left = r.holes.length - r.holes.filter((h) => r.participants.filter((p) => p.canScore).every((p) => r.scores[p.id]?.[h.id]?.gross != null)).length;
   return (
     <Sheet title="Leave this round?" onClose={onClose}>
-      <p className="small">{left ? `${left} of ${r.holes.length} holes still to score.` : 'Every hole is scored.'} Pause it to pick it up later from Play, or delete it.</p>
+      <p className="small">{left ? `${left} of ${r.holes.length} holes still to score.` : 'Every hole is scored.'} Pause it to pick it up later from Play, finish it now, or delete it.</p>
       <div className="btns" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
         <a className="btn primary block" href="#/play">Pause round</a>
-        <button className="btn quiet block" onClick={onClose}>Keep playing</button>
+        <a className="btn block" href={`#${base}/finish`} onClick={onClose}>Finish round</a>
       </div>
       <DeleteRound r={r} send={send} />
     </Sheet>

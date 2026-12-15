@@ -272,7 +272,7 @@ describe.skipIf(!hasPg)('the AI service', () => {
     for (let i = 0; i < 5; i++) await runAi(deps(OLIVE, p), 'check', {});
     await expect(runAi(deps(OLIVE, p), 'check', {})).rejects.toThrow('all for today');
     expect((await aiStatus(deps(OLIVE, p))).tasks.find((t) => t.id === 'check')).toEqual({ id: 'check', on: true, left: 0 });
-    expect((await aiStatus(deps(BOB, p))).tasks.map((t) => t.id)).toEqual(['notes', 'recap', 'scan', 'voice', 'course', 'coach']); // no key check for members
+    expect((await aiStatus(deps(BOB, p))).tasks.map((t) => t.id)).toEqual(['notes', 'review', 'recap', 'scan', 'voice', 'course', 'coach']); // no key check for members
     await on('ai_recap');
     await rows(db, `insert into press.ai_usage (member_id, task, model, status, cost_micro_usd) values ($1, 'recap', 'claude-sonnet-5-5', 'ok', 5000000)`, [mem[BOB]]);
     await expect(runAi(deps(OLIVE, p), 'recap', { roundId: R1 })).rejects.toThrow('allowance for today is used up');

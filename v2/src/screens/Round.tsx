@@ -27,6 +27,8 @@ import { ghostLabel } from '../domain/ghost/ghost';
 import { Rangefinder } from '../components/Rangefinder';
 import { haptic } from '../components/Haptics';
 import { NoteFab, NotesTab, PrivateJournalRow, PrivateRoundReview } from '../components/Journal';
+import { RoundCheck } from '../components/RoundCheck';
+import { FLAGS } from '../app/flags';
 import { SyncBar } from '../components/SyncBar';
 import { ScanCard } from '../components/ScanCard';
 import { RecapCard } from '../components/AiReadings';
@@ -571,6 +573,7 @@ function FinishTab({ r, meId, send }: { r: Round; meId: string; send: Send }) {
       {r.participants.map((p) => { const s = participantSummary(r, p.id); return <div key={p.id} className="lead-line"><span>{p.name}</span><span className="num">{s.played ? `${s.gross} (${toParText(s.toPar)})` : '–'}{s.complete ? '' : ` · ${s.played}/${s.holes} holes`}</span></div>; })}
       {r.status === 'in_progress' && <p className="small muted">The scorekeeper finishes the round.</p>}
       {r.status === 'in_progress' && <a className="btn quiet block" style={{ marginTop: 16 }} href={`#${base}/hole`}>Keep playing</a>}
+      {!guest && FLAGS.roundCheck && r.status !== 'abandoned' && <RoundCheck r={r} meId={meId} send={send} />}
       {!guest && <RecapCard r={r} />}
       {!guest&&isPlayer(r,meId)&&r.status==='finished'&&<PrivateRoundReview r={r}/>}
       {mine && r.status === 'finished' && <button className="btn quiet" style={{ marginTop: 16 }} onClick={() => send({ type: 'status', requestId: newId(), status: 'in_progress', at: nowIso() })}>Reopen to fix a score</button>}
@@ -595,6 +598,7 @@ function FinishTab({ r, meId, send }: { r: Round; meId: string; send: Send }) {
       {rev.unresolvedSnake && <p className="problem">Resolve who putted last on any tied Snake holes.</p>}
       {rev.provisional.length > 0 && <p className="small muted">{rev.provisional.length} game{rev.provisional.length > 1 ? 's are' : ' is'} not complete and will be saved as provisional.</p>}
       {r.unresolved.length > 0 && <p className="small muted">Some holes still have no par chosen; they are left out of to-par.</p>}
+      {FLAGS.roundCheck && <RoundCheck r={r} meId={meId} send={send} />}
       {mine ? (
         <div className="btns" style={{ marginTop: 12 }}>
           <button className="btn primary" disabled={rev.missingPutts.length > 0 || rev.unresolvedSnake} onClick={() => send({ type: 'status', requestId: newId(), status: 'finished', at: nowIso() })}>{rev.complete ? 'Finish round' : 'Finish with blanks'}</button>

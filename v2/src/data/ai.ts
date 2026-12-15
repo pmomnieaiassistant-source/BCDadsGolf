@@ -11,6 +11,10 @@ export interface AiTaskStatus { on: boolean; left: number }
 export interface NoteFact { hole: number | null; kind: string; value: string; certainty: 'stated' | 'inferred'; intended: boolean; quote: string }
 export interface NotesReading { facts: NoteFact[]; questions: string[]; summary: string; dropped: number }
 export interface RoundRecap { title: string; text: string; private?: true }
+/** The AI's count of the strokes the golfer's notes describe, each shot with their own words (server: reviewFrom). */
+export interface ReviewShot { quote: string; what: string; club: string | null; strokes: number }
+export interface ReviewHole { hole: number; shots: ReviewShot[]; total: number; putts: number | null; penalties: number | null; complete: boolean }
+export interface RoundReview { holes: ReviewHole[]; moves: Array<{ noteId: string; hole: number; why: string }>; questions: string[]; dropped: number }
 export interface CardPhoto { mediaType: 'image/jpeg'; data: string }
 
 export interface AiPort {
@@ -25,6 +29,8 @@ export interface AiPort {
   readCourse(photo: CardPhoto): Promise<CardRead>;
   /** Read this golfer's own notes on a round: what they wrote down, as facts with their words. Nothing is changed. */
   notes(roundId: string): Promise<NotesReading>;
+  /** Count the strokes this golfer's own notes describe on each hole, for Check my round. Nothing is changed. */
+  review?(roundId: string, moves: Array<{ noteId: string; hole: number }>): Promise<RoundReview>;
   /** A short recap of a round from the scores this golfer may see. Nothing is saved by this call. */
   recap(roundId: string, personal?: boolean): Promise<RoundRecap>;
 }
@@ -65,6 +71,11 @@ export function remoteAi(cfg: { url: string; publishableKey: string; token(): Pr
       if (!j.output || !Array.isArray(j.output.facts) || typeof j.output.summary !== 'string') throw new RpcError('server', 'The answer did not come back in a form the app can trust. Try again.', true);
       return j.output;
     },
+    async review(roundId, moves) {
+      const j = (await call({ action: 'run', task: 'review', input: { roundId, moves: moves.slice(0, 30) } })) as { output?: RoundReview };
+      if (!j.output || !Array.isArray(j.output.holes) || !Array.isArray(j.output.moves)) throw new RpcError('server', 'The answer did not come back in a form the app can trust. Try again.', true);
+      return j.output;
+    },
     async recap(roundId, personal=false) {
       const j = (await call({ action: 'run', task: 'recap', input: { roundId, ...(personal?{personal:true}:{}) } })) as { output?: RoundRecap };
       if (!j.output || typeof j.output.title !== 'string' || typeof j.output.text !== 'string') throw new RpcError('server', 'The answer did not come back in a form the app can trust. Try again.', true);
@@ -94,10 +105,13 @@ export function remoteAi(cfg: { url: string; publishableKey: string; token(): Pr
 /** A stand-in for the design lab and the walk-through: answers from a script, after a short wait. */
 export class FakeAi implements AiPort {
   constructor(private answer: (roundId: string) => ScanResult | Error, private left = 20, private waitMs = 300, private said?: (roundId: string, hole: number | null, text: string) => ScanResult | Error) {}
-  async status() { return { scan: { on: true, left: this.left }, ...(this.said ? { voice: { on: true, left: this.left } } : {}), ...(this.course ? { course: { on: true, left: this.left } } : {}), ...(this.reading ? { notes: { on: true, left: this.left } } : {}), ...(this.recapped ? { recap: { on: true, left: this.left } } : {}) }; }
+  async status() { return { scan: { on: true, left: this.left }, ...(this.said ? { voice: { on: true, left: this.left } } : {}), ...(this.course ? { course: { on: true, left: this.left } } : {}), ...(this.reading ? { notes: { on: true, left: this.left } } : {}), ...(this.recapped ? { recap: { on: true, left: this.left } } : {}), ...(this.reviewed ? { review: { on: true, left: this.left } } : {}) }; }
   /** The design lab's answers for notes and recaps. */
   reading?: NotesReading;
   recapped?: RoundRecap;
+  /** The walk-through's answer for Check my round's closer look. */
+  reviewed?: RoundReview;
+  async review() { await new Promise((r) => setTimeout(r, this.waitMs)); if (!this.reviewed) throw new Error('This is switched off.'); return structuredClone(this.reviewed); }
   async notes() { await new Promise((r) => setTimeout(r, this.waitMs)); if (!this.reading) throw new Error('This is switched off.'); return structuredClone(this.reading); }
   async recap() { await new Promise((r) => setTimeout(r, this.waitMs)); if (!this.recapped) throw new Error('This is switched off.'); return structuredClone(this.recapped); }
   /** The design lab's printed card, read. */

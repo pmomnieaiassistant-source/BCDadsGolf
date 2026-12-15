@@ -352,12 +352,38 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   if(await p.getByRole('dialog').count())throw Error('Leave sheet stayed open');
   await p.getByRole('link',{name:'You: go to hole 7',exact:true}).click();
   await p.locator('.holeno[aria-label="Hole 7"]').waitFor();
+  // Check my round: a tee-shot note on hole 7, then one saved on hole 6 by mistake. The check offers to move it.
+  const typed=async(hole,text)=>{
+    await p.getByRole('button',{name:'Write a note for hole '+hole}).click();
+    const sheet=p.getByRole('dialog',{name:'Round note · Hole '+hole});
+    await sheet.getByLabel('Transcript').fill(text);
+    await sheet.getByRole('button',{name:'Save note only',exact:true}).click();
+    await sheet.getByRole('button',{name:'Done',exact:true}).click();
+    await sheet.waitFor({state:'hidden'});
+  };
+  await typed(7,'Teed off with a hybrid');
+  await p.getByRole('button',{name:'Previous hole 6',exact:true}).click();
+  await p.locator('.holeno[aria-label="Hole 6"]').waitFor();
+  await typed(6,'Hybrid tee shot is in the fairway');
+  await p.getByRole('button',{name:'Next hole 7',exact:true}).click();
+  await p.locator('.holeno[aria-label="Hole 7"]').waitFor();
   // On the last hole, Next is Finish.
   await p.locator('[role=listitem][aria-label="Hole 18"]').click();
   await p.locator('.holeno[aria-label="Hole 18"]').waitFor();
   await p.getByRole('button',{name:'Finish',exact:true}).click();
   await p.getByRole('heading',{name:'Check before finishing'}).waitFor();
+  const check=p.getByRole('region',{name:'Check my round'});
+  await check.getByText('This note looks like hole 7, not hole 6',{exact:false}).waitFor();
+  await check.getByText('“Hybrid tee shot is in the fairway”',{exact:true}).waitFor();
   await p.screenshot({ path: `${S}/6-finish-check.png`, fullPage: true });
+  await check.screenshot({ path: `${S}/6-round-check.png` });
+  if(await p.evaluate(()=>document.documentElement.scrollWidth)>402) throw Error('Check my round sideways scroll');
+  await check.getByRole('button',{name:'Move to hole 7',exact:true}).click();
+  await check.getByText('Your notes and your card agree',{exact:false}).waitFor();
+  // The note is saved under hole 7: after a reload the check still agrees.
+  await p.reload();
+  await p.getByRole('heading',{name:'Check before finishing'}).waitFor();
+  await check.getByText('Your notes and your card agree',{exact:false}).waitFor();
   await p.getByRole('button', { name: 'Finish with blanks' }).click();
   await p.waitForTimeout(200);
   console.log('finish:', (await p.locator('main').innerText()).slice(0, 300).replace(/\n/g, ' | '));

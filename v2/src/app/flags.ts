@@ -13,6 +13,7 @@ export const FLAGS = {
   feed: true, // the club's rounds, live and finished, with Follow live: switched on by the owner, 2026-12-06
   journalAI: true, // Read my notes on the Notes tab; shows only while the server switch ai_notes is on for the golfer
   dictation: true, // switched on by the owner, 2026-12-06. The Speak button on notes (the phone's own speech-to-text); scores by voice have the server switch ai_voice
+  roundCheck: true, // Check my round on the Round tab: notes read against the card on the phone, one-tap fixes (built 2026-12-15 at Paul's request; live only once he approves the merge)
   designLab: import.meta.env.DEV,
 } as const;
 export type Flag = keyof typeof FLAGS;

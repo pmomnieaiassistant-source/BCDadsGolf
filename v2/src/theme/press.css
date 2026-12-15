@@ -454,3 +454,15 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
 .hold-voice-status p{margin:5px 0 0;overflow-wrap:anywhere;max-height:4.05em;overflow:hidden}
 .hold-voice-review{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 .hold-voice-review .link{color:var(--paper);min-height:44px;font-size:13px}
+
+/* Check my round */
+.round-check { margin-top: 16px; }
+.check-item { border-top: 1px solid var(--rule); padding-top: 10px; margin-top: 10px; }
+.check-title { font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
+.check-title .chip { flex: none; }
+.check-quote { margin: 6px 0; padding: 4px 0 4px 10px; border-left: 3px solid var(--green-soft); font-style: italic; overflow-wrap: anywhere; }
+.check-reason { margin: 4px 0; }
+.check-ai { font-weight: 400; color: var(--muted, #6b6b6b); font-size: 13px; }
+.check-shots { margin-top: 10px; }
+.check-shots summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.check-shot-hole ol { margin: 2px 0 8px; padding-left: 20px; }

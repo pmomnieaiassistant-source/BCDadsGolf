@@ -143,6 +143,17 @@ const labAi = (fx: string) => (labAis[fx] ??= Object.assign(new FakeAi(() => lab
     questions: ['On hole 12, was the first putt from 20 feet or the second?'],
     dropped: 1,
   },
+  // Made-up answer for Check my round's closer look (shown once a note is on a hole).
+  reviewed: {
+    holes: [{ hole: 4, total: 6, putts: 2, penalties: 1, complete: true, shots: [
+      { quote: 'hit 3 wood off the tee', what: '3 wood off the tee, into the water', club: '3 wood', strokes: 1 },
+      { quote: 'took a drop', what: 'penalty drop', club: null, strokes: 1 },
+      { quote: 'hit 8 iron short', what: '8 iron, short', club: '8 iron', strokes: 1 },
+      { quote: 'chipped on', what: 'chip onto the green', club: null, strokes: 1 },
+      { quote: 'two putts', what: 'two putts', club: null, strokes: 2 },
+    ] }],
+    moves: [], questions: ['On hole 4, was the drop your third shot or your second?'], dropped: 0,
+  },
   recapped: { title: 'Robin edges it at level par', text: 'Robin Green went round in 72, level par, one ahead of Alex Fairway on 73. Sam Bunker finished on 77.\n\nAlex took the skins on the back nine to make it closer than the totals say.' },
 }));
 

@@ -7,20 +7,28 @@ name: V2 import rounds
 #           Changes nothing.
 #   apply - saves them in one transaction through press.save_import (the app's own checks). Safe to run twice.
 #           Only after the owner's yes in the chat.
+#   export-latest - reads only: the owner's most recent round (the card, the owner's own scores and notes with their
+#           GPS points, when each score changed, the course's greens), for the owner's own round review. Other golfers
+#           appear only as "other". The file is encrypted to the public key given in `key` (only the session that
+#           asked holds the private key) and kept for one day. Changes nothing.
 # The log shows counts only: no names, scores or courses.
 
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'check (reads only) or apply'
+        description: 'check (reads only), apply, or export-latest (reads only, encrypted)'
         type: choice
-        options: [check, apply]
+        options: [check, apply, export-latest]
         default: check
       file:
         description: 'The export, under data/rounds/'
         type: string
         default: 'paul-ghin.csv'
+      key:
+        description: 'export-latest only: the public key (RSA, DER, base64 on one line) to encrypt the export to'
+        type: string
+        default: ''
 
 concurrency:
   group: v2-import
@@ -40,6 +48,7 @@ jobs:
       PROJECT_REF: qwamevditxxxnlndyfih
       API: https://api.supabase.com/v1
       FILE: ${{ inputs.file }}
+      KEY: ${{ inputs.key }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,6 +63,7 @@ jobs:
           { echo "PGHOST=$(jq -r .db_host <<<"$cfg")"; echo "PGPORT=5432"; echo "PGUSER=$(jq -r .db_user <<<"$cfg")"; echo "PGDATABASE=$(jq -r '.db_name // "postgres"' <<<"$cfg")"; echo "PGSSLMODE=require"; } >> "$GITHUB_ENV"
 
       - name: Convert the export (reads only)
+        if: ${{ inputs.mode != 'export-latest' }}
         run: |
           set -euo pipefail
           [[ "$FILE" =~ ^[A-Za-z0-9._-]+\.csv$ ]] || { echo "Give a file name under data/rounds/"; exit 1; }
@@ -70,3 +80,26 @@ jobs:
           set -euo pipefail
           psql -v ON_ERROR_STOP=1 -qAt --single-transaction -v data="$(cat "$RUNNER_TEMP/import.json")" -f v2/db/ops/import-ghin.sql
           echo "- Past rounds imported from data/rounds/$FILE" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Export the latest round, encrypted (reads only)
+        if: ${{ inputs.mode == 'export-latest' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$KEY" =~ ^[A-Za-z0-9+/=]{300,1200}$ ]] || { echo "Give the public key as one line of base64"; exit 1; }
+          echo "$KEY" | base64 -d > "$RUNNER_TEMP/key.der"
+          openssl pkey -pubin -inform DER -in "$RUNNER_TEMP/key.der" -noout
+          psql -v ON_ERROR_STOP=1 -qAt -c "begin read only" -f v2/db/ops/export-latest-round.sql -c "rollback" > "$RUNNER_TEMP/round.json"
+          jq -r '"Round found: " + (.round != null | tostring) + ", status " + (.round.status // "none") + ", " + (.notes | length | tostring) + " notes (" + ([.notes[] | select(.location != null)] | length | tostring) + " with GPS), " + (.scores | length | tostring) + " own scores, " + (.changes | length | tostring) + " changes, " + (.geometry | length | tostring) + " greens"' "$RUNNER_TEMP/round.json"
+          mkdir -p "$RUNNER_TEMP/out"
+          openssl rand -out "$RUNNER_TEMP/k.bin" 32
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in "$RUNNER_TEMP/round.json" -out "$RUNNER_TEMP/out/round.enc" -pass "file:$RUNNER_TEMP/k.bin"
+          openssl pkeyutl -encrypt -pubin -keyform DER -inkey "$RUNNER_TEMP/key.der" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$RUNNER_TEMP/k.bin" -out "$RUNNER_TEMP/out/key.enc"
+          rm -f "$RUNNER_TEMP/round.json" "$RUNNER_TEMP/k.bin"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.mode == 'export-latest' }}
+        with:
+          name: round-export
+          path: ${{ runner.temp }}/out
+          retention-days: 1

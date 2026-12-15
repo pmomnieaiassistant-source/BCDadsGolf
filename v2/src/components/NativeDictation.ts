@@ -6,7 +6,7 @@ import { MAX_RECORD_SECONDS, useAudioRecorder } from './AudioRecorder';
 
 type Phase = 'idle' | 'opening' | 'recording' | 'stopping' | 'ready' | 'sending' | 'complete';
 type Handler = { postMessage(message: unknown): void };
-interface NativeInfo { platform?: string; version?: number; dictation?: boolean; liveActivity?: boolean; auth?: boolean; scoreCard?: boolean }
+interface NativeInfo { platform?: string; version?: number; dictation?: boolean; liveActivity?: boolean; auth?: boolean; scoreCard?: boolean; haptics?: boolean }
 declare global {
   interface Window {
     pressNative?: NativeInfo;
@@ -42,7 +42,7 @@ export function useNativeDictation(onText: (t: string) => void) {
   const session = useRef<Session | null>(null);
   const callback = useRef(onText); callback.current = onText;
   const post = useCallback((action: 'start' | 'stop' | 'cancel', id: string) => {
-    try { handler()?.postMessage({ type: 'dictation', action, id, maxSeconds: MAX_RECORD_SECONDS }); return !!handler(); } catch { return false; }
+    try { handler()?.postMessage({ type: 'dictation', action, id, maxSeconds: MAX_RECORD_SECONDS, ...(action === 'start' && window.pressNative?.haptics === true ? { deferFeedback: true } : {}) }); return !!handler(); } catch { return false; }
   }, []);
   const end = useCallback(() => {
     const s = session.current; session.current = null;

@@ -13,6 +13,11 @@ describe('unified round journal',()=>{
   expect(p.changes[0]!.patch.teeOutcome).toBeUndefined();
   expect(p.changes[1]).toMatchObject({pid:'p2',patch:{gross:4},auto:false});
  });
+ it('understands natural push-to-talk scoring and leaves unspecified stats blank',()=>{
+  expect(planJournal(r,'me',h,'I got a four with two putts.').changes).toEqual([expect.objectContaining({pid:'p1',patch:{gross:4,putts:2},auto:true})]);
+  expect(planJournal(r,'me',h,'I got a four.').changes).toEqual([expect.objectContaining({pid:'p1',patch:{gross:4},auto:true})]);
+  expect(planJournal(r,'me',h,'I need to work on my putting.').changes).toEqual([]);
+ });
  it('does not guess from a question, club, distance, future plan or contradictory scores',()=>{
   for(const t of ['I made a five?','I hit a five iron','I wanted to make par','I almost made a birdie','I made a five. I made a six.','I made a five with six putts.'])expect(planJournal(r,'me',h,t).changes).toEqual([]);
  });

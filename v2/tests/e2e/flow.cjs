@@ -141,6 +141,11 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   // Walk 55 m closer: 0.0009 degrees from the middle = 100.1 m = 109 yd.
   await p.evaluate(()=>{window.__fix={coords:{latitude:40.0005,longitude:-70.5,accuracy:5},timestamp:Date.now()};Object.values(window.__watchers).forEach(f=>f(window.__fix));});
   await range.getByLabel('Middle of the green: 109 yards').waitFor();
+  // Far-away readings are a compact status, not an alarming mileage or a guessed hole.
+  await p.evaluate(()=>{window.__fix={coords:{latitude:40.1,longitude:-70.5,accuracy:5},timestamp:Date.now()};Object.values(window.__watchers).forEach(f=>f(window.__fix));});
+  await range.getByText('Not near this hole',{exact:true}).waitFor();
+  await p.evaluate(()=>{window.__fix={coords:{latitude:40.0005,longitude:-70.5,accuracy:5},timestamp:Date.now()};Object.values(window.__watchers).forEach(f=>f(window.__fix));});
+  await range.getByLabel('Middle of the green: 109 yards').waitFor();
   const player=you.locator('xpath=..');
   const detail=p.getByRole('dialog',{name:'Detailed Score',exact:true});
   for(const entry of ['More','Putts, open detailed score','Score, open detailed score']){
@@ -161,7 +166,7 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await detail.getByRole('button',{name:'Done',exact:true}).click();
   if(await gus.locator('xpath=..').getByRole('button',{name:'2',exact:true}).count()!==1)throw Error('Guest putts not visible');
   await p.screenshot({ path: `${S}/2-hole1.png`, fullPage: true });
-  await p.getByRole('button', { name: /Hole 2 ›/ }).click();
+  await p.getByRole('button', { name: /Next hole 2/ }).click();
   await p.waitForURL(/\/hole\/2$/);
   await p.locator('.holeno[aria-label="Hole 2"]').waitFor();
   // The same note interface accepts text when microphone permissions or speech services are unavailable.
@@ -172,11 +177,17 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   if(await journal.getByRole('button',{name:'Done recording',exact:true}).count())throw Error('Short pencil tap started recording');
   await journal.getByRole('button',{name:'Close',exact:true}).click();
   await journal.waitFor({state:'hidden'});
-  // Actual Chromium MediaRecorder with a synthetic microphone: the long press itself starts the microphone.
-  await pencil.click({delay:650});
-  await journal.getByRole('button',{name:'Done recording',exact:true}).waitFor();
+  // Actual Chromium MediaRecorder: start WHILE held; release submits without opening the note sheet.
+  const pencilBox=await pencil.boundingBox();
+  if(!pencilBox)throw Error('Missing note button');
+  await p.mouse.move(pencilBox.x+pencilBox.width/2,pencilBox.y+pencilBox.height/2);
+  await p.mouse.down();
+  const recording=p.getByRole('status',{name:'Voice recording'});
+  await recording.getByText('Recording · release to save',{exact:true}).waitFor();
+  if(await journal.count())throw Error('Voice hold opened the notes sheet');
   await p.waitForTimeout(1200);
-  await journal.getByRole('button',{name:'Done recording',exact:true}).click();
+  await p.mouse.up();
+  await recording.waitFor({state:'hidden'});
   await journal.getByRole('button',{name:'Transcribe / retry',exact:true}).waitFor();
   if(!await journal.locator('audio').count())throw Error('Failed transcription lost the recording');
   const clipSrc=await journal.locator('audio').getAttribute('src');
@@ -198,15 +209,52 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await waitTap(you,null);
   await journal.getByRole('button',{name:'Done',exact:true}).click();
   await journal.waitFor({state:'hidden'});
+  // Exercise the native iPhone dictation bridge (final text on release), independent of network transcription.
+  await p.evaluate(()=>{
+    window.pressNative={dictation:true,haptics:true};
+    window.__voiceActions=[];window.__haptics=[];
+    const handler={postMessage(m){
+      if(m.type==='haptic'){window.__haptics.push(m.kind);return;}
+      if(m.type!=='dictation')return;
+      if(m.action==='start'&&m.deferFeedback!==true)throw Error('Native transcript feedback must be deferred');
+      window.__voiceActions.push(m.action);
+      const emit=(event,text)=>window.dispatchEvent(new CustomEvent('press-native',{detail:{type:'dictation',id:m.id,event,text}}));
+      if(m.action==='start'){setTimeout(()=>{emit('started');emit('partial','I got a three');},20);}
+      if(m.action==='stop')setTimeout(()=>emit('final','I got a three with two putts.'),20);
+    }};
+    Object.defineProperty(window,'webkit',{configurable:true,value:{messageHandlers:{pressNative:handler}}});
+  });
+  await p.getByRole('button',{name:'Previous hole 1',exact:true}).click();
+  await p.getByRole('button',{name:'Next hole 2',exact:true}).click();
+  if(await p.evaluate(()=>window.__haptics.join(','))!=='navigation,navigation')throw Error('Hole navigation haptic missing or duplicated');
+  await p.evaluate(()=>{window.__haptics=[];});
+  const nativeBox=await pencil.boundingBox();
+  if(!nativeBox)throw Error('Missing native note button');
+  await p.mouse.move(nativeBox.x+nativeBox.width/2,nativeBox.y+nativeBox.height/2);
+  await p.mouse.down();
+  await recording.getByText('I got a three',{exact:true}).waitFor();
+  if(await journal.count())throw Error('Native voice hold opened a modal');
+  if(await p.evaluate(()=>window.__voiceActions.join(','))!=='start')throw Error('Native voice stopped before release');
+  await p.mouse.up();
+  await recording.waitFor({state:'hidden'});
+  await waitTap(you,3);
+  const voicePutts=you.locator('xpath=..').getByRole('button',{name:'2',exact:true});
+  if(await voicePutts.getAttribute('aria-pressed')!=='true')throw Error('Voice putts not saved');
+  if(await p.evaluate(()=>window.__voiceActions.join(','))!=='start,stop')throw Error('Release did not submit exactly once');
+  await p.waitForFunction(()=>window.__haptics.join(',')==='success');
+  if(await p.evaluate(()=>window.__haptics.length)!==1)throw Error('Voice save haptic duplicated');
+  if(await journal.count())throw Error('Successful voice note required confirmation');
   await chooseTap(you,3);
   if(!await you.locator('xpath=..').getByRole('button',{name:'Four or more putts',exact:true}).isDisabled())throw Error('Impossible putts enabled');
   await chooseTap(gus,11);
+  if(!await p.evaluate(()=>window.__haptics.includes('selection')))throw Error('Score selection haptic missing');
   await p.screenshot({ path: `${S}/3-hole2.png`, fullPage: true });
   await p.getByRole('link', { name: 'Card' }).click(); await p.locator('table.sc').waitFor();
   await p.locator('table.scorecard tr.game').first().waitFor();
   await p.getByRole('button',{name:'Read private notes for hole 2'}).click();
   const noteView=p.getByRole('dialog',{name:'Private notes · Hole 2'});
   await noteView.getByText('I made a five with two putts.',{exact:false}).waitFor();
+  await noteView.getByText('I got a three with two putts.',{exact:true}).waitFor();
   await noteView.getByRole('button',{name:'Close',exact:true}).click();
   await noteView.waitFor({state:'hidden'});
   for(const [name,hole,score] of [['You',1,4],['Gus',1,5],['You',2,3],['Gus',2,11]]) await p.getByRole('button',{name:new RegExp('^Edit '+name+', Hole '+hole+': '+score+'(?:\\b|$)')}).waitFor();
@@ -275,7 +323,7 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.locator('.holeno[aria-label="Hole 7"]').waitFor();
   if(await p.getByRole('region',{name:'Yards to the green'}).count())throw Error('Yardages shown on a hole with no accepted green');
   if(await p.evaluate(()=>Object.keys(window.__watchers).length))throw Error('Position still followed on a hole with no green');
-  await p.getByRole('button',{name:'Hole 8 ›',exact:true}).click();
+  await p.getByRole('button',{name:'Next hole 8',exact:true}).click();
   await p.waitForURL(/\/hole\/8$/);
   await p.getByRole('link',{name:'Card',exact:true}).click();
   await p.getByRole('button',{name:/^Edit You, Hole 7: no score/}).waitFor();
@@ -345,8 +393,15 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   const scoreRegion=four.getByRole('region',{name:'Player scores'});
   const overview=four.locator('.live-hole-overview');
   const before=await overview.boundingBox();
-  const nav=four.getByRole('button',{name:'Hole 2 ›',exact:true});
+  const nav=four.getByRole('button',{name:'Next hole 2',exact:true});
   await nav.waitFor();
+  const note=four.getByRole('button',{name:'Write a note for hole 1'});
+  const prev=four.getByRole('button',{name:'Previous hole',exact:true});
+  const [nb,pb,ab]=await Promise.all([note.boundingBox(),prev.boundingBox(),nav.boundingBox()]);
+  if(!nb||!pb||!ab||nb.y+nb.height>pb.y+1||ab.width<=pb.width||ab.height<44)throw Error('Notes and thumb navigation are not separated');
+  if(await four.locator('.hole-bar .note-hold').count())throw Error('Note must not be between hole navigation buttons');
+  const targets=await four.locator('.tap-score-option,.tap-putt').evaluateAll(els=>els.map(e=>e.getBoundingClientRect().height));
+  if(targets.some(h=>h<44))throw Error('Scoring touch target below 44px');
   const sizes=await scoreRegion.evaluate(el=>({full:el.scrollHeight,visible:el.clientHeight}));
   if(sizes.full<=sizes.visible)throw Error('Foursome must scroll within player region');
   await scoreRegion.evaluate(el=>{el.scrollTop=el.scrollHeight;});

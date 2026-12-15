@@ -11,6 +11,7 @@ import { joinSaid } from './Speech';
 import { canRecord,MAX_RECORD_SECONDS } from './AudioRecorder';
 import { hasNativeDictation,useVoiceRecorder } from './NativeDictation';
 import { Sheet } from './ui';
+import { haptic } from './Haptics';
 
 export const JOURNAL_CHANGED='press:journal-changed';
 export function journalChanged(roundId:string){window.dispatchEvent(new CustomEvent(JOURNAL_CHANGED,{detail:roundId}));}
@@ -31,6 +32,8 @@ export function useJournalEntry(){
  const [checked,setChecked]=useState<number[]>([]);
  const [saved,setSaved]=useState<Saved[]>([]);
  const [noteSaved,setNoteSaved]=useState(false);
+ const [quick,setQuick]=useState(false),[released,setReleased]=useState(false);
+ const submitted=useRef(false);
  const roundRef=useRef<string|null>(null);
  const pendingFix=useRef<VoiceFix|null>(null),firstVoice=useRef<VoiceFix|null>(null);
  const [location,setLocation]=useState<NoteLocation|null>(null);
@@ -50,22 +53,34 @@ export function useJournalEntry(){
  };
  const clearRecording=()=>{pendingFix.current=null;recording.clear();};
  const audioPending=recording.active||!!recording.clip;
- const close=useCallback(()=>{if(lock.current)return;if(audioPending&&!window.confirm('Discard this unsaved recording?'))return;recording.clear();pendingFix.current=null;firstVoice.current=null;setLocation(null);setTarget(null);roundRef.current=null;},[recording.clear,audioPending]);
- const open=(round:Round,hole:HoleSpec|null,listen=false)=>{
-  if(lock.current||target)return;
+ const close=useCallback(()=>{if(lock.current)return;if(audioPending&&!window.confirm('Discard this unsaved recording?'))return;recording.clear();pendingFix.current=null;firstVoice.current=null;setLocation(null);setTarget(null);roundRef.current=null;setQuick(false);setReleased(false);},[recording.clear,audioPending]);
+ const quickReview=quick&&noteSaved&&phase!=='edit'&&!busy&&(phase==='review'||plan.warnings.length>0);
+ const open=(round:Round,hole:HoleSpec|null,listen=false,hold=false)=>{
+  if(lock.current||(target&&!quickReview))return;
+  if(quickReview)recording.clear();
+  setQuick(hold);setReleased(false);submitted.current=false;
   setText('');setScope(hole?'hole':'round');setPhase('edit');setError('');setSaved([]);setChecked([]);setPlan({changes:[],warnings:[]});setNoteSaved(false);
   pendingFix.current=null;firstVoice.current=null;setLocation(null);
   roundRef.current=round.id;setTarget({round,hole,id:newId(),at:nowIso()});
   if(listen)startRecording();
  };
+ const releaseHold=()=>setReleased(true);
+ const cancelHold=()=>{
+  setQuick(false);setReleased(false);
+  if(recording.phase==='recording')recording.stop(false);
+  else if(recording.phase==='opening'){pendingFix.current=null;recording.clear();}
+ };
  useEffect(()=>{
-  const hide=()=>{if(document.visibilityState==='hidden'){if(recording.phase==='recording')recording.stop(false);else if(recording.phase==='opening'){pendingFix.current=null;recording.clear();}}};
+  const hide=()=>{if(document.visibilityState==='hidden'&&(recording.phase==='recording'||recording.phase==='opening')){
+   setQuick(false);setReleased(false);
+   if(recording.phase==='recording')recording.stop(false);else{pendingFix.current=null;recording.clear();}
+  }};
   document.addEventListener('visibilitychange',hide);
   return()=>document.removeEventListener('visibilitychange',hide);
  },[recording.phase,recording.stop,recording.clear]);
  const run=async(fn:()=>Promise<void>)=>{
   if(lock.current)return;lock.current=true;setBusy(true);setError('');
-  try{await fn();}catch(e){setError((e as Error).message||'Could not finish. Try again.');}
+  try{await fn();}catch(e){haptic('error');setError((e as Error).message||'Could not finish. Try again.');}
   finally{lock.current=false;setBusy(false);}
  };
  const apply=async(roundId:string,changes:JournalChange[])=>{
@@ -94,7 +109,7 @@ export function useJournalEntry(){
   // Persist the original transcript first. A failed interpretation never loses the note.
   await api.saveNote({id:target.id,roundId:r.id,holeId:hole?.id??null,text:body,createdAt:target.at,updatedAt:nowIso(),...(firstVoice.current?.fix?{location:firstVoice.current.fix}:{})});
   setNoteSaved(true);journalChanged(r.id);
-  if(!hole||onlyNote||r.status!=='in_progress'){setPhase('done');return;}
+  if(!hole||onlyNote||r.status!=='in_progress'){haptic('success');setPhase('done');return;}
   let reads:Awaited<ReturnType<NonNullable<typeof ai>['voice']>>['reads']=[];
   const warnings:string[]=[];
   if(useModel&&ai){
@@ -106,20 +121,48 @@ export function useJournalEntry(){
     }else warnings.push('AI score reading is unavailable. Your note is saved.');
    }catch(e){warnings.push('AI score reading unavailable: '+(e as Error).message);}
   }
-  const fresh=await api.round(r.id);
-  if(!fresh){setPhase('done');setError('Note saved; scorecard unavailable.');return;}
+  // No model round-trip for explicit spoken scores. Each write still checks the
+  // latest score revision and permissions in apply() before sending.
+  const fresh=useModel?await api.round(r.id):r;
+  if(!fresh){haptic('warning');setPhase('done');setError('Note saved; scorecard unavailable.');return;}
   const freshHole=fresh.holes.find(h=>h.id===hole.id);
-  if(!freshHole){setPhase('done');setError('Note saved; hole no longer available.');return;}
+  if(!freshHole){haptic('warning');setPhase('done');setError('Note saved; hole no longer available.');return;}
   const p=planJournal(fresh,me.id,freshHole,body,reads);
   const auto=useModel?[]:p.changes.filter(c=>c.auto);
   const review=useModel?p.changes:p.changes.filter(c=>!c.auto);
   warnings.push(...p.warnings,...await apply(r.id,auto));
   setPlan({changes:review,warnings});setChecked([]);
+  haptic(review.length||warnings.length?'warning':'success');
   setPhase(review.length?'review':'done');
  });
+ // The held button releases the mic, not a modal confirmation button. Only final
+ // speech is submitted, once, after release. Do not start a late microphone on a short hold.
+ useEffect(()=>{
+  if(!quick||!released||!target||submitted.current)return;
+  if(recording.phase==='opening'){
+   recording.clear();haptic('warning');setQuick(false);setError('Microphone was not ready. Hold until Recording appears, then speak.');return;
+  }
+  if(recording.phase==='recording'){recording.stop(true);return;}
+  if(recording.active)return;
+  if(recording.phase==='complete'&&cleanNote(text)){
+   submitted.current=true;void save();return;
+  }
+  if(recording.error||recording.clip){setQuick(false);return;}
+ });
+ useEffect(()=>{
+  if(!quick||busy||!submitted.current)return;
+  if(error){setQuick(false);return;}
+  if(noteSaved&&phase==='done'&&!plan.warnings.length)close();
+ },[quick,busy,error,noteSaved,phase,plan.warnings.length,close]);
+ useEffect(()=>{
+  if(!quickReview)return;
+  const timer=setTimeout(close,12000);
+  return()=>clearTimeout(timer);
+ },[quickReview,close]);
  const confirm=()=>run(async()=>{
   if(!target)return;
   const issues=await apply(target.round.id,plan.changes.filter((_,i)=>checked.includes(i)));
+  haptic(issues.length?'warning':'success');
   setPlan(p=>({...p,warnings:[...p.warnings,...issues]}));setPhase('done');
  });
  const undo=()=>run(async()=>{
@@ -138,7 +181,16 @@ export function useJournalEntry(){
   }
   setSaved(remaining);setPlan(p=>({...p,warnings:[...p.warnings,...issues]}));
  });
- const sheet=target?createPortal(<Sheet title={target.hole?'Round note · Hole '+target.hole.number:'Round note'} onClose={close}>
+ // A lightweight indicator appears only while the finger is held. Success needs
+ // no toast or modal; an exceptional conflict can be opened for review if desired.
+ const indicator=target&&quick&&!released?createPortal(<div className="hold-voice-status" role="status" aria-label="Voice recording">
+  <div><span className="voice-dot"/> {recording.phase==='opening'?'Opening microphone…':recording.phase==='complete'?'Release to save':'Recording · release to save'}</div>
+  {recording.live&&<p>{recording.live}</p>}
+ </div>,document.body):null;
+ const reviewNotice=target&&quickReview?createPortal(<aside className="hold-voice-review">
+  <span role="status">Note saved · score needs review</span><button type="button" className="link" onClick={()=>setQuick(false)}>Review</button><button type="button" className="link" onClick={close} aria-label="Dismiss score review">Dismiss</button>
+ </aside>,document.body):null;
+ const sheet=target&&!quick?createPortal(<Sheet title={target.hole?'Round note · Hole '+target.hole.number:'Round note'} onClose={close}>
   <p className="small muted">{target.round.layout.courseName} · Your original words stay in your private journal.</p>
   {phase==='edit'?<>
    {target.hole&&<div className="seg" role="group" aria-label="Note for">{(['hole','round'] as const).map(x=><button key={x} disabled={busy} aria-pressed={scope===x} onClick={()=>setScope(x)}>{x==='hole'?'Hole '+target.hole!.number:'The round'}</button>)}</div>}
@@ -169,5 +221,5 @@ export function useJournalEntry(){
   </>}
   {error&&<p role="alert" className="problem">{error}</p>}
  </Sheet>,document.body):null;
- return {open,sheet,active:!!target};
+ return {open,releaseHold,cancelHold,sheet:sheet??indicator??reviewNotice,active:!!target&&!quickReview};
 }

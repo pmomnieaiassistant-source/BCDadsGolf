@@ -23,6 +23,7 @@ import type { HoleScore, HoleSpec } from '../domain/golf/types';
 import { finishReview, gameResult, ghostGross, nextHole, participantSummary, requiresPutts, type Participant, type Round } from '../domain/round/round';
 import { ghostLabel } from '../domain/ghost/ghost';
 import { Rangefinder } from '../components/Rangefinder';
+import { haptic } from '../components/Haptics';
 import { NoteFab, NotesTab, PrivateJournalRow, PrivateRoundReview } from '../components/Journal';
 import { SyncBar } from '../components/SyncBar';
 import { ScanCard } from '../components/ScanCard';
@@ -76,7 +77,7 @@ export function RoundScreen({ id, tab: asked, arg, basePath, guestPid }: { id: s
         setR(await api.command(id,c));
         if(!quiet)setStatus({text:'Saved'});
         return true;
-      }catch(e){setStatus({text:(e as Error).message,bad:true});return false;}
+      }catch(e){haptic('error');setStatus({text:(e as Error).message,bad:true});return false;}
       finally{if(instant)setEdits(prev=>prev.filter(e=>e.requestId!==c.requestId));}
     });
     chain.current=task.then(()=>undefined,()=>undefined);
@@ -154,15 +155,19 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
   const live = r.status === 'in_progress';
   const unresolved = r.unresolved.includes(hole.id);
   const touch = useRef<{x:number;y:number} | null>(null);
-  const goHole = (h: HoleSpec | undefined) => h && go(`${base}/hole/${h.number}`, true);
+  const goHole = (h: HoleSpec | undefined) => {
+    if (!h || h.id === hole.id) return;
+    haptic('navigation'); go(`${base}/hole/${h.number}`, true);
+  };
 
   const score = async (p: Participant, patch: Partial<HoleScore>) => {
+    haptic('selection');
     return send({ type: 'score', requestId: newId(), participantId: p.id, holeId: hole.id, patch, at: nowIso() },true);
   };
   // Navigating is not scoring: only explicit score/putt taps write anything.
   const advance = () => {
     const destination=r.holes[idx+1];
-    if(destination)goHole(destination);else go(`${base}/finish`);
+    if(destination)goHole(destination);else { haptic('navigation'); go(`${base}/finish`); }
   };
   const handicapGroups=holeStrokes(r,hole.id);
   const summaries=[...results].sort((a,b)=>Number(b.g.formatId==='nassau'||b.g.formatId==='team_nassau')-Number(a.g.formatId==='nassau'||a.g.formatId==='team_nassau'));
@@ -193,11 +198,11 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
         })}
       </div>
       <div className="holehead">
-        <div className="holeno" aria-label={`Hole ${hole.number}`}>{two(hole.number)}</div>
+        <div className="hole-identity"><span className="label">Hole</span><div className="holeno" aria-label={`Hole ${hole.number}`}>{two(hole.number)}</div></div>
         <div className="holefacts num">
           <div><b>Par</b>{unresolved ? `${hole.par}/${hole.altPar}` : hole.par}</div>
-          <div><b>SI</b>{hole.si}</div>
-          {hole.yards ? <div><b>Yds</b>{hole.yards}</div> : null}
+          <div><b>Yards</b>{hole.yards || '–'}</div>
+          <div><b title="Stroke index">Handicap</b>{hole.si}</div>
         </div>
       </div>
       {live&&isPlayer(r,meId)&&<Rangefinder r={r} holeNumber={hole.number} />}
@@ -213,7 +218,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
         {gameDetails&&<Sheet title="Game standings" onClose={closeDetails}>{results.map(({g,res})=><section className="card" key={g.id}><b>{formatById(g.formatId)?.name}</b><p>{res.headline}</p>{res.lines.map((l,i)=><p className="small" key={i}>{l.text}</p>)}</section>)}</Sheet>}
       </div>}
       </div>
-      <div key={hole.id} className="live-player-scroll" ref={playersScroll} role="region" aria-label="Player scores" tabIndex={0}>
+      <div key={hole.id} className={`live-player-scroll${r.participants.length===1?' live-player-scroll--solo':''}`} ref={playersScroll} role="region" aria-label="Player scores" tabIndex={0}>
       {needs.map(({ g, res }) => <Decision key={g.id} r={r} g={g} res={res} meId={meId} send={send} />)}
       {r.participants.map((p) => {
         const s = r.scores[p.id]?.[hole.id];
@@ -238,11 +243,13 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
       })}
       {live && missingPuttsHere.length > 0 && <p className="small muted" role="status">🐍 Putts needed: {missingPuttsHere.map(p => p.name).join(', ')}</p>}
       </div>
-      {/* Back and Next sit at the bottom, under the thumb; the note button between them. */}
-      <div className="holenav live-hole-nav hole-bar">
-        <button className="btn quiet" disabled={locked||idx===0} onClick={()=>goHole(r.holes[idx-1])}>‹ Hole {r.holes[idx-1]?.number??''}</button>
-        {live&&isPlayer(r,meId)&&<div className="live-note"><NoteFab r={r} hole={hole} /></div>}
-        <button className="btn primary" disabled={locked} onClick={()=>void advance()}>{idx<r.holes.length-1?`Hole ${r.holes[idx+1]!.number} ›`:'Finish'}</button>
+      {/* Notes are secondary; the navigation stays in reach even when the players scroll. */}
+      <div className="live-hole-actions">
+        {live&&isPlayer(r,meId)&&<div className="live-note"><NoteFab r={r} hole={hole} inline /></div>}
+        <div className="holenav live-hole-nav hole-bar">
+          <button type="button" className="btn quiet hole-prev" aria-label={idx>0?`Previous hole ${r.holes[idx-1]!.number}`:'Previous hole'} disabled={locked||idx===0} onClick={()=>goHole(r.holes[idx-1])}><span aria-hidden="true">←</span></button>
+          <button type="button" className="btn primary hole-next" aria-label={idx<r.holes.length-1?`Next hole ${r.holes[idx+1]!.number}`:'Finish'} disabled={locked} onClick={()=>void advance()}>{idx<r.holes.length-1?<><span>Next hole · {two(r.holes[idx+1]!.number)}</span><span aria-hidden="true">→</span></>:'Finish'}</button>
+        </div>
       </div>
     </div>
   );
@@ -261,7 +268,10 @@ function LivePlayerEntry({name,hole,s,disabled,puttsRequired,onPatch}:{name:stri
     <div className="live-score-tap-group" role="group" aria-label={`Score for ${name}`}>
       <div className="tap-score" data-gross={gross??''}>
         <div className="tap-score-row">
-          <button type="button" className="tap-score-label" aria-label="Score, open detailed score" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={more}>{gross!==null&&!choices.includes(gross)?'Score '+gross:'Score'}</button>
+          <div className="tap-score-heading">
+            <button type="button" className="tap-score-label" aria-label="Score, open detailed score" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={more}>{gross!==null&&!choices.includes(gross)?'Score · '+gross:'Score'}</button>
+            <button type="button" className="link small score-stats-toggle" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={more}>More</button>
+          </div>
           <div className="tap-score-options">
             {choices.map(n=><button key={n} type="button" className="tap-score-option" aria-label={`Score ${n}: ${n-hole.par===3?'Triple bogey':scoreLabel(n,hole.par)}`} aria-pressed={gross===n} disabled={disabled||n<min} onClick={()=>{if(n!==gross)onPatch({gross:n});}}>
               <span className={`tap-score-mark relative-${n-hole.par+1}`}>{n}</span>
@@ -271,11 +281,12 @@ function LivePlayerEntry({name,hole,s,disabled,puttsRequired,onPatch}:{name:stri
       </div>
     </div>
     <div className="stats">
+      <div className="tap-putt-heading">
+        <button type="button" className={'tap-score-label'+(puttsRequired&&putts===null?' required-putts':'')} aria-label="Putts, open detailed score" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={more}>Putts <span className="putts-hint">· {puttsRequired?'Required':'Optional'}</span></button>
+      </div>
       <div className="line">
-        <button type="button" className={'tap-score-label'+(puttsRequired&&putts===null?' required-putts':'')} aria-label="Putts, open detailed score" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={more}>Putts{puttsRequired&&putts===null?' *':''}</button>
         {[0,1,2,3].map(v=><button key={v} type="button" className="tap-putt" aria-pressed={putts===v} disabled={disabled||v>maxPutts} onClick={()=>onPatch({putts:putts===v?null:v})}><span>{v}</span></button>)}
         <button type="button" className="tap-putt" aria-label="Four or more putts" aria-pressed={putts!==null&&putts>=4} disabled={disabled||maxPutts<4} onClick={more}><span>{putts!==null&&putts>=4?putts:'4+'}</span></button>
-        <button type="button" className="link small score-stats-toggle" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={more}>More</button>
       </div>
     </div>
     {open&&<DetailedScore name={name} hole={hole} s={s} disabled={disabled} puttsRequired={puttsRequired} onPatch={onPatch} onClose={close}/>}

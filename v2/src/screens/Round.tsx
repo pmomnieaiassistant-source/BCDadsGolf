@@ -16,15 +16,19 @@ import { holeStrokes, writableHolePlayer } from '../domain/round/liveHole';
 import { formatById } from '../domain/games/registry';
 import { wolfForHole } from '../domain/games/formats';
 import { nextHoleIndex } from '../domain/games/scope';
+import { whereAmI } from '../domain/round/whereAmI';
+import { rememberedHole, rememberHole } from '../data/holeMemory';
 import type { GameEvent, GameResult } from '../domain/games/types';
 import { allocateStrokes } from '../domain/golf/handicap';
 import { markOf, toParText } from '../domain/golf/scores';
 import type { HoleScore, HoleSpec } from '../domain/golf/types';
-import { finishReview, gameResult, ghostGross, nextHole, participantSummary, requiresPutts, type Participant, type Round } from '../domain/round/round';
+import { finishReview, gameResult, ghostGross, participantSummary, requiresPutts, type Participant, type Round } from '../domain/round/round';
 import { ghostLabel } from '../domain/ghost/ghost';
 import { Rangefinder } from '../components/Rangefinder';
 import { haptic } from '../components/Haptics';
 import { NoteFab, NotesTab, PrivateJournalRow, PrivateRoundReview } from '../components/Journal';
+import { RoundCheck } from '../components/RoundCheck';
+import { FLAGS } from '../app/flags';
 import { SyncBar } from '../components/SyncBar';
 import { ScanCard } from '../components/ScanCard';
 import { RecapCard } from '../components/AiReadings';
@@ -140,7 +144,8 @@ const strokesOn = (r: Round, p: Participant) => (p.courseHandicap === null ? nul
 // ------------------------------------------------------------------ Hole
 
 function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: number | null; send: Send; results: Array<{ g: Round['games'][number]; res: GameResult }> }) {
-  const hole = (n && r.holes.find((h) => h.number === n)) || nextHole(r);
+  const hole = (n && r.holes.find((h) => h.number === n)) || whereAmI(r, meId, rememberedHole(r.id));
+  useEffect(() => { rememberHole(r.id, hole.number); }, [r.id, hole.number]);
   const idx = r.holes.indexOf(hole);
   const strip = useRef<HTMLDivElement>(null);
   const playersScroll = useRef<HTMLDivElement>(null);
@@ -386,7 +391,7 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
   const editable=(pid:string)=>!readOnly&&!!send&&meId!==undefined&&cardCanEdit(r,meId,guest,pid);
   const hasEditable=r.participants.some(p=>editable(p.id));
   const base = useContext(Base);
-  const cur = nextHole(r).id;
+  const cur = whereAmI(r, meId, rememberedHole(r.id)).id;
   const [cardScope,setCardScope]=useState<'front'|'back'|'all'>(()=>r.holes.findIndex(h=>h.id===cur)>=9?'back':'front');
   const [cell,setCell]=useState<{title:string;detail:string}|null>(null);
   const closeCell=useCallback(()=>setCell(null),[]);
@@ -568,6 +573,7 @@ function FinishTab({ r, meId, send }: { r: Round; meId: string; send: Send }) {
       {r.participants.map((p) => { const s = participantSummary(r, p.id); return <div key={p.id} className="lead-line"><span>{p.name}</span><span className="num">{s.played ? `${s.gross} (${toParText(s.toPar)})` : '–'}{s.complete ? '' : ` · ${s.played}/${s.holes} holes`}</span></div>; })}
       {r.status === 'in_progress' && <p className="small muted">The scorekeeper finishes the round.</p>}
       {r.status === 'in_progress' && <a className="btn quiet block" style={{ marginTop: 16 }} href={`#${base}/hole`}>Keep playing</a>}
+      {!guest && FLAGS.roundCheck && r.status !== 'abandoned' && <RoundCheck r={r} meId={meId} send={send} />}
       {!guest && <RecapCard r={r} />}
       {!guest&&isPlayer(r,meId)&&r.status==='finished'&&<PrivateRoundReview r={r}/>}
       {mine && r.status === 'finished' && <button className="btn quiet" style={{ marginTop: 16 }} onClick={() => send({ type: 'status', requestId: newId(), status: 'in_progress', at: nowIso() })}>Reopen to fix a score</button>}
@@ -592,6 +598,7 @@ function FinishTab({ r, meId, send }: { r: Round; meId: string; send: Send }) {
       {rev.unresolvedSnake && <p className="problem">Resolve who putted last on any tied Snake holes.</p>}
       {rev.provisional.length > 0 && <p className="small muted">{rev.provisional.length} game{rev.provisional.length > 1 ? 's are' : ' is'} not complete and will be saved as provisional.</p>}
       {r.unresolved.length > 0 && <p className="small muted">Some holes still have no par chosen; they are left out of to-par.</p>}
+      {FLAGS.roundCheck && <RoundCheck r={r} meId={meId} send={send} />}
       {mine ? (
         <div className="btns" style={{ marginTop: 12 }}>
           <button className="btn primary" disabled={rev.missingPutts.length > 0 || rev.unresolvedSnake} onClick={() => send({ type: 'status', requestId: newId(), status: 'finished', at: nowIso() })}>{rev.complete ? 'Finish round' : 'Finish with blanks'}</button>

@@ -3,7 +3,11 @@
 // the middle is the green outline's centre, and front and back are the outline's nearest and farthest points along the
 // final approach. A hole is left out (never guessed) when its path is missing or duplicated, no green is at its end, two
 // holes end on the same green, or the path's length is far from the scorecard's yardage.
-// These are approximations from a public map: not surveyed, and not today's pin.
+// Tee boxes (golf=tee) carry no hole number or colour on the map, so each is matched by measurement: a box near the
+// start of a hole's path belongs to that hole, and each of the card's tees takes the box whose playing length (along
+// the hole path to the green's middle) is closest to that tee's yardage, within 15 yards or 5%. A tee with no box
+// that close is left out.
+// These are approximations from a public map: not surveyed, and not today's pin or today's tee markers.
 //
 //   node v2/scripts/greens-from-osm.mjs fetch <cache dir>              downloads each course's map data (network)
 //   node v2/scripts/greens-from-osm.mjs build <cache dir> > out.json   builds data/course-geometry from the cache
@@ -54,6 +58,50 @@ function edgeDist(pt, poly) {
 /** Path length in metres. */
 export function pathLength(pts) { let s = 0; for (let i = 1; i < pts.length; i++) s += dist(pts[i - 1], pts[i]); return s; }
 
+/** Where a point meets a path: how far along it (metres from the start) and how far off it. */
+export function along(pt, path) {
+  let best = { at: 0, off: Infinity }, run = 0;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1], b = path[i], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy, l = Math.sqrt(l2);
+    const t = l2 ? Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / l2)) : 0;
+    const off = Math.hypot(pt.x - (a.x + t * dx), pt.y - (a.y + t * dy));
+    if (off < best.off) best = { at: run + t * l, off };
+    run += l;
+  }
+  return best;
+}
+
+/**
+ * Tee boxes for one hole. `path` runs tee to green (metres), `middle` is the green's middle, `boxes` are tee-box
+ * centres near the start of this hole, `card` maps each tee name to its yardage on this hole. Each tee takes the box
+ * whose playing length is nearest its yardage (within 15 yd or 5%), so two tees can share one box, but only tees within
+ * 20 yd of each other on the card: otherwise the box keeps the tee it fits best, and none if two far-apart tees fit it
+ * about equally (within 5 yd). Returns
+ * { name: point } and, for checking, each match's difference in yards.
+ */
+export function teesForPath(path, middle, boxes, card) {
+  const total = pathLength(path) + dist(path[path.length - 1], middle);
+  // Playing length from a box: to the point where it meets the path, then along the path to the green's middle.
+  const lengths = boxes.map((b) => { const a = along(b, path); return (a.off + total - a.at) / 0.9144; });
+  const tees = {}, diffs = {}, at = {};
+  for (const [name, yards] of Object.entries(card)) {
+    if (!(yards > 0)) continue;
+    let bi = -1, bd = Infinity;
+    lengths.forEach((L, i) => { const d = Math.abs(L - yards); if (d < bd) { bd = d; bi = i; } });
+    if (bi >= 0 && bd <= Math.max(15, yards * 0.05)) { tees[name] = boxes[bi]; diffs[name] = Math.round(lengths[bi] - yards); at[name] = bi; }
+  }
+  // Tees more than 20 yards apart on the card cannot share one box: keep only the closest match(es) and drop the rest.
+  for (const bi of new Set(Object.values(at))) {
+    const names = Object.keys(at).filter((n) => at[n] === bi), ys = names.map((n) => card[n]);
+    if (names.length < 2 || Math.max(...ys) - Math.min(...ys) <= 20) continue;
+    const best = Math.min(...names.map((n) => Math.abs(diffs[n])));
+    const keep = names.filter((n) => Math.abs(diffs[n]) <= best + 5), ky = keep.map((n) => card[n]);
+    const clear = Math.max(...ky) - Math.min(...ky) <= 20; // two far-apart tees fit equally well: the box cannot tell them apart
+    for (const n of names) if (!clear || !keep.includes(n)) { delete tees[n]; delete diffs[n]; }
+  }
+  return { tees, diffs };
+}
+
 /**
  * One hole: the path (points in metres, tee to green) and the greens near it. Returns the green's index and its
  * front / middle / back in metres, or a reason it was left out.
@@ -97,7 +145,7 @@ async function locate(name, place) {
 
 async function overpass(bbox) {
   const [s, n, w, e] = bbox;
-  return overpassQuery(`[out:json][timeout:60];(way["golf"="hole"](${s},${w},${n},${e});way["golf"="green"](${s},${w},${n},${e});relation["golf"="green"](${s},${w},${n},${e}););out geom;`);
+  return overpassQuery(`[out:json][timeout:60];(way["golf"="hole"](${s},${w},${n},${e});way["golf"="green"](${s},${w},${n},${e});relation["golf"="green"](${s},${w},${n},${e});nwr["golf"="tee"](${s},${w},${n},${e}););out geom;`);
 }
 
 async function overpassQuery(q) {
@@ -120,6 +168,14 @@ async function fetchAll(dir, courses) {
     if (existsSync(file)) {
       // The course's own boundary, so a neighbouring course's holes are never used.
       const cached = JSON.parse(readFileSync(file, 'utf8'));
+      if (!cached.tees) {
+        // Tee boxes were added after the first download: fetch them for the same box.
+        const pad = 0.004, [s, n, w, e] = cached.bbox.map(Number);
+        cached.tees = await overpassQuery(`[out:json][timeout:60];(nwr["golf"="tee"](${s - pad},${w - pad},${n + pad},${e + pad}););out geom;`);
+        writeFileSync(file, JSON.stringify(cached));
+        process.stderr.write(`${c.name}: ${cached.tees.elements.length} tee boxes saved\n`);
+        await sleep(3000);
+      }
       if (!cached.outline && cached.osm) {
         const [type, id] = cached.osm.split('/');
         cached.outline = await overpassQuery(`[out:json][timeout:60];${type}(${id});out geom;`);
@@ -163,6 +219,12 @@ export function buildCourse(course, cached) {
   // The course's own boundary (all its outer rings), when the map has one: holes must end inside it (or within 30 m).
   const bounds = (cached.outline?.elements ?? []).flatMap((el) => el.type === 'way' ? [ringOf(el)] : (el.members ?? []).filter((m) => m.role === 'outer' && m.geometry).map((m) => m.geometry.map((p) => ({ lat: p.lat, lng: p.lon })))).filter((r) => r.length >= 3).map((r) => r.map(P.to));
   const ours = (pt) => !bounds.length || bounds.some((b) => inside(pt, b) || edgeDist(pt, b) <= 30);
+  const teeEls = [...(cached.tees?.elements ?? []), ...els.filter((x) => x.tags?.golf === 'tee')];
+  const seen = new Set();
+  const boxes = teeEls.filter((x) => !seen.has(x.type + x.id) && seen.add(x.type + x.id)).map((x) => {
+    if (x.type === 'node') return P.to({ lat: x.lat, lng: x.lon });
+    const r = ringOf(x).map(P.to); return r.length >= 3 ? centroid(r) : r.length ? r[0] : null;
+  }).filter((b) => b && ours(b));
   const routes = new Map();
   for (const x of els.filter((x) => x.type === 'way' && x.tags?.golf === 'hole')) {
     const ref = Number(String(x.tags.ref ?? '').trim());
@@ -199,11 +261,25 @@ export function buildCourse(course, cached) {
     if (!got.center) { skipped.push({ hole: h, reason: got.reason }); continue; }
     if (used.has(got.green)) { skipped.push({ hole: h, reason: `ends on the same green as hole ${used.get(got.green)}` }); continue; }
     used.set(got.green, h);
-    holes.push({ hole: h, body: { hole: h, tees: {}, green: { front: P.from(got.front), center: P.from(got.center), back: P.from(got.back), outline: null }, fairway: null, hazards: [] } });
+    holes.push({ hole: h, path: rs[0], middle: got.center, body: { hole: h, tees: {}, green: { front: P.from(got.front), center: P.from(got.center), back: P.from(got.back), outline: null }, fairway: null, hazards: [] } });
+  }
+  // Tee boxes: a box belongs to the hole whose path start is nearest (within 150 m, and within 60 m of that path's line).
+  const starts = holes.map((x) => x.path[0]);
+  const teeChecks = [];
+  for (const x of holes) {
+    const mine = boxes.filter((b) => {
+      const d = starts.map((st) => dist(b, st)), i = holes.indexOf(x);
+      return d[i] <= 150 && d[i] === Math.min(...d) && along(b, x.path).off <= 60;
+    });
+    const card = Object.fromEntries(course.tees.map((t) => [t.tee, t.yards[x.hole - 1]]));
+    const got = teesForPath(x.path, x.middle, mine, card);
+    for (const [name, pt] of Object.entries(got.tees)) x.body.tees[name] = P.from(pt);
+    teeChecks.push({ hole: x.hole, boxes: mine.length, matched: Object.keys(got.tees).length, of: Object.values(card).filter((y) => y > 0).length, diffs: got.diffs });
+    delete x.path; delete x.middle;
   }
   // A green two holes both claimed is dropped from both: neither can be trusted.
   const shared = new Set(skipped.filter((x) => x.reason.startsWith('ends on the same green')).map((x) => Number(x.reason.match(/hole (\d+)/)[1])));
-  return { name: course.name, holes: holes.filter((x) => !shared.has(x.hole)), skipped: [...skipped, ...[...shared].map((h) => ({ hole: h, reason: 'another hole ends on the same green' }))].sort((a, b) => a.hole - b.hole) };
+  return { name: course.name, teeChecks, holes: holes.filter((x) => !shared.has(x.hole)), skipped: [...skipped, ...[...shared].map((h) => ({ hole: h, reason: 'another hole ends on the same green' }))].sort((a, b) => a.hole - b.hole) };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -216,13 +292,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       const file = join(dir, slug(c.name) + '.json');
       if (!existsSync(file)) { process.stderr.write(`${c.name}: no map data\n`); continue; }
       const b = buildCourse(c, JSON.parse(readFileSync(file, 'utf8')));
-      process.stderr.write(`${c.name}: ${b.holes.length}/${c.par.length} holes${b.skipped.length ? '; left out: ' + b.skipped.map((x) => `${x.hole} (${x.reason})`).join(', ') : ''}\n`);
+      const tm = b.teeChecks.reduce((a, t) => a + t.matched, 0), tt = b.teeChecks.reduce((a, t) => a + t.of, 0);
+      process.stderr.write(`${c.name}: tees ${tm}/${tt}; ${b.holes.length}/${c.par.length} holes${b.skipped.length ? '; left out: ' + b.skipped.map((x) => `${x.hole} (${x.reason})`).join(', ') : ''}\n`);
       out.push(b);
     }
     process.stdout.write(JSON.stringify({
       source: '© OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright',
       retrieved: new Date().toISOString().slice(0, 10),
-      method: 'Each numbered hole path (golf=hole) ends on a mapped green (golf=green); middle = the green outline\'s area centre; front/back = the outline\'s nearest and farthest points along the final approach. Holes left out when the path is missing, duplicated, far from the card\'s yardage, or shares a green. Not surveyed; not today\'s pin.',
+      method: 'Each numbered hole path (golf=hole) ends on a mapped green (golf=green); middle = the green outline\'s area centre; front/back = the outline\'s nearest and farthest points along the final approach. Holes left out when the path is missing, duplicated, far from the card\'s yardage, or shares a green. Tees: each mapped tee box (golf=tee) near the start of a hole path is measured along the path to the green\'s middle, and each card tee takes the box nearest its yardage (within 15 yd or 5%); unmatched tees are left out. Not surveyed; not today\'s pin or tee markers.',
       courses: out.map(({ name, holes, skipped }) => ({ name, holes, skipped })),
     }, null, 1) + '\n');
   } else { process.stderr.write('Usage: fetch <dir> | build <dir>\n'); process.exit(1); }

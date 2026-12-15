@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { useApi } from '../app/backend';
-import { nextHole, type Round } from '../domain/round/round';
+import { type Round } from '../domain/round/round';
+import { whereAmI } from '../domain/round/whereAmI';
+import { rememberedHole } from '../data/holeMemory';
 import { useJournalEntry } from './JournalEntry';
 import { Icon } from './ui';
 
@@ -45,7 +47,7 @@ export function PlayDictation({ route, selected }: { route: string[]; selected: 
     return () => { live = false; off?.(); document.removeEventListener('visibilitychange', visible); };
   }, [api, me.id, routeKey, currentId]);
   const round = selection?.key === routeKey ? selection.round : null;
-  const hole = round && ((currentId === round.id && route[3] === 'hole' && round.holes.find((h) => h.number === Number(route[4]))) || nextHole(round));
+  const hole = round && ((currentId === round.id && route[3] === 'hole' && round.holes.find((h) => h.number === Number(route[4]))) || whereAmI(round, me.id, rememberedHole(round.id)));
   const resume = round ? `#/play/round/${round.id}/hole` : '#/play';
   const eventPoint = (e: PointerEvent): Point => ({ id: e.pointerId, x: e.clientX, y: e.clientY, at: performance.now() });
   const open = () => { if(round&&hole&&!journal.active)journal.open(round,hole,true); };

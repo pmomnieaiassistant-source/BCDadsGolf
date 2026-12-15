@@ -37,6 +37,14 @@ describe.skipIf(!hasPg)('loading the club greens', () => {
     await plant('20000000-0000-4000-8000-000000000001', chatham, 1, near, 'proposed');
     await plant('20000000-0000-4000-8000-000000000002', chatham, 2, far, 'proposed');
     await plant('20000000-0000-4000-8000-000000000003', brook, 1, green('Brookline Golf Course', 1), 'accepted');
+    // Tees: an accepted green with no tees (gets a new revision with the file's tees), one with no tees that has since
+    // moved 60 m (left alone), and one whose tees someone already set (left alone).
+    const bare = (n: number) => { const { tees: _t, ...b } = green('Brookline Golf Course', n) as { tees?: unknown }; return b; };
+    const moved = { ...bare(3), green: { ...green('Brookline Golf Course', 3).green, center: { lat: green('Brookline Golf Course', 3).green.center.lat + 0.00054, lng: green('Brookline Golf Course', 3).green.center.lng } } };
+    const ownTees = { ...bare(4), tees: { Blue: green('Brookline Golf Course', 4).green.center } };
+    await plant('20000000-0000-4000-8000-000000000004', brook, 2, bare(2), 'accepted');
+    await plant('20000000-0000-4000-8000-000000000005', brook, 3, moved, 'accepted');
+    await plant('20000000-0000-4000-8000-000000000006', brook, 4, ownTees, 'accepted');
 
     const run = async () => { await db.exec('begin'); await db.exec(sql(ops('add-greens.sql'), GREENS)); await db.exec('commit'); };
     await run();
@@ -44,15 +52,22 @@ describe.skipIf(!hasPg)('loading the club greens', () => {
       `select (select count(*) from press.course_geometry where state = 'accepted')::int accepted,
               (select count(*) from press.course_geometry where state = 'proposed')::int proposed,
               (select count(*) from press.audit where action = 'review_geometry')::int audits`))[0]!;
-    expect(await state()).toEqual({ accepted: total, proposed: 1, audits: total - 1 });
+    expect(await state()).toEqual({ accepted: total + 1, proposed: 1, audits: total - 3 });
     const row = async (cid: string, n: number) => rows<{ id: string; version: number; state: string; reviewed_by: string | null; proposed_by: string; src: string }>(db,
       `select id, version, state, reviewed_by, proposed_by, provenance->>'source' src from press.course_geometry where course_id = $1 and hole = $2 order by version`, [cid, n]);
     expect(await row(chatham, 1)).toEqual([expect.objectContaining({ id: '20000000-0000-4000-8000-000000000001', version: 1, state: 'accepted', reviewed_by: mid })]);
     expect(await row(chatham, 2)).toEqual([expect.objectContaining({ version: 1, state: 'proposed' }), expect.objectContaining({ version: 2, state: 'accepted', reviewed_by: mid, proposed_by: mid, src: 'import' })]);
     expect(await row(brook, 1)).toEqual([expect.objectContaining({ id: '20000000-0000-4000-8000-000000000003', version: 1, state: 'accepted' })]);
+    expect(await row(brook, 2)).toEqual([expect.objectContaining({ id: '20000000-0000-4000-8000-000000000004', version: 1, state: 'accepted' }), expect.objectContaining({ version: 2, state: 'accepted', reviewed_by: mid, src: 'import' })]);
+    const bodies = async (cid: string, n: number) => (await rows<{ b: { green: unknown; tees?: unknown } }>(db, 'select body b from press.course_geometry where course_id = $1 and hole = $2 order by version', [cid, n])).map((r) => r.b);
+    const [b1, b2] = await bodies(brook, 2);
+    expect(b2!.green).toEqual(b1!.green);
+    expect(b2!.tees).toEqual((green('Brookline Golf Course', 2) as { tees?: unknown }).tees);
+    expect(await bodies(brook, 3)).toEqual([moved]);
+    expect(await bodies(brook, 4)).toEqual([ownTees]);
 
     await run();
-    expect(await state()).toEqual({ accepted: total, proposed: 1, audits: total - 1 });
+    expect(await state()).toEqual({ accepted: total + 1, proposed: 1, audits: total - 3 });
 
     // The members' view of the greens (once the switch is on) gives the file's middle for every hole.
     await rows(db, `update press.features set enabled = true where id = 'course_intel'`);

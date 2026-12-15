@@ -12,7 +12,8 @@ name: V2 add courses
 #   greens-check - reads only: runs the greens load from data/course-geometry/ inside a transaction that is rolled
 #           back, so the log shows what it would do. Changes nothing.
 #   greens-apply - loads the greens (front / middle / back of each green, from OpenStreetMap) as accepted geometry: a
-#           waiting proposal for the same green is accepted as it is, an accepted green is left alone, nothing is
+#           waiting proposal for the same green is accepted as it is, an accepted green is left alone (except that one
+#           with no tees gets a new revision with the file's tees, if the green has not moved), nothing is
 #           removed, and running it twice adds nothing. Only after the owner's yes in the chat.
 # The log shows counts only.
 
@@ -78,14 +79,16 @@ jobs:
         if: ${{ inputs.mode == 'apply' }}
         run: |
           set -euo pipefail
-          psql -v ON_ERROR_STOP=1 -qAt --single-transaction -v data="$(cat "$RUNNER_TEMP/courses.json")" -f v2/db/ops/add-courses.sql
+          printf '\\set data `cat %s`\n' "'$RUNNER_TEMP/courses.json'" > "$RUNNER_TEMP/data.sql"   # psql reads the file itself: no size limit
+          psql -v ON_ERROR_STOP=1 -qAt --single-transaction -f "$RUNNER_TEMP/data.sql" -f v2/db/ops/add-courses.sql
           echo "- Courses added from data/courses/$FILE" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Update the courses already in the library
         if: ${{ inputs.mode == 'update' }}
         run: |
           set -euo pipefail
-          psql -v ON_ERROR_STOP=1 -qAt --single-transaction -v data="$(cat "$RUNNER_TEMP/courses.json")" -f v2/db/ops/update-courses.sql
+          printf '\\set data `cat %s`\n' "'$RUNNER_TEMP/courses.json'" > "$RUNNER_TEMP/data.sql"   # psql reads the file itself: no size limit
+          psql -v ON_ERROR_STOP=1 -qAt --single-transaction -f "$RUNNER_TEMP/data.sql" -f v2/db/ops/update-courses.sql
           echo "- Courses updated from data/courses/$FILE" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Greens now (reads only)
@@ -102,13 +105,15 @@ jobs:
         if: ${{ inputs.mode == 'greens-check' }}
         run: |
           set -euo pipefail
-          psql -v ON_ERROR_STOP=1 -qAt -v data="$(cat "data/course-geometry/$GREENS")" -c begin -f v2/db/ops/add-greens.sql -c rollback
+          printf '\\set data `cat %s`\n' "'data/course-geometry/$GREENS'" > "$RUNNER_TEMP/data.sql"   # psql reads the file itself: no size limit
+          psql -v ON_ERROR_STOP=1 -qAt -c begin -f "$RUNNER_TEMP/data.sql" -f v2/db/ops/add-greens.sql -c rollback
           psql -qAt -c "select 'Green rows after the rollback: ' || coalesce(string_agg(state || ' ' || n, ', ' order by state), 'none') from (select state, count(*) n from press.course_geometry group by state) s"
 
       - name: Load the greens
         if: ${{ inputs.mode == 'greens-apply' }}
         run: |
           set -euo pipefail
-          psql -v ON_ERROR_STOP=1 -qAt --single-transaction -v data="$(cat "data/course-geometry/$GREENS")" -f v2/db/ops/add-greens.sql
+          printf '\\set data `cat %s`\n' "'data/course-geometry/$GREENS'" > "$RUNNER_TEMP/data.sql"   # psql reads the file itself: no size limit
+          psql -v ON_ERROR_STOP=1 -qAt --single-transaction -f "$RUNNER_TEMP/data.sql" -f v2/db/ops/add-greens.sql
           psql -qAt -c "select 'Green rows now: ' || coalesce(string_agg(state || ' ' || n, ', ' order by state), 'none') from (select state, count(*) n from press.course_geometry group by state) s"
           echo "- Greens loaded from data/course-geometry/$GREENS" >> "$GITHUB_STEP_SUMMARY"

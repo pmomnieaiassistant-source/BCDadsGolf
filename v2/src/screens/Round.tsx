@@ -16,11 +16,13 @@ import { holeStrokes, writableHolePlayer } from '../domain/round/liveHole';
 import { formatById } from '../domain/games/registry';
 import { wolfForHole } from '../domain/games/formats';
 import { nextHoleIndex } from '../domain/games/scope';
+import { whereAmI } from '../domain/round/whereAmI';
+import { rememberedHole, rememberHole } from '../data/holeMemory';
 import type { GameEvent, GameResult } from '../domain/games/types';
 import { allocateStrokes } from '../domain/golf/handicap';
 import { markOf, toParText } from '../domain/golf/scores';
 import type { HoleScore, HoleSpec } from '../domain/golf/types';
-import { finishReview, gameResult, ghostGross, nextHole, participantSummary, requiresPutts, type Participant, type Round } from '../domain/round/round';
+import { finishReview, gameResult, ghostGross, participantSummary, requiresPutts, type Participant, type Round } from '../domain/round/round';
 import { ghostLabel } from '../domain/ghost/ghost';
 import { Rangefinder } from '../components/Rangefinder';
 import { haptic } from '../components/Haptics';
@@ -140,7 +142,8 @@ const strokesOn = (r: Round, p: Participant) => (p.courseHandicap === null ? nul
 // ------------------------------------------------------------------ Hole
 
 function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: number | null; send: Send; results: Array<{ g: Round['games'][number]; res: GameResult }> }) {
-  const hole = (n && r.holes.find((h) => h.number === n)) || nextHole(r);
+  const hole = (n && r.holes.find((h) => h.number === n)) || whereAmI(r, meId, rememberedHole(r.id));
+  useEffect(() => { rememberHole(r.id, hole.number); }, [r.id, hole.number]);
   const idx = r.holes.indexOf(hole);
   const strip = useRef<HTMLDivElement>(null);
   const playersScroll = useRef<HTMLDivElement>(null);
@@ -386,7 +389,7 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
   const editable=(pid:string)=>!readOnly&&!!send&&meId!==undefined&&cardCanEdit(r,meId,guest,pid);
   const hasEditable=r.participants.some(p=>editable(p.id));
   const base = useContext(Base);
-  const cur = nextHole(r).id;
+  const cur = whereAmI(r, meId, rememberedHole(r.id)).id;
   const [cardScope,setCardScope]=useState<'front'|'back'|'all'>(()=>r.holes.findIndex(h=>h.id===cur)>=9?'back':'front');
   const [cell,setCell]=useState<{title:string;detail:string}|null>(null);
   const closeCell=useCallback(()=>setCell(null),[]);

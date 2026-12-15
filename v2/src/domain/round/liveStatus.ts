@@ -1,5 +1,6 @@
 // What the iPhone's lock-screen card (Live Activity) shows for a round you are playing.
 import { canWrite, gameResult, ghostGross, participantSummary, type Round } from './round';
+import { holeToScore } from './whereAmI';
 
 export interface LiveRoundStatus {
   roundId: string;
@@ -40,14 +41,15 @@ export function toParText(n: number | null): string {
 const clip = (s: string, max: number) => (s.length > max ? s.slice(0, max - 1).trimEnd() + '…' : s);
 
 /** Null when there is nothing to show: the round is over, or you are not one of its golfers. */
-export function liveStatus(r: Round, memberId: string): LiveRoundStatus | null {
+export function liveStatus(r: Round, memberId: string, lastOpened?: number | null): LiveRoundStatus | null {
   if (r.status !== 'in_progress' || !r.holes.length) return null;
   const me = r.participants.find((p) => p.kind === 'member' && p.memberId === memberId);
   if (!me) return null;
   const sum = participantSummary(r, me.id);
   const mine = r.scores[me.id] ?? {};
-  // The hole to enter next is your own first hole without a score (others may be behind or ahead of you).
-  const hole = r.holes.find((h) => mine[h.id]?.gross == null) ?? r.holes[r.holes.length - 1]!;
+  // The hole to enter next: the one you are on until it has your score, then the next you have not scored (others may
+  // be behind or ahead of you). Never pulled back to a hole skipped earlier.
+  const hole = holeToScore(r, memberId, lastOpened);
   let match: string | null = null;
   for (const g of r.games) {
     const res = gameResult(r, g);

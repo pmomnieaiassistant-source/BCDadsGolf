@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useApi } from '../app/backend';
 import { liveStatus, type LiveRoundStatus } from '../domain/round/liveStatus';
 import type { Round } from '../domain/round/round';
+import { rememberedHole } from '../data/holeMemory';
 
 type Message = { type: 'liveRound'; action: 'sync'; status: LiveRoundStatus } | { type: 'liveRound'; action: 'end' };
 
@@ -25,7 +26,7 @@ export function LiveRound({ routeRoundId }: { routeRoundId?: string }) {
     const end = () => { off?.(); off = undefined; current = null; send({ type: 'liveRound', action: 'end' }); };
     const show = (r: Round) => {
       if (!live) return;
-      const s = liveStatus(r, me.id);
+      const s = liveStatus(r, me.id, rememberedHole(r.id));
       if (s) { current = s.roundId; send({ type: 'liveRound', action: 'sync', status: s }); }
       else if (r.id === current || current === null) end(); // finished, abandoned, or not yours
     };

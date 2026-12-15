@@ -6,7 +6,7 @@
 -- revision. Every green passes press.geometry_problem first, and every acceptance is written to the audit log as the
 -- owner's review. Nothing is changed or removed. Running it twice changes nothing. The log shows counts only.
 -- Tees (added 2026-12-15): when the accepted green has no tees, the file has some, and the two greens' middles are
--- within 1 m, a new accepted revision is added: the accepted body exactly as it is, plus the file's tees. Tees someone
+-- within 5 m (the same green, as for a waiting proposal), a new accepted revision is added: the accepted body exactly as it is, plus the file's tees. Tees someone
 -- already set, or a green that has since moved, are left alone. The earlier revision stays as history.
 
 select set_config('press.greens', :'data', true);
@@ -31,7 +31,7 @@ begin
         if coalesce(prop.body -> 'tees', '{}') = '{}' and coalesce(h #> '{body,tees}', '{}') <> '{}'
            and sqrt(power(((prop.body #>> '{green,center,lat}')::float8 - (h #>> '{body,green,center,lat}')::float8) * 111195, 2)
                   + power(((prop.body #>> '{green,center,lng}')::float8 - (h #>> '{body,green,center,lng}')::float8) * 111195
-                          * cos(radians((h #>> '{body,green,center,lat}')::float8)), 2)) < 1 then
+                          * cos(radians((h #>> '{body,green,center,lat}')::float8)), 2)) < 5 then
           body := prop.body || jsonb_build_object('tees', h #> '{body,tees}');
           if press.geometry_problem(body, n, holes) is not null then failed := failed + 1; continue; end if;
           v := (select max(version) from press.course_geometry where course_id = cid and hole = n) + 1;

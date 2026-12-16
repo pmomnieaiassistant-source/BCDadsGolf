@@ -104,6 +104,7 @@ nav.tabs svg { width: 24px; height: 24px; }
 .prow .who { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
 .prow .name { font: 600 19px/1.2 var(--display); }
 .prow .name.ghost { font-style: italic; color: var(--ghost); }
+.lead-line .ghost { font-style: italic; color: var(--ghost); }
 .prow .meta { font: 14px var(--ui); color: var(--muted); font-variant-numeric: tabular-nums; }
 .dots { color: var(--green); letter-spacing: 1px; font: 700 14px var(--ui); }
 .scores { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }

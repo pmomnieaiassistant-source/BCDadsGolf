@@ -24,6 +24,7 @@ import { markOf, toParText } from '../domain/golf/scores';
 import type { HoleScore, HoleSpec } from '../domain/golf/types';
 import { finishReview, gameResult, ghostGross, participantSummary, requiresPutts, type Participant, type Round } from '../domain/round/round';
 import { ghostLabel } from '../domain/ghost/ghost';
+import { shownName } from '../domain/round/names';
 import { Rangefinder } from '../components/Rangefinder';
 import { haptic } from '../components/Haptics';
 import { NoteFab, NotesTab, PrivateJournalRow, PrivateRoundReview } from '../components/Journal';
@@ -37,7 +38,10 @@ import { useLedger } from '../data/ledger';
 import { RoundMoney } from './Money';
 
 const grossAt = (r: Round, pid: string, holeId: string) => (r.ghosts?.[pid] ? ghostGross(r, pid, holeId) : r.scores[pid]?.[holeId]?.gross ?? null);
-const nameOf = (r: Round, p: Participant) => (r.ghosts?.[p.id] ? ghostLabel(r.ghosts[p.id]!) : p.name);
+// A ghost is shown as "Ghost Paul" (never just "Paul"), so it cannot be mistaken for the golfer playing against it.
+const who = (r: Round, pid: string) => shownName(r, pid);
+// The Hole tab has room for when the ghost's round was played.
+const nameOf = (r: Round, p: Participant) => { const g = r.ghosts?.[p.id]; const n = who(r, p.id); return g && !g.sim && !/\(/.test(n) ? `${n} · ${ghostLabel(g).split(' · ')[1]}` : n; };
 
 type Send = (c: RoundCommand, quiet?: boolean) => Promise<boolean>;
 type ScoreEdit = Extract<RoundCommand,{type:'score'}>;
@@ -232,7 +236,7 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
         const distinct=new Set(marks.map(g=>g.strokes[p.id]));
         const mayWrite=writableHolePlayer(r,meId,guest,p.id);
         return (
-          <section key={p.id+':'+hole.id} className="prow" aria-label={p.name}>
+          <section key={p.id+':'+hole.id} className="prow" aria-label={who(r,p.id)}>
             <div className="who">
               <span className={`name${p.kind === 'ghost' ? ' ghost' : ''}`}>{nameOf(r, p)}</span>
               {snakes.has(p.id) && <span className="game-animal" role="img" aria-label="Snake holder" title="Last confirmed Snake holder">🐍</span>}
@@ -241,12 +245,12 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
               <span className="meta">{sum.played ? `${toParText(sum.toPar)} thru ${sum.played}` : ''}</span>
             </div>
             {mayWrite ? (
-              <LivePlayerEntry name={p.name} hole={hole} s={s} disabled={locked} puttsRequired={requiresPutts(r,p.id,hole.id)} onPatch={patch=>score(p,patch)}/>
+              <LivePlayerEntry name={who(r,p.id)} hole={hole} s={s} disabled={locked} puttsRequired={requiresPutts(r,p.id,hole.id)} onPatch={patch=>score(p,patch)}/>
             ) : <div className="num readonly-score" aria-label={p.kind === 'ghost' && grossAt(r,p.id,hole.id)===null?'Shown after everyone scores this hole':undefined}>{grossAt(r,p.id,hole.id)??'–'}{p.kind!=='ghost'&&<span className="small muted"> · Putts {s?.putts??'–'}</span>}</div>}
           </section>
         );
       })}
-      {live && missingPuttsHere.length > 0 && <p className="small muted" role="status">🐍 Putts needed: {missingPuttsHere.map(p => p.name).join(', ')}</p>}
+      {live && missingPuttsHere.length > 0 && <p className="small muted" role="status">🐍 Putts needed: {missingPuttsHere.map(p => who(r,p.id)).join(', ')}</p>}
       </div>
       {/* Notes are secondary; the navigation stays in reach even when the players scroll. */}
       <div className="live-hole-actions">
@@ -357,7 +361,7 @@ function DetailedScore({name,hole,s,disabled,puttsRequired,onPatch,onClose}:{nam
 
 function Decision({ r, g, res, meId, send }: { r: Round; g: Round['games'][number]; res: GameResult; meId: string; send: Send }) {
   const need = res.needs!;
-  const name = (pid: string) => r.participants.find((p) => p.id === pid)?.name ?? '?';
+  const name = (pid: string) => who(r, pid);
   const may = r.status === 'in_progress' && (r.createdBy === meId || r.participants.some((p) => p.memberId === meId && g.playerIds.includes(p.id)));
   type Bare<E> = E extends unknown ? Omit<E, 'at' | 'by'> : never;
   const ev = (e: Bare<GameEvent>) => send({ type: 'gameEvent', requestId: newId(), gameId: g.id, event: { ...e, at: nowIso(), by: meId } as GameEvent });
@@ -414,7 +418,7 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
   };
   // The games on this card: a match shows who leads after each hole as a row under the scores; every game shows its
   // standing and points under the card.
-  const pname = (pid: string) => r.participants.find((p) => p.id === pid)?.name ?? '?';
+  const pname = (pid: string) => who(r, pid);
   const strokeMap = new Map(r.holes.map(h=>[h.id,holeStrokes(r,h.id)]));
   const games = r.games.map((g) => { const res = safeResult(r, g); return { g, res, rows: gameCardRows(g.formatId, res, g.playerIds, pname), pts: pointsLine(res, g.playerIds, pname) }; });
   return (
@@ -432,7 +436,7 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
               const sum = participantSummary(r, p.id);
               return (
                 <tr key={p.id}>
-                  <th scope="row" style={p.kind === 'ghost' ? { fontStyle: 'italic' } : undefined} title={nameOf(r, p)}>{p.name}</th>
+                  <th scope="row" style={p.kind === 'ghost' ? { fontStyle: 'italic' } : undefined} title={nameOf(r, p)}>{who(r, p.id)}</th>
                   {cols.map((c, i) => {
                     if (c.kind === 'tot') return <td key={i} className="tot">{partial(p.id, c.holes)}</td>;
                     const g = grossAt(r, p.id, c.h.id);
@@ -446,7 +450,7 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
                     const strokeTitle=marks.map(x=>x.label+': '+x.strokes[p.id]).join(' · ');
                     const inner = <><span className={`mk ${mk ?? ''}`}>{g ?? '–'}</span>{putts!=null&&<span className="card-pencil-putts" aria-hidden="true">{putts}</span>}{counts.some(n=>n!==0)&&<sup className="dots" title={strokeTitle} aria-label={strokeTitle}>{counts.length>1?'±':counts[0]!<0?'+':'•'.repeat(Math.min(counts[0]!,3))}</sup>}</>;
                     return <td key={i} className={c.h.id === cur && r.status === 'in_progress' ? 'cur' : ''}>
-                      {editable(p.id)?<button type="button" className="card-score-entry" aria-label={`Edit ${p.name}, ${label}`} onClick={()=>openEntry({pid:p.id,holeId:c.h.id})}>{inner}{missingPutts&&<span className="card-putts-required" aria-hidden="true">*</span>}</button>:<span className="card-score-readonly" aria-label={label}>{inner}</span>}
+                      {editable(p.id)?<button type="button" className="card-score-entry" aria-label={`Edit ${who(r, p.id)}, ${label}`} onClick={()=>openEntry({pid:p.id,holeId:c.h.id})}>{inner}{missingPutts&&<span className="card-putts-required" aria-hidden="true">*</span>}</button>:<span className="card-score-readonly" aria-label={label}>{inner}</span>}
                     </td>;
                   })}
                   <td className="num">{toParText(sum.toPar)}</td>
@@ -503,8 +507,8 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
 
 function GamesTab({ r, meId, send, results }: { r: Round; meId: string; send: Send; results: Array<{ g: Round['games'][number]; res: GameResult }> }) {
   const [adding, setAdding] = useState(false);
-  const name = (pid: string) => r.participants.find((p) => p.id === pid)?.name ?? '?';
-  const players = r.participants.map((p) => ({ id: p.id, name: p.name, kind: p.kind, courseHandicap: p.courseHandicap }));
+  const name = (pid: string) => who(r, pid);
+  const players = r.participants.map((p) => ({ id: p.id, name: who(r, p.id), kind: p.kind, courseHandicap: p.courseHandicap }));
   const next = nextHoleIndex(r.holes, Object.fromEntries(r.participants.map((p) => [p.id, Object.fromEntries(Object.entries(r.scores[p.id] ?? {}).map(([h, x]) => [h, x.gross]))])), r.participants.filter((p) => p.canScore).map((p) => p.id));
   return (
     <>
@@ -552,7 +556,7 @@ function Leaderboard({ r }: { r: Round }) {
       <div className="leader-head"><h3>Leaderboard</h3>{hasNet && <Seg label="Gross or net" value={kind} onChange={setKind} options={[['gross', 'Gross'], ['net', 'Net']]} />}</div>
       <div className="card">
         {order.map((x, i) => (
-          <div key={x.p.id} className="lead-line"><span><span className="num muted">{i + 1}.</span> {x.p.name}</span><span className="num">{toParText(value(x))} <span className="muted">thru {x.s.played}</span></span></div>
+          <div key={x.p.id} className="lead-line"><span><span className="num muted">{i + 1}.</span> <span className={x.p.kind === 'ghost' ? 'ghost' : undefined}>{who(r, x.p.id)}</span></span><span className="num">{toParText(value(x))} <span className="muted">thru {x.s.played}</span></span></div>
         ))}
       </div>
       {k === 'net' && <p className="small muted">Net counts handicap strokes on the holes played so far. Players with no handicap are listed last.</p>}
@@ -570,7 +574,7 @@ function FinishTab({ r, meId, send }: { r: Round; meId: string; send: Send }) {
   if (r.status !== 'in_progress' || guest) return (
     <>
       <h2>{r.status === 'in_progress' ? 'The round so far' : r.status === 'finished' ? 'Round finished' : 'Round deleted'}</h2>
-      {r.participants.map((p) => { const s = participantSummary(r, p.id); return <div key={p.id} className="lead-line"><span>{p.name}</span><span className="num">{s.played ? `${s.gross} (${toParText(s.toPar)})` : '–'}{s.complete ? '' : ` · ${s.played}/${s.holes} holes`}</span></div>; })}
+      {r.participants.map((p) => { const s = participantSummary(r, p.id); return <div key={p.id} className="lead-line"><span>{who(r, p.id)}</span><span className="num">{s.played ? `${s.gross} (${toParText(s.toPar)})` : '–'}{s.complete ? '' : ` · ${s.played}/${s.holes} holes`}</span></div>; })}
       {r.status === 'in_progress' && <p className="small muted">The scorekeeper finishes the round.</p>}
       {r.status === 'in_progress' && <a className="btn quiet block" style={{ marginTop: 16 }} href={`#${base}/hole`}>Keep playing</a>}
       {!guest && FLAGS.roundCheck && r.status !== 'abandoned' && <RoundCheck r={r} meId={meId} send={send} />}
@@ -585,7 +589,7 @@ function FinishTab({ r, meId, send }: { r: Round; meId: string; send: Send }) {
       {rev.complete ? <p>Every hole has a score.</p> : (
         <div className="card">
           <div className="label">Holes without a score · tap one to go there</div>
-          {rev.missing.map((m) => <div key={m.id} className="finish-missing"><span className="finish-name">{m.name}</span>
+          {rev.missing.map((m) => <div key={m.id} className="finish-missing"><span className="finish-name">{who(r, m.id)}</span>
             {m.holes.length === r.holes.length ? <span className="small muted">none scored</span> : <span className="finish-chips">{m.holes.map((h) => <a key={h} className="chip num" href={`#${base}/hole/${h}`} aria-label={`${m.name}: go to hole ${h}`}>{h}</a>)}</span>}
           </div>)}
           <p className="small muted">They stay blank. Nothing is filled in for you, and a partial round is kept as partial.</p>
@@ -593,7 +597,7 @@ function FinishTab({ r, meId, send }: { r: Round; meId: string; send: Send }) {
       )}
       {rev.missingPutts.length > 0 && <div className="card" role="alert">
         <div className="label required-putts">🐍 Required putts · tap one to go there</div>
-        {rev.missingPutts.map(p => <div key={p.id} className="finish-missing"><span className="finish-name">{p.name}</span><span className="finish-chips">{p.holes.map((h) => <a key={h} className="chip num" href={`#${base}/hole/${h}`} aria-label={`${p.name}: putts on hole ${h}`}>{h}</a>)}</span></div>)}
+        {rev.missingPutts.map(p => <div key={p.id} className="finish-missing"><span className="finish-name">{who(r, p.id)}</span><span className="finish-chips">{p.holes.map((h) => <a key={h} className="chip num" href={`#${base}/hole/${h}`} aria-label={`${who(r, p.id)}: putts on hole ${h}`}>{h}</a>)}</span></div>)}
       </div>}
       {rev.unresolvedSnake && <p className="problem">Resolve who putted last on any tied Snake holes.</p>}
       {rev.provisional.length > 0 && <p className="small muted">{rev.provisional.length} game{rev.provisional.length > 1 ? 's are' : ' is'} not complete and will be saved as provisional.</p>}

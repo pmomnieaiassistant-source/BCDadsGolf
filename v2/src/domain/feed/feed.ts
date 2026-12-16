@@ -2,6 +2,7 @@
 // server already allows the viewer to see; private rounds and rounds in a sealed challenge never appear.
 import { emptyScore, summarize, toParText } from '../golf/scores';
 import { ghostGross, type Round } from '../round/round';
+import { shownName } from '../round/names';
 
 export interface FeedLine { name: string; played: number; gross: number | null; toPar: number | null; ghost: boolean }
 export interface FeedItem {
@@ -18,7 +19,7 @@ export function feedItem(r: Round, updatedAt: string): FeedItem | null {
       ? Object.fromEntries(r.holes.map((h) => [h.id, ghostGross(r, p.id, h.id)] as const).filter(([, v]) => v != null).map(([h, v]) => [h, { ...emptyScore(h), gross: v }]))
       : r.scores[p.id] ?? {};
     const s = summarize(r.holes, card, r.unresolved ?? []);
-    return { name: p.name, played: s.played, gross: s.played ? s.gross : null, toPar: s.toPar, ghost: p.kind === 'ghost' };
+    return { name: shownName(r, p.id), played: s.played, gross: s.played ? s.gross : null, toPar: s.toPar, ghost: p.kind === 'ghost' };
   });
   return { roundId: r.id, status: r.status as FeedItem['status'], playDate: r.playDate, updatedAt, courseName: r.layout.courseName, teeName: r.layout.tee?.name ?? null, holes: r.holes.length, lines };
 }

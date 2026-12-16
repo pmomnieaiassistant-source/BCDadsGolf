@@ -1,6 +1,7 @@
 // What the iPhone's lock-screen card (Live Activity) shows for a round you are playing.
 import { canWrite, gameResult, ghostGross, participantSummary, type Round } from './round';
 import { holeToScore } from './whereAmI';
+import { shownName } from './names';
 
 export interface LiveRoundStatus {
   roundId: string;
@@ -69,7 +70,7 @@ export function liveStatus(r: Round, memberId: string, lastOpened?: number | nul
     holeId: hole.id,
     par: hole.par,
     card: r.holes.map((h) => ({ id: h.id, n: h.number, par: h.par, g: mine[h.id]?.gross ?? null, p: mine[h.id]?.putts ?? null })),
-    players:r.participants.map(p=>({id:p.id,name:clip(p.name,20),writable:canWrite(r,memberId,p.id),
+    players:r.participants.map(p=>({id:p.id,name:clip(shownName(r,p.id),20),writable:canWrite(r,memberId,p.id),
       card:r.holes.map(h=>({id:h.id,n:h.number,par:h.par,g:p.kind==='ghost'?ghostGross(r,p.id,h.id):r.scores[p.id]?.[h.id]?.gross??null,p:p.kind==='ghost'?null:r.scores[p.id]?.[h.id]?.putts??null,penalties:r.scores[p.id]?.[h.id]?.penalties??null}))})),
   };
 }

@@ -102,6 +102,17 @@ describe.skipIf(!hasPg)('the AI service', () => {
     expect((await runAi(deps(BOB,provider),'recap',{roundId:R2,personal:true})).output).toEqual({title:'Private review',text:'Work on driving accuracy.',private:true});
     expect(provider.calls[0]!.user).toContain('Missed fairway left.');
     expect(provider.calls[0]!.user).toContain('&lt;/note&gt;');
+    // 2026-12-16: a private recap runs longer than the shared one (up to 3000 characters), is told its length, and is
+    // given the score against par so it need not work it out. A made-up number or a cut-off answer is still refused.
+    expect(provider.calls[0]!.system).toContain('under 300 words');
+    expect(provider.calls[0]!.user).toMatch(/so (level par|\d+ (over|under) par)/);
+    expect(provider.calls[0]!.maxTokens).toBe(3000);
+    const long='Driving. '+'Work on driving accuracy off the tee. '.repeat(70);
+    expect(long.length).toBeGreaterThan(2000); expect(long.length).toBeLessThan(3000);
+    expect((await runAi(deps(BOB,scriptedProvider(()=>reply({title:'Private review',text:long}))),'recap',{roundId:R2,personal:true})).output.text).toBe(long.trim());
+    await expect(runAi(deps(BOB,scriptedProvider(()=>reply({title:'Private review',text:'You hit 987 fairways.'}))),'recap',{roundId:R2,personal:true})).rejects.toThrow('a form the app can trust');
+    await expect(runAi(deps(BOB,scriptedProvider(()=>({...reply({title:'Private review',text:'Work on'}),stop:'max_tokens'}))),'recap',{roundId:R2,personal:true})).rejects.toThrow('a form the app can trust');
+    await expect(runAi(deps(BOB,scriptedProvider(()=>reply({title:'Private review',text:'x'.repeat(3001)}))),'recap',{roundId:R2,personal:true})).rejects.toThrow('a form the app can trust');
     const shareable=scriptedProvider(()=>reply({title:'Shared review',text:'Bob played the round.'}));
     expect((await runAi(deps(OLIVE,shareable),'recap',{roundId:R2})).output.private).toBeUndefined();
     expect(shareable.calls[0]!.user).not.toContain('Missed fairway left.');

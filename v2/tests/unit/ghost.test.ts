@@ -60,7 +60,7 @@ describe('a round with a ghost', () => {
     expect(grossFor(r).g!['harbor-h1']).toBe(3);
     expect(grossFor(r).g!['harbor-h2']).toBeNull();
     expect(participantSummary(r, 'g')).toMatchObject({ played: 1, gross: 3 });
-    expect(gameResult(r, r.games[0]!).headline).toBe('Kev 1 up through 1');
+    expect(gameResult(r, r.games[0]!).headline).toBe('Ghost Kev 1 up through 1') // a ghost is always named as one, never just by its golfer's name;
     expect(ghost.gross['harbor-h1']).toBe(3); // the source never changes
   });
   it('refuses a ghost with today’s handicap, a partial card, or no live golfer; Wolf is not offered', () => {

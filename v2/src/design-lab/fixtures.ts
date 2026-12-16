@@ -32,6 +32,15 @@ const ghostRound = () => startRound({
   games: [{ id: 'g', formatId: 'match', playerIds: ['p1', 'g1'] }],
 });
 
+// The golfer against their own past round: both would read the same name without the ghost label.
+const selfGhost = () => startRound({
+  id: 'lab-round', createdBy: LAB_ME.id, createdAt: T, playDate: '2026-06-01', timeZone: 'America/New_York', layout: harbor, scope: 'all',
+  players: [{ id: 'p1', kind: 'member', name: LAB_ME.name, memberId: LAB_ME.id, index: LAB_ME.index },
+    { id: 'g1', kind: 'ghost', name: LAB_ME.name, index: 11.2, ghost: chooseGhost([{ id: 'past-me', ownerId: LAB_ME.id, ownerName: LAB_ME.name, playDate: '2026-05-03', layoutId: 'harbor', tee: harbor.tee, holes: harborHoles, indexAtPlay: 11.2,
+      gross: Object.fromEntries(harborHoles.map((h, i) => [h.id, h.par + (i % 3 === 0 ? 1 : 0)])), statsCoverage: 0.5, source: 'app', shareable: true }], { kind: 'specific', roundId: 'past-me' }, 'lab', harborHoles) }],
+  games: [{ id: 'g', formatId: 'match', playerIds: ['p1', 'g1'] }],
+});
+
 export const FIXTURES: Record<string, { label: string; round: () => Round; tab: string }> = {
   empty: { label: 'New round, nothing scored', round: () => base(), tab: 'hole' },
   live: { label: 'Live: match play, 6 holes in', round: () => play(base([{ id: 'g1', formatId: 'match', playerIds: ['p1', 'p2'] }]), 6, wiggle), tab: 'hole' },
@@ -39,5 +48,6 @@ export const FIXTURES: Record<string, { label: string; round: () => Round; tab: 
   final: { label: 'Final: full round with skins', round: () => applyCommand(play(base([{ id: 'g1', formatId: 'skins', playerIds: ['p1', 'p2', 'p3'] }], 3), 18, wiggle), LAB_ME.id, { type: 'status', requestId: 'fin', status: 'finished', at: T }), tab: 'games' },
   wolf: { label: 'Wolf call waiting', round: () => base([{ id: 'g1', formatId: 'wolf', playerIds: ['p1', 'p2', 'p3', 'p4'] }], 4), tab: 'hole' },
   ghost: { label: 'Ghost: Kev’s round from last July, 5 holes in', round: () => play(ghostRound(), 5, (pid, par, i) => (pid === 'p1' ? par + (i % 2) : par)), tab: 'hole' },
+  selfghost: { label: 'Ghost: my own round from May, match play, 5 holes in', round: () => play(selfGhost(), 5, (pid, par, i) => (pid === 'p1' ? par + (i % 4 === 2 ? 1 : 0) : par)), tab: 'games' },
   partial: { label: 'Finish with missing holes', round: () => play(base([{ id: 'g1', formatId: 'stableford', playerIds: ['p1', 'p2'] }]), 11, wiggle), tab: 'finish' },
 };

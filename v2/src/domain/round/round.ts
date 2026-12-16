@@ -8,6 +8,7 @@ import type { HoleScore, HoleSpec, LayoutSnapshot, SubjectKind } from '../golf/t
 import { formatById } from '../games/registry';
 import { eligibility, type GameContext, type GameEvent, type GamePlayer, type GameResult } from '../games/types';
 import { checkGhostStrokes, ghostCourseHandicap, type GhostSource } from '../ghost/ghost';
+import { shownNames } from './names';
 
 export const ROUND_SCHEMA = 1;
 
@@ -182,10 +183,11 @@ export function choosePar(r: Round, actor: string, c: { requestId: string; holeI
 }
 
 export function gameContext(r: Round, g: Pick<GameInstance, 'playerIds' | 'holeIds'>): GameContext {
+  const names = shownNames(r); // a ghost reads "Ghost Paul" in every game line, never just "Paul"
   const players: GamePlayer[] = g.playerIds.map((id) => {
     const p = r.participants.find((x) => x.id === id);
     if (!p) throw new RoundError('game', 'A game player is not in this round.');
-    return { id: p.id, name: p.name, kind: p.kind, courseHandicap: p.courseHandicap };
+    return { id: p.id, name: names[p.id] ?? p.name, kind: p.kind, courseHandicap: p.courseHandicap };
   });
   const holes = g.holeIds.map((id) => r.holes.find((h) => h.id === id)!).filter(Boolean);
   return { holes, players, mode: { asynchronous: false, crossCourse: false } };

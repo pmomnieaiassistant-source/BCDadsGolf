@@ -18,7 +18,7 @@ export function GuestScorecard({ port, base, tab, arg, top }: { port: GuestPort;
   if (!st) return <main aria-busy="true" />;
   if ('err' in st) return (
     <main>
-      <Top title="The Press" ctx="Guest scorecard" />
+      <Top ctx="Guest scorecard" />
       <Empty title="This scorecard link is not working"><p>{st.err}</p><p className="small muted">If you were sent a newer link, use that one. Otherwise ask the person who sent it.</p></Empty>
     </main>
   );
@@ -65,7 +65,7 @@ export function TourGuestPage({ port, base, rest }: { port: TourGuestPort; base:
 
   if (err && !last) return (
     <main>
-      <Top title="The Press" ctx="Guest link" />
+      <Top ctx="Guest link" />
       <Empty title="This link is not working"><p>{err}</p><p className="small muted">If you were sent a newer link, use that one. Otherwise ask the person who sent it.</p></Empty>
     </main>
   );

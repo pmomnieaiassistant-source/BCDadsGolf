@@ -16,6 +16,17 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   p.on('pageerror', (e) => errs.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   await p.goto('' + (process.env.PRESS_URL || 'http://localhost:5181/') + '#/play');
+  await p.locator('.play-page .marksman').evaluate(async (hero) => {
+    const faces = await Promise.all([document.fonts.load('italic 31px "EB Garamond"'), document.fonts.load('700 15px Lato')]);
+    if (faces.some(f => !f.length)) throw Error('Missing bundled typeface');
+    const art = new Image();
+    art.src = getComputedStyle(hero).backgroundImage.slice(5, -2);
+    await art.decode();
+    if (!hero.clientHeight || hero.getBoundingClientRect().right > innerWidth) throw Error('Play illustration does not fit');
+  });
+  if (await p.locator('nav.tabs > a').evaluateAll(tabs => !tabs.length || tabs.some(t => !t.innerText.trim() || t.clientHeight < 44))) {
+    throw Error('Navigation needs visible labels and full-height tap targets');
+  }
   await p.getByText('Start a round').click();
   await p.getByRole('button', {name:/^Course Choose course/}).click();
   await p.getByRole('dialog', {name:'Choose course'}).waitFor();
@@ -116,6 +127,9 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
     await waitTap(group,n);
   };
   await waitTap(you,null);
+  if (await p.locator('.strip').evaluate(strip => strip.children[8].getBoundingClientRect().right > strip.getBoundingClientRect().right + 1)) {
+    throw Error('The first nine holes should fit on screen');
+  }
   if(await you.getByRole('button',{name:/^Score [0-9]+:/}).count()!==5)throw Error('Expected five quick scores');
   await you.getByRole('button',{name:/^Score 5:/}).click();
   if(await you.getByRole('button',{name:/^Score 4:/}).isDisabled())throw Error('Score locked during ordinary save');
@@ -251,6 +265,9 @@ const S = process.argv[2] ?? require("node:os").tmpdir(); // screenshots go outs
   await p.screenshot({ path: `${S}/3-hole2.png`, fullPage: true });
   await p.getByRole('link', { name: 'Card' }).click(); await p.locator('table.sc').waitFor();
   await p.locator('table.scorecard tr.game').first().waitFor();
+  if (await p.locator('table.scorecard').evaluate(table => table.getBoundingClientRect().right > innerWidth)) {
+    throw Error('The front nine and totals should be visible together');
+  }
   await p.getByRole('button',{name:'Read private notes for hole 2'}).click();
   const noteView=p.getByRole('dialog',{name:'Private notes · Hole 2'});
   await noteView.getByText('I made a five with two putts.',{exact:false}).waitFor();

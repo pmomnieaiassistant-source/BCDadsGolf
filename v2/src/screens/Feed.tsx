@@ -17,13 +17,18 @@ function FeedHome({ base }: { base: string }) {
   const [tick, setTick] = useState(0);
   const feed = useLoad(() => api.feed(), [api, tick]);
   useEffect(() => { const t = setInterval(() => { if (document.visibilityState !== 'hidden') setTick((n) => n + 1); }, 30_000); return () => clearInterval(t); }, []);
+  const rounds = feed.data ?? [];
+  const finished = rounds.filter((x) => x.status !== 'in_progress');
   return (
-    <main>
+    <main className="feed-page">
       <Top />
-      <h1>Feed</h1>
+      <h1>Around the club.</h1>
+      <div className="art gallery" aria-hidden="true" />
       {feed.error && <p className="problem">{feed.error}</p>}
       {feed.data && !feed.data.length && <Empty title="Nothing to follow yet"><p className="small">Rounds shared with the club show up here while they are played and after.</p></Empty>}
-      {(feed.data ?? []).map((x) => <FeedCard key={x.roundId} x={x} base={base} />)}
+      {rounds.filter((x) => x.status === 'in_progress').map((x) => <FeedCard key={x.roundId} x={x} base={base} />)}
+      {finished.length > 0 && <h2>From the scorecard</h2>}
+      {finished.map((x) => <FeedCard key={x.roundId} x={x} base={base} />)}
     </main>
   );
 }
@@ -31,13 +36,13 @@ function FeedHome({ base }: { base: string }) {
 function FeedCard({ x, base }: { x: FeedItem; base: string }) {
   const live = x.status === 'in_progress';
   return (
-    <a className="card feed-card" href={`${base}/live/${x.roundId}`} style={live ? { borderColor: 'var(--green)' } : undefined}>
+    <a className={live ? 'feed-card card green-panel' : 'feed-card'} href={`${base}/live/${x.roundId}`}>
       <div className="label">{live ? 'Playing now' : x.playDate}</div>
       <div className="title">{x.courseName}{x.teeName ? <span className="muted small"> · {x.teeName}</span> : null}</div>
       <ul className="lines">
         {x.lines.map((l, i) => <li key={i} className="row small" style={{ minHeight: 0, padding: '3px 0' }}><span className="grow" style={l.ghost ? { fontStyle: 'italic' } : undefined}>{l.name}</span><span className="num">{lineText(l, x.holes, !live)}</span></li>)}
       </ul>
-      <span className="small" style={{ color: 'var(--green)' }}>{live ? 'Follow live ›' : 'See the card ›'}</span>
+      <span className="feed-action">{live ? 'Follow live ›' : 'See the card ›'}</span>
     </a>
   );
 }

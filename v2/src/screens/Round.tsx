@@ -113,12 +113,14 @@ export function RoundScreen({ id, tab: asked, arg, basePath, guestPid }: { id: s
   const guest = guestPid ?? null;
   // Paul, 2026-12-14: no Finish tab while playing; Games is called Competition.
   const tabs: Array<[string, string]> = [['hole', 'Hole'], ['card', 'Card'], ['games', 'Competition'], ...(r.status === 'in_progress' ? [] : [['finish', 'Round'] as [string, string]])];
-  const ctx = `${r.layout.courseName}${r.layout.tee ? ` · ${r.layout.tee.name}` : ''}${r.holes.length === 9 && r.layout.holes.length === 18 ? (r.scope === 'front' ? ' · front 9' : ' · back 9') : ''}`;
+  const ctx = [r.layout.tee?.name, r.holes.length === 9 && r.layout.holes.length === 18
+    ? (r.scope === 'front' ? 'front 9' : 'back 9') : null].filter(Boolean).join(' · ');
   return (
     <Base.Provider value={base.slice(1)}>
     <GuestPid.Provider value={guest}>
-    <main className={tab === 'hole' ? 'live-hole-main' : undefined}>
-      <Top back={guest ? undefined : '#/play'} onBack={!guest && r.status === 'in_progress' && r.createdBy === me.id && !basePath ? () => setLeaving(true) : undefined} title="The Press" ctx={ctx} />
+    <main className={tab === 'hole' ? 'round-page live-hole-main' : 'round-page'}>
+      <Top back={guest ? undefined : '#/play'} onBack={!guest && r.status === 'in_progress' && r.createdBy === me.id && !basePath ? () => setLeaving(true) : undefined} title={r.layout.courseName} ctx={ctx}
+        right={r.status === 'in_progress' && <span className="round-live">In round</span>} />
       {leaving && !guest && <LeaveSheet r={r} send={send} onClose={() => setLeaving(false)} />}
       <SyncBar round={confirmed??r} onChanged={() => void api.round(id).then((x) => x && setR(x))} />
       <nav className="rtabs" aria-label="Round">{tabs.map(([k, t]) => <a key={k} href={`${base}/${k}`} aria-current={tab === k ? 'page' : undefined}>{t}</a>)}</nav>
@@ -208,11 +210,11 @@ function HoleTab({ r, meId, n, send, results }: { r: Round; meId: string; n: num
       </div>
       <div className="holehead">
         <div className="hole-identity"><span className="label">Hole</span><div className="holeno" aria-label={`Hole ${hole.number}`}>{two(hole.number)}</div></div>
-        <div className="holefacts num">
-          <div><b>Par</b>{unresolved ? `${hole.par}/${hole.altPar}` : hole.par}</div>
-          <div><b>Yards</b>{hole.yards || '–'}</div>
-          <div><b title="Stroke index">Handicap</b>{hole.si}</div>
+        <div className="holefacts">
+          <div>Par {unresolved ? `${hole.par}/${hole.altPar}` : hole.par}</div>
+          <div className="hole-distance">{hole.yards || '–'} yds · <abbr title="Stroke index">SI</abbr> {hole.si}</div>
         </div>
+        <div className="art flag" aria-hidden="true" />
       </div>
       {live&&isPlayer(r,meId)&&<Rangefinder r={r} holeNumber={hole.number} />}
       {unresolved && live && r.createdBy === meId && (
@@ -426,7 +428,7 @@ function CardTab({ r, readOnly = false, meId, send }: { r: Round; readOnly?: boo
       {r.holes.length===18&&<div className="picker-tabs" role="group" aria-label="Scorecard holes">{([['front','Front 9'],['back','Back 9'],['all','All 18']] as const).map(([id,label])=><button key={id} aria-pressed={cardScope===id} onClick={()=>setCardScope(id)}>{label}</button>)}</div>}
       {hasEditable&&startEntry&&<div className="card-entry-tools"><button type="button" className="btn quiet" onClick={()=>openEntry(startEntry)}>Enter scores ›</button></div>}
       <div className="cardwrap">
-        <table className="sc scorecard">
+        <table className={cols.length === 10 ? 'sc scorecard nine' : 'sc scorecard'}>
           <caption className="label" style={{ textAlign: 'left', padding: '0 0 6px' }}>Scorecard</caption>
           <thead><tr><th scope="col">Hole</th>{cols.map((c, i) => <th key={i} scope="col" className={c.kind === 'tot' ? 'tot' : c.h.id === cur ? 'cur' : ''}>{c.kind === 'hole' ? c.h.number : c.label}</th>)}<th scope="col">±</th></tr></thead>
           <tbody>
@@ -515,10 +517,10 @@ function GamesTab({ r, meId, send, results }: { r: Round; meId: string; send: Se
       <Leaderboard r={r} />
       {!results.length && <Empty title="No games in this round"><p className="small">Games read the same scores you enter on the Hole screen.</p></Empty>}
       {results.map(({ g, res }) => (
-        <details key={g.id} className="card">
-          <summary style={{ cursor: 'pointer', listStyle: 'none' }}>
+        <details key={g.id} className="card game-standing">
+          <summary>
             <div className="label">{formatById(g.formatId)?.name}{res.status !== 'complete' ? ' · provisional' : ' · final'}</div>
-            <div className="title" style={{ font: '600 19px var(--display)', margin: '4px 0' }}>{res.headline}</div>
+            <div className="title">{res.headline}</div>
             <div className="small muted">{g.playerIds.map(name).join(', ')}{g.holeIds.length !== r.holes.length ? ` · holes ${r.holes.find((h) => h.id === g.holeIds[0])?.number}–${r.holes.find((h) => h.id === g.holeIds.at(-1))?.number}` : ''}</div>
           </summary>
           {Object.keys(res.points).length > 0 && <div style={{ marginTop: 10 }}>{g.playerIds.map((pid) => <div key={pid} className="lead-line"><span>{name(pid)}</span><span className="num">{res.points[pid] ?? 0} pts</span></div>)}</div>}

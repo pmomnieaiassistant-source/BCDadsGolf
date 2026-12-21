@@ -1,6 +1,16 @@
 # The Press V2: build status and what needs the owner's approval
 
-Last updated: 2026-12-06 (Read my notes and Write a recap built, waiting, item 19; earlier, owner's yes: scheduled rounds, the tournament match card, tee shot trouble and adding a course from a photo are live, items 17 and 18).
+## Illustrated interface (December 21, 2026)
+
+The illustrated redesign is approved for release on the web and in the iPhone app.
+Play, setup, live scoring, Feed and competition pages use the style of the 2027 pitch deck.
+The web build includes eight WebP illustrations, EB Garamond and Lato for offline use.
+The hole drawing is decorative. Par, distance and stroke index still come from the scorecard.
+Scoring rules, saved rounds, server switches and app flags are unchanged.
+
+## Earlier release notes
+
+2026-12-06 (Read my notes and Write a recap built, waiting, item 19; earlier, owner's yes: scheduled rounds, the tournament match card, tee shot trouble and adding a course from a photo are live, items 17 and 18).
 Live app: `main` (https://thepressgolf.vercel.app/). Phase 2 work (branch `claude/infra-phase-two`) was merged to `main` on
 2026-12-05 (pull request #78); later work is on `claude/lucid-cerf-rvkm5d` until each merge is approved. Code in `v2/`.
 
@@ -147,8 +157,6 @@ Feed and spoken notes (`dictation`). **Off**: `ghostExtraStrokes`; `journalAI` (
 - Course maps and hazards screens (server built, switch `course_intel` on for the green yardages; no map screens yet). GPS shot tracking (contract only).
 - Championships: several regular-season cycles, extensions, an archive, tiebreak options.
 - Games: alternate shot and scramble as games, a configurable points game, and the wider games conversation.
-- Bundled fonts (the app uses serif fallbacks, so it makes no outside font requests) and final artwork. Illustrations
-  are dropped for now (owner, 2026-12-06).
 
 ## Known limits
 

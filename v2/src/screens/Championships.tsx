@@ -196,7 +196,7 @@ export function ChampionshipDetail({ env, id }: { env: SeasonEnv; id: string }) 
     <main>
       <Top back={`${env.base}/seasons`} title={s.name} ctx={status} />
       <p className="small muted">{s.config.holes === 'all' ? '18 holes' : 'Nine holes'} · {s.config.course.kind === 'any' ? 'any course' : 'one course'} · {s.config.allowancePct ? `${s.config.allowancePct}% handicaps` : 'gross'} · organised by {env.name(s.organizer)}</p>
-      {s.status === 'finished' && s.champion && <section className="card"><div className="label">Champion</div><div className="title" style={{ fontSize: 24 }}>{env.name(s.champion)}</div></section>}
+      {s.status === 'finished' && s.champion && <section className="card green-panel match-result"><div className="label">Champion</div><div className="title" style={{ fontSize: 24 }}>{env.name(s.champion)}</div></section>}
 
       {mine.length > 0 && <>
         <h2>{openNow.length ? 'Your matches to play' : 'Your next match'}</h2>

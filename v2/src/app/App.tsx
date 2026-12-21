@@ -5,7 +5,6 @@ import type { Me, PressBackend } from '../data/backend';
 import { BackendCtx } from './backend';
 import { FLAGS } from './flags';
 import { href, useRoute } from './router';
-import { Icon } from '../components/ui';
 import { PlayDictation } from '../components/PlayDictation';
 import { LiveRound } from '../components/LiveRound';
 import { PlayHome } from '../screens/PlayHome';
@@ -105,7 +104,7 @@ export function App({ backend, compete, seasons, tournaments, admin }: { backend
         {screen}
         <nav className="tabs" aria-label="Main">
           {(['feed', 'play', 'compete', 'home'] as const).map((s) => (
-            s === 'play' ? <PlayDictation key={s} route={route} selected={section === s} /> : <a key={s} href={href('/' + s)} aria-current={section === s ? 'page' : undefined}><Icon name={s} />{s[0]!.toUpperCase() + s.slice(1)}</a>
+            s === 'play' ? <PlayDictation key={s} route={route} selected={section === s} /> : <a key={s} href={href('/' + s)} aria-current={section === s ? 'page' : undefined}><span>{s[0]!.toUpperCase() + s.slice(1)}</span></a>
           ))}
         </nav>
       </div>

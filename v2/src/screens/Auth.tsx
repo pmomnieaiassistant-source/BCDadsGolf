@@ -5,10 +5,11 @@ import { passwordProblem, RESET_SENT, type AuthPort, type InviteState } from '..
 
 function Frame({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <main style={{ maxWidth: 420, margin: '0 auto', paddingTop: 48 }}>
-      <div className="wordmark" style={{ font: 'italic 600 34px var(--display)', textAlign: 'center' }}>The Press</div>
-      <p className="small muted" style={{ textAlign: 'center', marginTop: 4 }}>Membership by invitation only</p>
-      <h1 style={{ fontSize: 26, marginTop: 28 }}>{title}</h1>
+    <main className="member-access">
+      <div className="wordmark">The Press</div>
+      <div className="art marksman" aria-hidden="true" />
+      <p className="label">Membership by invitation only</p>
+      <h1>{title}</h1>
       {children}
     </main>
   );

@@ -328,7 +328,7 @@ export function TournamentDetail({ env, id, opts }: { env: TourEnv; id: string; 
     <main>
       <Top back={back} title={t.name} />
       {opts?.top}
-      <div className="card" aria-label="Team score">
+      <div className="card green-panel team-score" aria-label="Team score">
         <div className="vs">
           <TeamScore env={env} t={t} k={0} units={sc.units[0]} won={sc.winner === 0} />
           <div className="small muted">v</div>
@@ -388,7 +388,7 @@ function TeamScore({ env, t, k, units, won }: { env: TourEnv; t: T.Tournament; k
   return (
     <div style={{ textAlign: 'center', flex: 1, minWidth: 0 }}>
       <div className="title" style={{ overflowWrap: 'anywhere' }}>{team.name}</div>
-      <div className="big" style={{ color: won ? 'var(--green)' : undefined }}>{T.pts(units)}</div>
+      <div className={won ? 'big winner' : 'big'}>{T.pts(units)}</div>
       {team.captain && <div className="small muted">Captain {env.name(team.captain)}</div>}
     </div>
   );

@@ -23,7 +23,8 @@ export function GamesGuide() {
   return (
     <main>
       <Top back="#/play" title="Games" />
-      <p className="small muted">Every game here can be added when you start a round, or from the Games tab during one. Several games can run on the same round.</p>
+      <div className="art marksman" aria-hidden="true" />
+      <p>Add games when you start a round or from Competition during play. They all use the same scorecard.</p>
       {games.map((f) => (
         <section className="card" key={f.id} id={`game-${f.id}`}>
           <div className="title">{f.name}</div>

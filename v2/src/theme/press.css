@@ -1,20 +1,47 @@
-/* The Press V2: printed private-club scorecard. Tokens from spec §3.2. Light only. No external fonts. */
+/* Same-origin fonts and art are part of the versioned offline build. */
+@font-face {
+  font-family: "EB Garamond";
+  src: url("@fontsource-variable/eb-garamond/files/eb-garamond-latin-wght-normal.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "EB Garamond";
+  src: url("@fontsource-variable/eb-garamond/files/eb-garamond-latin-wght-italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 400 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: Lato;
+  src: url("@fontsource/lato/files/lato-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: Lato;
+  src: url("@fontsource/lato/files/lato-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
 :root {
-  --paper: #F7F2E6; --card: #FFFDF6; --paper-muted: #EFE8D8;
-  --ink: #1E1D19; --muted: #55544A; --rule: #D6CCB5;
-  --green: #2E5134; --green-soft: #E1E8DA; --gold: #A8792E; --rust: #8A3A22;
-  --ghost: #6B6A55;
-  --display: "Playfair Display", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-  --text: "EB Garamond", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-  --ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --r: 8px;
+  --paper: #F7F2E6; --card: #FFFDF6; --paper-muted: #EDE4D1;
+  --ink: #1E1D19; --muted: #5E5A4C; --rule: #D6CCB5;
+  --green: #2E5134; --green-soft: #E3E7D9; --gold: #A8792E; --rust: #8A3A22;
+  --ghost: #66644F;
+  --text: "EB Garamond", "Iowan Old Style", Palatino, Georgia, serif;
+  --display: var(--text);
+  --ui: Lato, system-ui, -apple-system, sans-serif;
+  --r: 6px;
   --tap: 48px;
-  --nav-h: 64px;
+  --nav-h: 56px;
   color-scheme: only light;
 }
+
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--paper); color: var(--ink); }
-body { font: 17px/1.4 var(--text); -webkit-text-size-adjust: 100%; }
+body { font: 18px/1.35 var(--text); -webkit-text-size-adjust: 100%; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
@@ -22,21 +49,28 @@ button { cursor: pointer; }
 
 #root { min-height: 100dvh; display: flex; flex-direction: column; }
 .app { flex: 1; display: flex; flex-direction: column; max-width: 560px; width: 100%; margin: 0 auto; overflow-x: clip; }
-main { flex: 1; padding: max(12px, env(safe-area-inset-top)) 16px 24px; }
+main { flex: 1; min-width: 0; overflow-wrap: break-word; padding: max(12px, env(safe-area-inset-top)) 16px 24px; }
 
-/* Top bar */
-.top { display: flex; align-items: center; gap: 8px; min-height: 48px; margin-bottom: 8px; }
-.top .wordmark { font: italic 600 27px/1 var(--display); letter-spacing: .2px; }
-.top .back { border: 0; background: none; min-width: 44px; min-height: 44px; font-size: 24px; margin-left: -10px; }
-.top .ctx { font: 14px/1.2 var(--ui); color: var(--muted); }
-.top .spacer { flex: 1; }
+/* The masthead and the page title have separate roles, even on subpages. */
+header.top { margin-bottom: 12px; }
+.masthead { display: flex; align-items: center; min-height: 48px; gap: 8px; border-bottom: 1px solid var(--ink); margin: 0 -16px; padding: 0 16px; }
+.wordmark { font: italic 500 31px/1.05 var(--display); margin-right: auto; }
+.page-heading { display: flex; align-items: center; gap: 8px; margin-top: 8px; min-height: 44px; }
+.heading-copy { overflow-wrap: anywhere; min-width: 0; flex: 1; }
+.top .back { display: grid; place-items: center; flex: 0 0 44px; min-height: 44px; margin: 0 -6px 0 -14px; padding: 0; font: 30px/1 var(--ui); color: var(--green); background: none; border: 0; text-decoration: none; }
+.top .ctx { font: 14px/1.3 var(--ui); color: var(--muted); }
+.sheet .top { display: flex; align-items: center; gap: 8px; min-height: 48px; border-bottom: 1px solid var(--rule); }
+.sheet .top h2 { font: italic 500 26px/1.12 var(--display); }
+.sheet .spacer { flex: 1; }
 
-h1 { font: 600 30px/1.15 var(--display); margin: 8px 0 12px; }
+h1 { font: italic 450 32px/1.1 var(--display); margin: 8px 0 12px; }
+.page-heading h1 { margin: 0; }
 h2 { font: 600 22px/1.2 var(--display); margin: 20px 0 8px; }
-h3 { font: 600 18px/1.2 var(--display); margin: 14px 0 6px; }
+h3 { font: 600 19px/1.2 var(--display); margin: 14px 0 6px; }
+
 .muted { color: var(--muted); }
 .small { font: 14px/1.35 var(--ui); }
-.label { font: 600 12px/1.2 var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.label { font: 700 11px/1.3 var(--ui); letter-spacing: .075em; text-transform: uppercase; color: var(--muted); }
 .num { font-family: var(--ui); font-variant-numeric: tabular-nums; }
 .rule { border: 0; border-top: 1px solid var(--rule); margin: 16px 0; }
 
@@ -46,53 +80,60 @@ h3 { font: 600 18px/1.2 var(--display); margin: 14px 0 6px; }
 .list > li { border-bottom: 1px solid var(--rule); }
 .list > li:last-child { border-bottom: 0; }
 .row { display: flex; align-items: center; gap: 10px; min-height: var(--tap); padding: 8px 0; text-decoration: none; color: inherit; }
-.row .grow { flex: 1; min-width: 0; }
-.row .title { font: 600 18px/1.2 var(--display); }
+.row .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.card.row { padding: 12px 14px; }
+.row .title, .card > .title { font: 600 20px/1.15 var(--display); }
 
 /* Buttons */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--tap); padding: 0 18px; border-radius: var(--r); border: 1px solid var(--ink); background: var(--card); font: 600 16px var(--ui); text-decoration: none; color: var(--ink); }
-.btn.primary { background: var(--green); border-color: var(--green); color: #fff; }
+.btn { max-width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--tap); padding: 0 18px; border-radius: var(--r); border: 1px solid var(--ink); background: var(--card); font: 600 18px/1.15 var(--display); text-decoration: none; text-align: center; color: var(--ink); }
+.btn.primary { background: var(--green); border-color: var(--green); color: var(--card); }
+.btn.primary.block { font-size: 20px; }
+.btn:active:not(:disabled) { filter: brightness(.93); }
 .btn.quiet { border-color: var(--rule); }
 .btn.danger { border-color: var(--rust); color: var(--rust); }
 .btn.block { width: 100%; }
-.btn[disabled] { opacity: .5; cursor: default; }
+.btn[disabled] { opacity: .55; cursor: default; }
+.btn.primary:disabled { color: #4E5D4C; background: #DCE0D1; border-color: #C6CCBC; opacity: 1; }
 .btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .link { background: none; border: 0; padding: 0; color: var(--green); font: 600 15px var(--ui); text-decoration: underline; text-underline-offset: 3px; min-height: 44px; }
 
 /* Forms */
 .field { display: block; margin: 12px 0; }
-.field > span { display: block; font: 600 13px/1.3 var(--ui); color: var(--muted); margin-bottom: 4px; }
-.field input, .field select, input.text { width: 100%; min-height: var(--tap); padding: 8px 12px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--card); font: 17px var(--ui); }
+.field > span { display: block; font: 600 17px/1.2 var(--text); color: var(--ink); margin-bottom: 5px; }
+.field input, .field select, input.text { width: 100%; min-height: var(--tap); padding: 8px 12px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--card); font: 18px var(--text); min-width: 0; }
 .field input[type=checkbox] { width: auto; min-height: 0; }
 /* iPhone Safari gives date boxes a fixed minimum width that can run past the card's edge. */
 .field input[type=date] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; text-align: left; }
 .field input[type=date]::-webkit-date-and-time-value { text-align: left; }
-select.pick { width: 100%; min-width: 0; min-height: var(--tap); padding: 8px 10px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--card); font: 16px var(--ui); color: var(--ink); }
+select.pick { width: 100%; min-width: 0; min-height: var(--tap); padding: 8px 10px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--card); font: 18px var(--text); color: var(--ink); }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; font: 16px var(--ui); }
 .check input { width: 22px; height: 22px; accent-color: var(--green); }
 .seg { display: flex; border: 1px solid var(--rule); border-radius: var(--r); overflow: hidden; }
-.seg button { flex: 1; min-height: 44px; border: 0; border-right: 1px solid var(--rule); background: var(--card); font: 600 15px var(--ui); }
+.seg button { flex: 1; min-width: 0; padding-inline: 4px; min-height: 44px; border: 0; border-right: 1px solid var(--rule); background: var(--card); font: 600 15px var(--ui); }
 .seg button:last-child { border-right: 0; }
-.seg button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
+.seg button[aria-pressed=true] { background: var(--green); color: var(--card); }
 .problem { color: var(--rust); font: 14px/1.35 var(--ui); margin: 6px 0; }
 .has-problem { border-color: var(--rust) !important; }
 
 /* Bottom navigation: part of the page, sticky (never position: fixed; iOS keyboard). */
-nav.tabs { position: sticky; bottom: 0; display: flex; background: var(--paper); border-top: 1px solid var(--rule); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
-nav.tabs a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: var(--nav-h); color: var(--muted); text-decoration: none; font: 600 12px var(--ui); letter-spacing: .03em; border-top: 2px solid transparent; margin-top: -1px; }
-nav.tabs a[aria-current=page] { color: var(--green); border-top-color: var(--green); }
-nav.tabs svg { width: 24px; height: 24px; }
+nav.tabs { position: sticky; bottom: 0; display: flex; background: var(--paper); border-top: 1px solid var(--ink); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
+nav.tabs > a { flex: 1; display: grid; place-items: center; min-height: var(--nav-h); color: var(--muted); text-decoration: none; font: 400 18px/1.3 var(--text); }
+nav.tabs > a[aria-current=page] { color: var(--green); font-weight: 600; }
+nav.tabs > a span { position: relative; }
+nav.tabs > a[aria-current=page] > span::after { content: ""; position: absolute; inset: auto 0 -4px; height: 2px; background: currentColor; }
 
 /* Round tabs */
-.rtabs { display: flex; gap: 2px; border-bottom: 1px solid var(--rule); margin: 0 -16px 12px; padding: 0 8px; overflow-x: auto; }
-.rtabs a { padding: 10px 12px; min-height: 44px; font: 600 15px var(--ui); color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; }
-.rtabs a[aria-current=page] { color: var(--ink); border-bottom-color: var(--ink); }
+.rtabs { display: flex; border-bottom: 1px solid var(--rule); margin: 0 0 12px; overflow-x: auto; }
+.rtabs a { flex: 1; display: grid; place-items: center; min-height: 44px; padding: 0 4px; font: 400 15px var(--ui); color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; }
+.rtabs a[aria-current=page] { color: var(--green); font-weight: 700; border-bottom-color: var(--green); }
+.rtabs a:focus-visible, nav.tabs > a:focus-visible { outline-offset: -3px; }
 
 /* Hole screen */
-.strip { display: flex; gap: 4px; overflow-x: auto; margin: 0 -16px 8px; padding: 2px 16px 6px; scrollbar-width: none; }
-.strip button { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--rule); background: var(--card); font: 600 14px var(--ui); font-variant-numeric: tabular-nums; }
-.strip button.done { background: var(--green-soft); border-color: var(--green-soft); }
-.strip button[aria-current=step] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.strip { display: flex; gap: 4px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 3px 0; margin: 0 0 6px; scrollbar-width: none; }
+.strip button { flex: 0 0 calc((100% - 32px) / 9); scroll-snap-align: center; min-width: 0; padding: 0; min-height: 44px; border-radius: 5px; border: 1px solid var(--rule); background: var(--card); font: 700 15px var(--ui); font-variant-numeric: tabular-nums; touch-action: manipulation; }
+.strip button.done { background: var(--green-soft); }
+.strip button[aria-current=step] { background: var(--green); color: var(--card); border-color: var(--green); }
+.strip button:focus-visible { outline-offset: -3px; }
 .holehead { display: flex; align-items: flex-end; gap: 16px; margin: 4px 0 8px; }
 .holeno { font: 600 60px/0.9 var(--display); font-variant-numeric: lining-nums tabular-nums; }
 .holefacts { display: flex; gap: 14px; font: 600 15px var(--ui); padding-bottom: 6px; }
@@ -132,7 +173,12 @@ nav.tabs svg { width: 24px; height: 24px; }
 table.sc { border-collapse: separate; border-spacing: 0; font: 15px var(--ui); font-variant-numeric: tabular-nums; background: var(--card); border: 1px solid var(--rule); border-radius: var(--r); }
 table.sc th, table.sc td { padding: 6px 4px; text-align: center; min-width: 32px; border-bottom: 1px solid var(--rule); }
 table.sc th:first-child, table.sc td:first-child { position: sticky; left: 0; background: var(--card); text-align: left; padding-left: 10px; min-width: 76px; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-right: 1px solid var(--rule); z-index: 1; }
-table.sc thead th { font-weight: 700; }
+table.sc thead th, table.sc thead th:first-child { background: var(--paper-muted); font-weight: 700; }
+table.sc thead .cur { color: var(--green); box-shadow: inset 0 -2px var(--green); }
+table.sc tr.game td { background: var(--green-soft); }
+table.sc.standings tbody td:last-child { color: var(--green); }
+table.sc.standings tbody td:nth-child(2) { font: 600 17px var(--text); white-space: normal; }
+table.sc.standings td, table.sc.standings th { min-width: 24px; padding-inline: 3px; }
 table.sc .tot { background: var(--paper-muted); font-weight: 700; }
 table.sc .cur { background: var(--green-soft); }
 table.sc tr.sub td { color: var(--muted); font-size: 13px; }
@@ -162,7 +208,7 @@ table.sc sup.dots { position: absolute; top: 1px; right: 2px; font-size: 11px; l
 .mstrip .box.b { background: var(--rust); border-color: var(--rust); color: #fff; }
 .mstrip .box.b .n { color: #f0d9d1; }
 .mstrip .box.h { background: var(--paper-muted); }
-.mstrip .box.cur { outline: 2px solid var(--ink); outline-offset: 1px; }
+.mstrip .box.cur { outline: 2px solid var(--green); outline-offset: -2px; }
 .vs { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; text-align: center; margin: 6px 0; }
 .vs .big { font: 600 40px/1 var(--display); font-variant-numeric: lining-nums tabular-nums; }
 .lock { color: var(--muted); font: 600 28px var(--ui); }
@@ -171,7 +217,10 @@ table.sc sup.dots { position: absolute; top: 1px; right: 2px; font-size: 11px; l
 .update-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--rule); background: var(--card); font-size: 15px; }
 
 /* Compete: terms list, standings, bracket */
-dl.terms { margin: 0; padding: 4px 14px; }
+dl.terms { margin: 0; padding: 0; background: transparent; border: 0; }
+dl.terms .row { border-bottom: 1px solid var(--rule); }
+dl.terms dt.small, dl.terms dd.num { font: 18px/1.25 var(--text); }
+dl.terms dd.num { color: var(--green); font-weight: 600; }
 dl.terms dd { margin: 0; text-align: right; max-width: 60%; }
 table.sc.standings { width: 100%; }
 table.sc.standings th:first-child, table.sc.standings td:first-child { position: static; min-width: 28px; max-width: none; padding-left: 8px; }
@@ -194,8 +243,56 @@ table.sc.edit th:first-child, table.sc.edit td:first-child { min-width: 44px; }
 .field textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--card); font: 17px/1.4 var(--ui); resize: vertical; }
 button.note { display: block; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--rule); background: none; padding: 10px 0; font: 16px/1.4 var(--text, var(--ui)); white-space: pre-wrap; color: var(--ink); }
 button.note:first-of-type { border-top: 0; }
-a.feed-card { display: block; color: inherit; text-decoration: none; }
-a.feed-card ul.lines { list-style: none; margin: 6px 0; padding: 0; }
+/* These are illustrations from the club's deck. No hole geometry or score data is baked into the art. */
+.art { background: center / contain no-repeat; pointer-events: none; }
+.marksman { aspect-ratio: 1145 / 371; background-image: url(./art/marksman.webp); margin: 6px 0 16px; }
+.gallery { aspect-ratio: 826 / 163; background-image: url(./art/gallery.webp); margin: 10px 0 14px; }
+.golfer { aspect-ratio: 357 / 293; background-image: url(./art/golfer.webp); }
+.fairway { aspect-ratio: 935 / 413; background-image: url(./art/fairway.webp); width: min(100%, 360px); margin: 0 auto 12px; }
+.flag { background-image: url(./art/flag.webp); aspect-ratio: 895 / 204; }
+.coastal-title { display: flex; align-items: center; justify-content: space-between; }
+.coastal-title::after { content: ""; width: 118px; aspect-ratio: 258 / 115; background: url(./art/lighthouse.webp) center / contain no-repeat; }
+.panorama { display: grid; width: 100%; place-items: start center; aspect-ratio: 950 / 274; background: url(./art/green.webp) bottom / contain no-repeat; margin-bottom: 14px; }
+.panorama h1 { margin: 4px 0 0; }
+.kicker { font: 500 13px/1.25 var(--text); color: var(--muted); text-transform: uppercase; letter-spacing: .15em; }
+
+.member-access { width: 100%; max-width: 420px; margin: 0 auto; padding: max(32px, env(safe-area-inset-top)) 22px 28px; }
+.member-access .wordmark { font-size: 46px; text-align: center; margin-bottom: 18px; }
+.member-access .label { text-align: center; padding: 11px 0; border-block: 1px solid var(--rule); }
+.member-access h1 { margin-top: 22px; }
+.member-access form > .btn { margin-top: 8px; }
+.play-page > h2, .feed-page > h2, .section-line, .compete-page > h2 { padding-bottom: 5px; border-bottom: 1px solid var(--rule); margin: 22px 0 0; }
+.compete-page > h2 + .card { margin-top: 8px; }
+.section-line { display: flex; align-items: center; justify-content: space-between; }
+.section-line h2 { margin: 0; }
+.play-links { display: flex; align-items: center; gap: 0; margin-top: 12px; border-block: 1px solid var(--rule); }
+.play-links a { flex: 1; position: relative; display: grid; place-items: center; text-align: center; min-height: 48px; padding: 4px; color: var(--green); font: 600 17px/1.2 var(--text); text-decoration: none; }
+.play-links a:last-child { flex: 1.75; }
+@media (max-width: 360px) { .play-links a { font-size: 16px; padding-inline: 2px; } }
+.play-links a + a::before { content: ""; position: absolute; left: 0; height: 18px; border-left: 1px solid var(--rule); }
+.resume .title { margin: 6px 0; font-size: 24px; }
+.resume .small { align-self: flex-end; font-size: 12px; }
+.resume-action, .feed-action { color: var(--green); font: 600 17px var(--text); }
+.green-panel { background: var(--green); border-color: var(--green); color: var(--card); }
+.green-panel :is(.muted, .label) { color: var(--paper); }
+.green-panel .winner { color: #F6DA98; }
+.match-result { text-align: center; }
+.match-result h2 { margin: 4px 0 0; font: italic 500 27px/1.1 var(--display); }
+.team-score .title { font-size: 21px; }
+.team-score .big { margin: 6px 0; font-style: italic; }
+.chase-heading { margin: 0; align-items: center; gap: 10px; }
+.chase-heading::after { content: ""; flex: 1; height: 44px; background: url(./art/flag.webp) right / contain no-repeat; }
+
+a.feed-card { display: block; text-decoration: none; }
+a.feed-card:not(.green-panel) { color: var(--ink); padding: 14px 0; border-bottom: 1px solid var(--rule); }
+.feed-card .title { margin-top: 5px; font: 600 22px/1.15 var(--display); }
+.feed-card.green-panel .title { font-size: 25px; }
+.feed-card.green-panel .label::before, .round-live::before { content: ""; display: inline-block; width: .55em; height: .55em; border-radius: 50%; margin: 0 .4em .12em 0; background: currentColor; }
+.feed-card ul.lines { list-style: none; margin: 6px 0; padding: 0; }
+.feed-card .lines .row { font: 17px/1.2 var(--text); }
+.feed-card .lines .num { font-size: 14px; flex-shrink: 0; }
+.feed-card.green-panel .feed-action { display: inline-block; padding: 5px 18px; margin-top: 3px; color: var(--green); border-radius: 4px; background: var(--card); }
+
 table.sc.edit td:nth-child(2) select, table.sc.edit td:nth-child(3) select { min-width: 64px; }
 table.sc.edit td:nth-child(4) { width: 34%; }
 
@@ -215,24 +312,36 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
 
 /* Live scoring: keep common four-player rounds on one phone screen. Only exception panels may grow. */
 .live-hole-main{padding-bottom:8px}
-.live-hole-main>.top{min-height:40px;margin-bottom:3px}
-.live-hole-main>.top .wordmark{font-size:22px}
-.live-hole-main>.rtabs{margin-bottom:5px}
-.live-hole-main>.rtabs a{font-size:13px;padding:9px 10px;min-height:38px}
-.live-hole .strip{margin-bottom:2px;padding-top:0;padding-bottom:3px}
-.live-hole .strip button{height:30px;width:30px}
-.live-hole .holehead{align-items:center;margin:2px 0 3px;gap:14px}
-.live-hole .holeno{font-size:42px}
-.live-hole .holefacts{padding-bottom:0;font-size:14px}
+.round-page > .top { margin-bottom: 0; }
+.round-page .masthead { min-height: 42px; }
+.round-page .page-heading { margin-top: 3px; }
+.round-page .heading-copy { display: flex; align-items: baseline; gap: 4px 12px; justify-content: space-between; }
+.round-page .heading-copy h1 { font-size: 27px; }
+.round-page .heading-copy .ctx { max-width: 42%; text-align: right; }
+.round-live { color: var(--green); font: italic 500 17px var(--text); }
+.live-hole-main > .rtabs { margin-bottom: 6px; }
+.live-hole-main > .rtabs a { font-size: 14px; }
+@media (max-height: 740px) {
+  .round-page.live-hole-main > .top { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--ink); }
+  .live-hole-main .masthead { margin: 0; padding: 0; border: none; }
+  .live-hole-main .wordmark { font-size: 22px; white-space: nowrap; }
+  .live-hole-main .round-live { display: none; }
+  .live-hole-main .page-heading { display: contents; }
+  .live-hole-main .top .back { order: -1; }
+  .live-hole-main .heading-copy { padding: 4px 0 4px 8px; border-left: 1px solid var(--rule); }
+  .live-hole-main .heading-copy { display: block; }
+  .live-hole-main .heading-copy h1 { font-size: 20px; }
+  .live-hole-main .heading-copy .ctx { max-width: none; text-align: left; font-size: 12px; }
+}
 .live-hole-nav{margin:5px 0;gap:6px}
 .live-hole-nav .btn{min-height:42px;font-size:14px;padding:0 8px}
 .par-default-hint{font-size:11px;margin:2px 0 4px}
 .par-undo{display:flex;gap:8px;align-items:center;justify-content:space-between;background:var(--green-soft);padding:3px 7px;border-radius:var(--r);font-size:12px}
 .par-undo .link{min-height:32px;font-size:12px}
-.live-game-summary{display:grid;gap:3px;margin:5px 0;font:12px/1.25 var(--ui)}
-.live-game{display:flex;gap:6px;align-items:baseline;padding:4px 6px;border:1px solid var(--rule);border-radius:var(--r);background:var(--card)}
-.live-game>b{white-space:nowrap;color:var(--green)}
-.live-game>span{min-width:0}
+.live-game-summary { display: grid; gap: 4px; margin: 4px 0 2px; font: 500 16px/1.2 var(--text); }
+.live-game { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; padding: 8px 10px; border-radius: var(--r); background: var(--green-soft); color: var(--green); }
+.live-game > b { flex-shrink: 0; max-width: 40%; font-weight: 600; }
+.live-game > span { min-width: 0; text-align: right; }
 .nassau-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;flex:1;min-width:0}
 .nassau-summary>div{overflow-wrap:anywhere;font-size:11px}
 .live-game-summary>.link{min-height:30px;font-size:12px;justify-self:start}
@@ -279,7 +388,7 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
 .tap-score-options{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
 .tap-score-option{min-width:0;min-height:44px;display:grid;place-items:center;border:1px solid transparent;border-radius:5px;background:none;padding:4px;color:var(--ink);touch-action:manipulation}
 .tap-score-option[aria-pressed=true]{background:var(--green-soft);border-color:var(--green);color:var(--green)}
-.tap-score-mark{display:grid;place-items:center;width:29px;height:29px;font:600 18px/1 var(--ui);font-variant-numeric:tabular-nums}
+.tap-score-mark{display:grid;place-items:center;width:29px;height:29px;font:550 18px/1 var(--text);font-variant-numeric:lining-nums tabular-nums}
 .tap-score-mark.relative-0{border:1.5px solid currentColor;border-radius:50%}
 .tap-score-mark.relative-2{border:1.5px solid currentColor}
 .tap-score-mark.relative-3{border:1.5px solid currentColor;outline:1px solid currentColor;outline-offset:2px}
@@ -315,7 +424,7 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
 .detail-score-caption{text-align:left;margin-top:-8px}
 .detail-section{display:grid;gap:7px;border-top:1px solid var(--rule);padding-top:10px}
 .detail-chips{display:flex;flex-wrap:wrap;gap:6px}
-.detail-chips .chip{min-height:44px;padding:0 12px;touch-action:manipulation}
+.detail-chips .chip{min-height:44px;padding:0 12px;touch-action:manipulation;border-radius:var(--r);font:500 17px var(--text)}
 .detail-chips .chip.on{background:var(--green);border-color:var(--green)}
 .detailed-score>.btn{min-height:48px}
 @media(max-width:360px){.detail-score-grid{gap:8px}.detail-counter{grid-template-columns:36px minmax(0,1fr) 36px}.live-hole .stats>.line>.tap-score-label{min-width:34px;letter-spacing:.5px}}
@@ -331,21 +440,34 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
 .card-game-cell.match-down{color:var(--rust)}
 .card-legend{margin:8px 0 12px}
 
-/* Keep the established Hole screen; give only the hole number some breathing room.
-   Players scroll if needed. Short lists and the pencil remain in their original flow. */
+/* Fit the total and +/- beside nine holes. Keep horizontal scrolling for the full card
+   and for extra-wide scores, games or larger type. */
+.cardwrap:has(.scorecard.nine) { padding-inline: 6px; }
+table.sc.scorecard.nine { width: 100%; }
+table.sc.scorecard.nine :is(th,td) { min-width: 26px; padding-inline: 0; }
+table.sc.scorecard.nine :is(th,td):first-child {
+  width: clamp(60px, 18vw, 96px); min-width: 58px; white-space: normal;
+  overflow-wrap: anywhere; padding-inline: 5px 2px;
+}
+table.sc.scorecard.nine .tot { min-width: 31px; padding-inline: 2px; }
+table.sc.scorecard.nine .tot small { display: block; }
+table.sc.scorecard.nine .mk { min-width: 20px; height: 20px; }
+table.sc.scorecard.nine :is(.card-score-entry,.card-score-readonly) { width: 100%; min-height: 34px; }
+table.sc.scorecard.nine .card-pencil-putts { right: 0; bottom: -1px; }
+table.sc.scorecard.nine sup.dots { top: -2px; right: 0; letter-spacing: 0; }
+
+/* Keep navigation stationary while the player cards scroll independently. */
 .app:has(>main.live-hole-main){height:100dvh;min-height:0;max-height:100dvh}
 .app:has(>main.live-hole-main)>nav.tabs{flex:0 0 auto}
-.live-hole-main{display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow:hidden;padding-bottom:8px}
+.live-hole-main{display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow-y:auto;padding-bottom:8px}
 .live-hole-main>.top,.live-hole-main>.rtabs,.live-hole-main>.status-line{flex:0 0 auto}
 .live-hole{display:flex;flex:1 1 0;min-height:0;flex-direction:column}
-.live-hole-overview{flex:0 0 auto;padding-bottom:5px;border-bottom:1px solid var(--rule)}
-.live-hole .holehead{margin:9px 0 10px;gap:14px}
-.live-hole .holeno{font-size:48px}
+.live-hole-overview { flex: 0 1 auto; min-height: 80px; overflow-y: auto; padding-bottom: 6px; border-bottom: 1px solid var(--rule); }
 .live-player-scroll{flex:0 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;scrollbar-width:thin}
 .live-player-scroll:focus-visible{outline:1px solid var(--green);outline-offset:-2px}
 .live-player-scroll>.prow:first-child{border-top:0}
 .live-hole .live-tools{flex:0 0 auto}
-@media(max-height:460px){
+@media(max-height:610px){
   .app:has(>main.live-hole-main){height:auto;min-height:100dvh;max-height:none}
   .live-hole-main{overflow:visible;flex:1 0 auto}
   .live-hole,.live-player-scroll{flex:1 0 auto;overflow:visible}
@@ -373,62 +495,93 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
 
 /* Leaderboard at the top of Games, with a Gross / Net switch. */
 .leader-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.leader-head h3{margin:8px 0}
+.leader-head h3 { margin: 8px 0; font-size: 21px; }
+.leader-head .seg { flex: 0 0 124px; }
+.leader-head + .card { padding: 2px 12px; }
+.leader-head + .card .lead-line { font: 500 18px/1.25 var(--text); padding: 9px 0; }
+.leader-head + .card .lead-line + .lead-line { border-top: 1px solid var(--rule); }
+.leader-head + .card .num { font-size: 14px; }
+.leader-head + .card .lead-line > .num { color: var(--green); flex-shrink: 0; }
+.game-standing summary { cursor: pointer; list-style: none; }
+.game-standing summary::-webkit-details-marker { display: none; }
+.game-standing summary::before { content: "›"; float: right; font: 24px/1 var(--text); }
+.game-standing[open] summary::before { transform: rotate(90deg); }
+.game-standing .title { font: 600 21px/1.1 var(--display); margin: 5px 0; }
+.game-standing:first-of-type summary { padding: 14px 16px; margin: -15px -17px; background: var(--green); color: var(--card); border-radius: var(--r); }
+.game-standing:first-of-type[open] summary { margin-bottom: 10px; }
+.game-standing:first-of-type summary :is(.label, .muted) { color: var(--paper); }
 
 /* Live hole: thumb-first entry, independent player cards and persistent bottom actions. */
-.live-hole .strip{gap:5px;margin-bottom:4px}
-.live-hole .strip button{width:44px;height:44px;font-size:15px;touch-action:manipulation}
-.live-hole .strip button[aria-current=step]{background:var(--green);border-color:var(--green);color:white}
-.live-hole .holehead{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;margin:6px 0 8px}
-.hole-identity{display:grid;gap:4px;min-width:64px;padding:0 4px 0 0}
-.hole-identity>.label{font-size:10px;letter-spacing:.13em}
-.live-hole .holeno{font-size:48px;line-height:.95}
-.live-hole .holefacts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;align-items:center;font-size:21px;padding:0}
-.live-hole .holefacts>div{border-left:1px solid var(--rule);padding:2px 5px 2px 9px;min-width:0}
-.live-hole .holefacts b{font-size:10px;letter-spacing:.06em;margin-bottom:2px}
+.live-hole .holehead { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 12px; margin: 8px 0 10px; }
+.hole-identity { display: grid; gap: 2px; min-width: 58px; }
+.hole-identity > .label { font-size: 10px; letter-spacing: .13em; }
+.live-hole .holeno { font: 550 54px/.92 var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.live-hole .holefacts { display: grid; gap: 4px; padding: 0 0 0 12px; border-left: 1px solid var(--rule); font: 600 21px/1.1 var(--text); font-variant-numeric: lining-nums; }
+.hole-distance { font: 14px/1.25 var(--ui); color: var(--muted); }
+.hole-distance abbr { text-decoration: none; }
+.live-hole .flag { width: 100%; }
+/* Use the large fairway only in the spare space above a single scorecard.
+   GPS, rules and game notices take priority over the illustration. */
+@media (min-height: 810px) and (min-width: 360px) {
+  .live-hole:has(> .live-player-scroll--solo) .live-hole-overview:not(:has(.range, .card, .live-game-summary)) {
+    & .holehead { grid-template-columns: minmax(94px, 28%) minmax(0, 1fr); gap: 5px; margin: 10px 0; }
+    & .hole-identity { align-self: end; }
+    & .holefacts { align-self: start; grid-area: 2 / 1; border: 0; padding: 0; }
+    & .flag { grid-area: 1 / 2 / span 2; aspect-ratio: 935 / 413; background-image: url(./art/fairway.webp); }
+  }
+}
+@media (max-height: 740px) {
+  .live-hole .holehead { margin: 3px 0 5px; }
+  .live-hole .holeno { font-size: 44px; }
+  .live-game { font-size: 15px; padding: 5px 8px; }
+}
 .live-hole .range>p{margin:0}
 .live-hole .range-away{display:flex;align-items:center;gap:6px;font-size:12px}
 .live-hole .range-away svg{flex:none}
 .live-hole .range-note{font-size:11px}
-.live-hole-overview{padding-bottom:6px}
-.live-player-scroll{flex:1 1 0;display:flex;flex-direction:column;gap:8px;padding:8px 2px 6px;min-height:0}
+.live-player-scroll{flex:1 1 0;display:flex;flex-direction:column;gap:8px;padding:8px 2px 6px;min-height:min(24dvh,170px)}
 .live-player-scroll>*{flex:0 0 auto}
 .live-player-scroll--solo>.prow:first-child{margin-top:auto}
-.live-hole .live-player-scroll>.prow{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;border:1px solid var(--rule);border-radius:12px;background:var(--card);padding:8px 10px;min-width:0}
+.live-hole .live-player-scroll>.prow{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;border:1px solid var(--rule);border-radius:var(--r);background:var(--card);padding:8px 10px;min-width:0}
 .live-hole .prow .who{gap:4px 7px}
 .live-hole .prow .name{font-size:21px}
-.live-hole .prow .meta{margin-left:auto;font-size:12px}
+.live-hole .prow .meta{margin-left:auto;font-size:14px;color:var(--green)}
 .live-hole .prow .readonly-score{text-align:left}
 .live-hole .tap-score-row{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
 .tap-score-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .live-hole .tap-score-label{min-height:44px;font-size:11px;letter-spacing:.08em;text-decoration:none;touch-action:manipulation}
 .live-hole .tap-score-heading .score-stats-toggle{min-height:44px;min-width:44px;text-align:right;font-size:13px}
 .live-hole .tap-score-options{gap:5px}
-.live-hole .tap-score-option{min-height:48px;background:var(--paper);border-color:var(--rule);border-radius:9px;padding:3px}
+.live-hole .tap-score-option{min-height:48px;background:var(--card);border-color:var(--rule);border-radius:var(--r);padding:3px}
 .live-hole .tap-score-option[aria-pressed=true]{background:var(--green);border-color:var(--green);color:white}
-.live-hole .tap-score-mark{font-size:21px;width:30px;height:30px}
+.live-hole .tap-score-mark { font-size: 23px; width: 30px; height: 30px; }
+.live-hole .tap-score-option[aria-pressed=false] .tap-score-mark {
+  border-color: #96907F;
+  outline-color: #96907F;
+}
+.live-hole .tap-score-option[aria-pressed=false] .relative-4 { box-shadow: 0 0 0 1px var(--card), 0 0 0 2px #96907F; }
 .live-hole .tap-score-option[aria-pressed=true] .relative-4{box-shadow:0 0 0 1px var(--green),0 0 0 2px currentColor}
 .live-hole .stats{border-top:1px solid var(--rule);padding-top:2px;margin-top:5px;gap:0}
 .live-hole .tap-putt-heading .tap-score-label{min-height:44px}
 .live-hole .tap-putt-heading .required-putts{color:var(--rust)}
 .putts-hint{font-weight:500;letter-spacing:0;text-transform:none}
 .live-hole .stats>.line{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
-.live-hole .stats>.line>.tap-putt{min-width:0;min-height:44px;border:1px solid var(--rule);border-radius:8px;background:var(--paper);font-size:18px}
+.live-hole .stats>.line>.tap-putt{min-width:0;min-height:44px;border:1px solid var(--rule);border-radius:var(--r);background:var(--card);font:550 20px/1 var(--text);font-variant-numeric:lining-nums tabular-nums}
 .live-hole .tap-putt>span{border:0;min-width:0;height:auto}
 .live-hole .stats>.line>.tap-putt[aria-pressed=true]{background:var(--green);border-color:var(--green);color:white}
 .live-hole .tap-putt[aria-pressed=true]>span{color:inherit}
 .live-hole-actions{flex:0 0 auto;display:grid;gap:6px;margin:0;padding-top:5px;border-top:1px solid var(--rule)}
-.live-hole .note-inline{width:100%;min-height:44px;color:var(--green);background:transparent;font-size:14px;gap:8px;touch-action:manipulation}
-.note-inline svg{width:21px;height:21px;flex:none}
+.live-hole .note-inline { width: 100%; min-height: 44px; color: var(--green); border: none; background: transparent; font-size: 18px; gap: 8px; touch-action: manipulation; }
+.live-hole .note-inline svg { flex: none; width: 36px; height: 36px; padding: 7px; color: var(--card); background: var(--green); border-radius: 50%; }
 .live-hole .hole-bar{display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px;margin:0}
-.live-hole .hole-bar>.btn{min-height:50px;border-radius:10px;touch-action:manipulation}
+.live-hole .hole-bar>.btn{min-height:50px;border-radius:var(--r);touch-action:manipulation}
 .live-hole .hole-prev{font-size:22px;color:var(--green)}
-.live-hole .hole-next{font-size:16px}
+.live-hole .hole-next{font-size:20px}
 .live-hole .hole-next>span:last-child{font-size:21px}
 @media(min-height:760px){
   .live-hole .live-player-scroll--solo>.prow{padding:14px;gap:6px}
   .live-hole .live-player-scroll--solo .tap-score-option{min-height:62px}
-  .live-hole .live-player-scroll--solo .tap-score-mark{width:38px;height:38px;font-size:25px}
+  .live-hole .live-player-scroll--solo .tap-score-mark{width:34px;height:34px;font-size:25px}
   .live-hole .live-player-scroll--solo .stats>.line>.tap-putt{min-height:50px;font-size:21px}
   .live-hole .live-player-scroll--solo .prow .name{font-size:25px}
   .live-hole .hole-bar>.btn{min-height:54px}
@@ -436,13 +589,15 @@ table.sc.scorecard{min-width:100%}table.sc.scorecard th,table.sc.scorecard td{pa
 @media(max-width:360px){
   .live-hole .holehead{gap:6px}
   .hole-identity{min-width:52px}
-  .live-hole .holefacts>div{padding-left:6px}
-  .live-hole .holefacts b{font-size:9px;letter-spacing:0}
-  .live-hole .holefacts{font-size:19px}
+  .live-hole .holefacts{font-size:19px;padding-left:7px}
+  .hole-distance{font-size:13px}
   .live-hole .tap-score-options,.live-hole .stats>.line{gap:4px}
+  .live-hole .live-player-scroll--solo .tap-score-mark{width:30px;height:30px}
+  .leader-head .seg { flex-basis: 108px; }
   .live-hole .live-player-scroll>.prow{padding-left:8px;padding-right:8px}
 }
-@media(max-height:460px){
+@media(max-height:610px){
+  .live-hole-overview { flex-shrink: 0; overflow: visible; }
   .live-player-scroll{flex:1 0 auto}
   .live-player-scroll--solo>.prow:first-child{margin-top:0}
 }

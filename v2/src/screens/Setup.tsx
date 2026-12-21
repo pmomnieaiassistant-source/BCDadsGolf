@@ -239,7 +239,15 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
         <GuestCards r={shareRound.round} only={shareRound.ids} explicit/>
         <button type="button" className="btn primary block" style={{marginTop:12}} onClick={closeShare}>Go to the round</button>
       </Sheet>}
-      <Top back="#/play" title={plan ? 'Play your match' : 'New round'} ctx={plan?.title} right={<button className="link" disabled={busy} onClick={() => { save(me.id, null, pk); go('/play'); }}>Discard</button>} />
+      <Top back="#/play" right={<button className="link" disabled={busy} onClick={() => { save(me.id, null, pk); go('/play'); }}>Discard</button>} />
+      <div className="setup-title">
+        <div className="art golfer" aria-hidden="true" />
+        <div>
+          <div className="kicker">Round setup</div>
+          <h1>{plan ? 'Play your match' : 'New round'}</h1>
+          {plan && <div className="small muted">{plan.title}</div>}
+        </div>
+      </div>
       {plan && <div className="card"><div className="label">{plan.source.kind === 'tour' ? 'Tournament match' : 'Challenge, played together'}</div><div className="title">{plan.detail}</div>
         <p className="small muted" style={{ marginBottom: 0 }}>{plan.layoutId ? 'The course and tees are set by the terms. ' : 'Pick the course and tees. '}When you tee off, this round {plan.source.kind === 'tour' ? 'scores the match: the result goes to the tournament when it is decided' : 'counts for the challenge for both of you'}.</p></div>}
       {started && <div className="card" role="alert" style={{ borderColor: 'var(--rust)' }}><div className="label">The round has started</div>
@@ -261,8 +269,7 @@ export function Setup({ plan, schedule, initialCourseId }: { plan?: PlayPlan; sc
       ))}
       {goingMenu && <RoundMenu item={goingMenu} onClose={() => setGoingMenu(null)} onDeleted={() => { setGoingMenu(null); setGoingTick((n) => n + 1); }} />}
 
-      <section className="setup-section" aria-label="Course and round details">
-        <h2 className="setup-heading">Course</h2>
+      <section className="setup-section setup-course" aria-label="Course and round details">
         <SetupRow label="Course" value={course?.name ?? (courses.loading || prefillPending ? 'Loading…' : 'Choose course')} onClick={!fixedLayout ? () => setEditor('course') : undefined} disabled={prefillPending} />
         {fixedLayout && !fixedLayoutReady && <p className="problem">{courses.error ?? (courses.loading ? 'Loading the match course…' : 'The course and tees fixed by this match are unavailable.')}</p>}
         <SetupRow label="Tees" value={teeLabel} onClick={course && (!fixedLayout||variants.length>0) ? () => setEditor('tees') : undefined} />

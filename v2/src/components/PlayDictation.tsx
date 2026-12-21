@@ -5,7 +5,6 @@ import { type Round } from '../domain/round/round';
 import { whereAmI } from '../domain/round/whereAmI';
 import { rememberedHole } from '../data/holeMemory';
 import { useJournalEntry } from './JournalEntry';
-import { Icon } from './ui';
 
 const HOLD_MS = 550;
 const MOVE_PX = 10;
@@ -80,7 +79,7 @@ export function PlayDictation({ route, selected }: { route: string[]; selected: 
         suppressClick.current = true; e.preventDefault(); open();
       }}
       onClick={(e) => { if (suppressClick.current) { e.preventDefault(); suppressClick.current = false; } }}>
-      <Icon name="play" /><span>Play{round && <span aria-hidden="true"> •</span>}</span>
+      <span>Play{round && <span aria-hidden="true"> •</span>}</span>
     </a>
     {journal.sheet}
   </>;

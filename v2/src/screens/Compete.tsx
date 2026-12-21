@@ -85,8 +85,9 @@ export function CompeteHome({ env }: { env: CompeteEnv }) {
     <><h2>{title}</h2><ul className="list card" style={{ padding: '0 14px' }}>{items.map((c) => row(c, note(c)))}</ul></>
   );
   return (
-    <main>
-      <Top title="Compete" />
+    <main className="compete-page">
+      <Top />
+      <div className="panorama"><h1>Compete</h1></div>
       <a className="btn primary block" href={`${env.base}/new`}>Challenge someone</a>
       {env.tournaments && <a className="card row" href={`${env.base}/tournaments`} style={{ marginTop: 12 }}><div className="grow"><div className="title">Tournaments</div><div className="small muted">Two teams, a few sessions of matches, team points</div></div><span aria-hidden="true">›</span></a>}
       {env.seasons && <a className="card row" href={`${env.base}/seasons`} style={{ marginTop: 12 }}><div className="grow"><div className="title">Championships</div><div className="small muted">Seasons of weekly matches, standings and playoffs</div></div><span aria-hidden="true">›</span></a>}
@@ -237,7 +238,7 @@ export function ChallengeDetail({ env, id }: { env: CompeteEnv; id: string }) {
     <main>
       <Top back={env.base} title={`${names.A} v ${names.B}`} ctx={STATUS[c.status]} />
       {c.season && <p className="small"><a className="link" href={`${env.base}/seasons/${c.season.id}`}>{c.season.name}</a> · {c.season.label}. The championship sets the terms.</p>}
-      {c.result && <Block title="Result"><h2 style={{ margin: '4px 0' }}>{c.result.winner === null ? `Halved · ${c.result.label}` : `${env.name(c.result.winner)} won ${c.result.label}`}</h2></Block>}
+      {c.result && <section className="card green-panel match-result"><div className="label">Result</div><h2>{c.result.winner === null ? `Halved · ${c.result.label}` : `${env.name(c.result.winner)} won ${c.result.label}`}</h2></section>}
       {fullView && fullView.firstCardPosted && <section className="card"><Chase view={fullView} names={names} me={mySide} onCommit={async (holeId, gross) => { try { await env.port.chase(id, fullView.revision, holeId, gross); setTick((x) => x + 1); return null; } catch (e) { setTick((x) => x + 1); return err(e); } }} /></section>}
       {match && !fullView && <Block title="Match">{(match as SpectatorView).result ? <p>{(match as SpectatorView).result!.label}</p> : <p className="small muted">Only the result will be shown.</p>}</Block>}
 

@@ -14,6 +14,7 @@ export function CoursesList() {
   return (
     <main>
       <Top back="#/play" title="Courses" />
+      <div className="art fairway" aria-hidden="true" />
       <CourseSelector key={me.id} courses={courses.data ?? []} history={history.data ?? []}
         loading={courses.loading} error={courses.error} onSelect={(c) => go('/play/courses/'+encodeURIComponent(c.id))} />
       <a className="btn primary block" href="#/play/courses/new">Add a course</a>

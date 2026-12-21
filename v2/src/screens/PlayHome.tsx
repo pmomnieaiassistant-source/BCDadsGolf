@@ -39,9 +39,12 @@ export function PlayHome({ schedule }: { schedule?: Schedule } = {}) {
   const live = (data ?? []).filter((r) => r.status === 'in_progress');
   const past = (data ?? []).filter((r) => r.status === 'finished');
   return (
-    <main>
+    <main className="play-page">
       <Top />
-      <h1>Play</h1>
+      <h1>Let’s play.</h1>
+      <div className="art marksman" aria-hidden="true" />
+      <a className="btn primary block" href="#/play/new"><span aria-hidden="true">+</span> Start a round</a>
+      {live.length > 0 && <h2>Playing now</h2>}
       {live.map((r) => <LiveRound key={r.id} r={r} onHold={() => setMenu(r)} />)}
       {!!plans.data?.length && <>
         <h2>Scheduled</h2>
@@ -51,11 +54,17 @@ export function PlayHome({ schedule }: { schedule?: Schedule } = {}) {
             <span className="chip">{p.game ? 'Play' : 'Score'}</span>
           </a></li>))}</ul>
       </>}
-      <div className="btns" style={{ margin: '12px 0' }}><a className="btn primary block" href="#/play/new">Start a round</a><a className="btn quiet block" href="#/play/import">Add a past round</a></div>
-      <div className="btns" style={{ marginBottom: 12 }}><a className="btn quiet" style={{ flex: 1 }} href="#/play/courses">Courses</a><a className="btn quiet" style={{ flex: 1 }} href="#/play/games">Games</a></div>
+      <div className="play-links">
+        <a href="#/play/courses">Courses</a>
+        <a href="#/play/games">Games</a>
+        <a href="#/play/import">Add a past round</a>
+      </div>
       {error && <p className="problem">{error}</p>}
-      <h2>Recent rounds</h2>
-      {data && !past.length && <Empty title="No finished rounds yet"><p className="small">Rounds you finish on this phone show up here.</p></Empty>}
+      <div className="section-line">
+        <h2>Recent rounds</h2>
+        {past.length > 0 && <a className="link" href="#/home/history">View all ›</a>}
+      </div>
+      {data && !past.length && <p className="muted">Your finished rounds will appear here.</p>}
       <ul className="list">
         {past.map((r) => (
           <li key={r.id}><a className="row" href={`#/play/round/${r.id}/card`}>
@@ -72,11 +81,13 @@ export function PlayHome({ schedule }: { schedule?: Schedule } = {}) {
 function LiveRound({ r, onHold }: { r: RoundListItem; onHold: () => void }) {
   const hold = useHold(onHold);
   return (
-    <a className="card row" href={`#/play/round/${r.id}`} {...hold} style={{ borderColor: 'var(--green)', ...hold.style }} aria-description="Press and hold to delete">
-      <div className="grow"><div className="label">Resume round</div><div className="title">{r.courseName}</div>
-        <div className="small muted">{r.players.join(', ')} · {r.scored} of {r.holes} holes</div>
-        <div className="small muted">Press and hold to delete.</div></div>
-      <span aria-hidden="true">›</span>
+    <a className="card row resume" href={`#/play/round/${r.id}`} {...hold} aria-description="Press and hold to delete">
+      <div className="grow">
+        <div className="label">{r.courseName} · {r.scored} of {r.holes} holes</div>
+        <div className="title">{r.players.join(', ')}</div>
+        <div className="resume-action">Resume round ›</div>
+      </div>
+      <span className="small muted">Hold to delete</span>
     </a>
   );
 }

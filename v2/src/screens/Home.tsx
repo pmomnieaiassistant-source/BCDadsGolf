@@ -58,7 +58,7 @@ function HomeMain({ admin }: { admin?: AdminPort }) {
   return (
     <main>
       <Top />
-      <h1>Home</h1>
+      <h1 className="coastal-title">Home</h1>
       {ledger && <MoneyCard port={ledger} />}
       <div className="card">
         <label className="field"><span>Your name</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} /></label>

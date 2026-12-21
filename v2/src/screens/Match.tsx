@@ -44,8 +44,10 @@ export function Chase({ view, names, me, onCommit, offlinePending }: { view: Mat
   };
   return (
     <>
-      <div className="label">{view.status === 'match_decided' ? 'Final' : 'Match'}</div>
-      <h2 style={{ marginTop: 4 }}>{view.result ? (view.result.winner === 'halve' ? 'Match halved' : `${names[view.result.winner]} wins ${view.result.label}`) : leadText(view.lead, names)}{!view.result && view.played ? <span className="small muted"> through {view.played}</span> : null}</h2>
+      <div className="card green-panel match-result">
+        <div className="label">{view.status === 'match_decided' ? 'Final' : 'Match'}</div>
+        <h2>{view.result ? (view.result.winner === 'halve' ? 'Match halved' : `${names[view.result.winner]} wins ${view.result.label}`) : leadText(view.lead, names)}{!view.result && view.played ? <span className="small muted"> through {view.played}</span> : null}</h2>
+      </div>
       <MatchStrip view={view} names={names} current={isChaser ? idx : undefined} />
       {last && last.kind === 'released' && (
         <div className="card" aria-live="polite">
@@ -60,7 +62,7 @@ export function Chase({ view, names, me, onCommit, offlinePending }: { view: Mat
       )}
       {isChaser && cell && (
         <div className="card">
-          <div className="holehead" style={{ margin: 0 }}><div className="holeno">{String(myHole).padStart(2, '0')}</div><div className="holefacts num"><div><b>Par</b>{myPar}</div>{(chaser === 'A' ? cell.strokesA : cell.strokesB) > 0 && <div><b>Strokes</b>{chaser === 'A' ? cell.strokesA : cell.strokesB}</div>}</div></div>
+          <div className="holehead chase-heading"><div className="holeno">{String(myHole).padStart(2, '0')}</div><div className="holefacts num"><div><b>Par</b>{myPar}</div>{(chaser === 'A' ? cell.strokesA : cell.strokesB) > 0 && <div><b>Strokes</b>{chaser === 'A' ? cell.strokesA : cell.strokesB}</div>}</div></div>
           <div className="lead-line"><span>{names[view.firstSide]}</span><span className="lock" aria-label="Score posted, hidden until you submit yours">–</span></div>
           <div className="scores" role="group" aria-label="Your score" style={{ marginTop: 8 }}>
             {quickScores(myPar).map((g) => <button key={g} className={g === myPar ? 'par' : ''} aria-pressed={pick === g} onClick={() => setPick(g)}>{g}</button>)}
